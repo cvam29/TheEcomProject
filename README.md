@@ -1,0 +1,15 @@
+# Ecom foundation
+
+Headless e-commerce backend (.NET 10 Minimal API + Postgres 17) with a Next.js 16 admin.
+
+```
+docker compose up -d --build            # postgres, azurite, api on :8080 (key: dev-key)
+cp admin/.env.local.example admin/.env.local
+pnpm --dir admin install
+pnpm --dir admin dev --port 3001        # admin on :3001
+dotnet test backend                     # API tests (Testcontainers, needs Docker)
+pnpm --dir admin test:e2e               # UI tests (stack must be running)
+pnpm --dir admin gen:api                # regenerate admin/src/lib/schema.d.ts
+```
+
+Every API route except `/health` needs `X-Api-Key`. Module handovers live in `docs/handover/`.

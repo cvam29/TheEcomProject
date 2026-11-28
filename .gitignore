@@ -1,1 +1,18 @@
 .superpowers/
+
+# dotnet
+bin/
+obj/
+*.user
+.vs/
+
+# node / next
+node_modules/
+.next/
+out/
+playwright-report/
+test-results/
+.env*
+!.env.local.example
+*.tsbuildinfo
+next-env.d.ts

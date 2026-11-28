@@ -1,0 +1,37 @@
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: ecom
+      POSTGRES_PASSWORD: ecom
+      POSTGRES_DB: ecom
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ecom"]
+      interval: 3s
+      retries: 20
+
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite
+    command: azurite-blob --blobHost 0.0.0.0
+    ports: ["10000:10000"]
+
+  api:
+    build: ./backend
+    depends_on:
+      postgres: { condition: service_healthy }
+      azurite: { condition: service_started }
+    ports: ["8080:8080"]
+    environment:
+      ConnectionStrings__Db: Host=postgres;Database=ecom;Username=ecom;Password=ecom
+      ASPNETCORE_ENVIRONMENT: Development
+      Api__Key: dev-key
+      Seed__DemoUsers: "true"
+      Blob__ConnectionString: UseDevelopmentStorage=true;DevelopmentStorageProxyUri=http://azurite
+      Store__Name: Demo Store
+      Store__Currency: INR
+      Store__PaymentMethods: COD,BankTransfer
+
+volumes:
+  pgdata:
