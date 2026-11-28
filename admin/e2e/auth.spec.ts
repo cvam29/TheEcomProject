@@ -18,7 +18,7 @@ test("login_page_shows_store_name", async ({ page }) => {
   await page.goto("/login");
   await expect(page.getByRole("heading", { name: "Log in to Demo Store" })).toBeVisible();
   await expect(page).toHaveTitle("Log in to Demo Store admin");
-  await expect(page.getByText("Accepts cash on delivery and bank transfer.")).toBeVisible();
+  await expect(page.getByText("Accepts cash on delivery, bank transfer, and UPI.")).toBeVisible(); // the e2e store (ApiFactory.Defaults)
 });
 
 test("wrong_password_shows_error", async ({ page }) => {

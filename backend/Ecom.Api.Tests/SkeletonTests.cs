@@ -30,7 +30,8 @@ public class SkeletonTests(ApiFactory f)
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         var body = await res.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("INR", body.GetProperty("currency").GetString());
-        Assert.Equal(["COD", "BankTransfer"],
-            body.GetProperty("paymentMethods").EnumerateArray().Select(x => x.GetString()!).ToArray());
+        var methods = body.GetProperty("paymentMethods").EnumerateArray().Select(x => x.GetString()!).ToArray();
+        Assert.Contains("COD", methods);
+        Assert.Contains("BankTransfer", methods);
     }
 }

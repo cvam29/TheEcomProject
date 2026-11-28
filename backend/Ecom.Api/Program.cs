@@ -11,6 +11,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<DuplicateKey>(); // Postgres 23505 -> 409 duplicate
 builder.Services.AddValidation();
 builder.Services.AddHealthChecks();
 builder.Services.AddDbContext<AppDbContext>(o => o.UseNpgsql(builder.Configuration.GetConnectionString("Db")));
@@ -20,6 +21,7 @@ builder.Services.AddOptions<StoreOptions>().Bind(builder.Configuration.GetSectio
     var csv = builder.Configuration["Store:PaymentMethods"];
     if (!string.IsNullOrWhiteSpace(csv))
         o.PaymentMethods = csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    if (string.IsNullOrWhiteSpace(o.Gstin)) o.Gstin = null;
 });
 builder.Services.AddAuth();
 

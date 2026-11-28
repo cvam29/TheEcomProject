@@ -77,7 +77,7 @@ public class StaffRoleTests(ApiFactory f)
         var (email, _) = await CreateCatalogEditor();
         var tokens = await Login(email);
         var owner = await f.ClientAs("owner@demo.local");
-        var id = await UserId(owner, email);
+        var id = await f.UserIdAsync(email);
 
         // Keep the current roles so only isBlocked changes (a role change would rotate the stamp on its own).
         var current = await owner.GetFromJsonAsync<JsonElement>($"/admin/staff/{id}");
@@ -109,8 +109,8 @@ public class StaffRoleTests(ApiFactory f)
     {
         var admin = await StaffAdmin();
         var (email, _) = await CreateCatalogEditor();
-        var id = await UserId(admin, email);
-        var ownerId = await UserId(admin, "owner@demo.local");
+        var id = await f.UserIdAsync(email);
+        var ownerId = await f.UserIdAsync("owner@demo.local");
 
         var grant = await admin.PutAsJsonAsync($"/admin/staff/{id}", new { fullName = "Ed Itor", roles = new[] { "Owner" }, isBlocked = false });
         Assert.Equal(HttpStatusCode.Forbidden, grant.StatusCode);
@@ -125,10 +125,26 @@ public class StaffRoleTests(ApiFactory f)
     public async Task NonOwner_CannotBlockOwner_403()
     {
         var admin = await StaffAdmin();
-        var ownerId = await UserId(admin, "owner@demo.local");
+        var ownerId = await f.UserIdAsync("owner@demo.local");
         var res = await admin.PutAsJsonAsync($"/admin/staff/{ownerId}", new { fullName = "Demo Owner", roles = new[] { "Owner" }, isBlocked = true });
         Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await f.LoginAsync("owner@demo.local")).StatusCode);
+    }
+
+    [Fact]
+    public async Task NonOwner_CannotEditOwner_403()
+    {
+        var admin = await StaffAdmin();
+        var ownerId = await f.UserIdAsync("owner@demo.local");
+
+        var rename = await admin.PutAsJsonAsync($"/admin/staff/{ownerId}", new { fullName = "Hacked", roles = new[] { "Owner" }, isBlocked = false });
+        Assert.Equal(HttpStatusCode.Forbidden, rename.StatusCode);
+        var addRole = await admin.PutAsJsonAsync($"/admin/staff/{ownerId}", new { fullName = "Demo Owner", roles = new[] { "Owner", "Staff" }, isBlocked = false });
+        Assert.Equal(HttpStatusCode.Forbidden, addRole.StatusCode);
+
+        var owner = await (await f.ClientAs("owner@demo.local")).GetFromJsonAsync<JsonElement>($"/admin/staff/{ownerId}");
+        Assert.Equal("Demo Owner", owner.GetProperty("fullName").GetString());
+        Assert.Equal(["Owner"], Strings(owner.GetProperty("roles")));
     }
 
     [Fact]
@@ -170,7 +186,7 @@ public class StaffRoleTests(ApiFactory f)
     public async Task Owner_CannotBlockSelf_409()
     {
         var owner = await f.ClientAs("owner@demo.local");
-        var id = await UserId(owner, "owner@demo.local");
+        var id = await f.UserIdAsync("owner@demo.local");
         var res = await owner.PutAsJsonAsync($"/admin/staff/{id}", new { fullName = "Demo Owner", roles = new[] { "Owner" }, isBlocked = true });
         await AssertConflict(res, "self_lockout");
     }
@@ -221,10 +237,11 @@ public class StaffRoleTests(ApiFactory f)
         var after = await Counts();
 
         Assert.Equal(before, after);
-        Assert.Equal(1, after.Owners);
         using var scope = f.Services.CreateScope();
         var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
         foreach (var name in Permissions.DefaultRoles.Keys) Assert.True(await roles.RoleExistsAsync(name));
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
+        Assert.True(await users.IsInRoleAsync((await users.FindByEmailAsync("owner@demo.local"))!, "Owner"));
     }
 
     // --- helpers
@@ -256,20 +273,19 @@ public class StaffRoleTests(ApiFactory f)
     }
 
     /// <summary>The Owner grants the Owner role to a fresh catalog editor (asserts 200). Undo with <see cref="Demote"/>.</summary>
-    private async Task<(string Email, string Id, string Role)> CreateSecondOwner(HttpClient owner)
+    private async Task<(string Email, Guid Id, string Role)> CreateSecondOwner(HttpClient owner)
     {
         var (email, _) = await CreateCatalogEditor();
-        var id = await UserId(owner, email);
+        var id = await f.UserIdAsync(email);
         var role = Strings((await owner.GetFromJsonAsync<JsonElement>($"/admin/staff/{id}")).GetProperty("roles")).Single();
         var grant = await owner.PutAsJsonAsync($"/admin/staff/{id}", new { fullName = "Ed Itor", roles = new[] { role, "Owner" }, isBlocked = false });
         Assert.Equal(HttpStatusCode.OK, grant.StatusCode);
         return (email, id, role);
     }
 
-    /// <summary>Removes the extra Owner again (Seeder_IsIdempotent expects exactly one Owner).</summary>
-    private static async Task Demote(HttpClient owner, string id, string role) =>
-        Assert.Equal(HttpStatusCode.OK, (await owner.PutAsJsonAsync($"/admin/staff/{id}",
-            new { fullName = "Ed Itor", roles = new[] { role }, isBlocked = false })).StatusCode);
+    /// <summary>Best-effort cleanup of the extra Owner (no asserts: it runs in <c>finally</c>).</summary>
+    private static Task Demote(HttpClient owner, Guid id, string role) =>
+        owner.PutAsJsonAsync($"/admin/staff/{id}", new { fullName = "Ed Itor", roles = new[] { role }, isBlocked = false });
 
     /// <summary>A non-owner holding staff.manage (via a custom role), logged in.</summary>
     private async Task<HttpClient> StaffAdmin()
@@ -282,13 +298,6 @@ public class StaffRoleTests(ApiFactory f)
         Assert.Equal(HttpStatusCode.Created, (await owner.PostAsJsonAsync("/admin/staff",
             new { email, fullName = "Staff Admin", password = ApiFactory.DemoPassword, roles = new[] { roleName } })).StatusCode);
         return await f.ClientAs(email);
-    }
-
-    private static async Task<string> UserId(HttpClient owner, string email)
-    {
-        var page = await owner.GetFromJsonAsync<JsonElement>("/admin/staff?pageSize=100");
-        return page.GetProperty("items").EnumerateArray()
-            .Single(u => u.GetProperty("email").GetString() == email).GetProperty("id").GetString()!;
     }
 
     private static async Task AssertConflict(HttpResponseMessage res, string code)

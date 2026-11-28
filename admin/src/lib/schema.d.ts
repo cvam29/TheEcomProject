@@ -847,6 +847,7 @@ export interface components {
             /** Format: double */
             freeShippingOver: number | string;
             paymentMethods: string[];
+            gstin: null | string;
         };
         TwoFactorRequest: {
             enable?: null | boolean;

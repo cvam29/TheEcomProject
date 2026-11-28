@@ -3,12 +3,12 @@
 Headless e-commerce backend (.NET 10 Minimal API + Postgres 17) with a Next.js 16 admin.
 
 ```
-docker compose up -d --build            # postgres, azurite, api on :8080 (key: dev-key)
+docker compose up -d --build            # postgres, azurite, mailpit (:8025), api on :8080 (key: dev-key)
 cp admin/.env.local.example admin/.env.local
 pnpm --dir admin install
 pnpm --dir admin dev --port 3001        # admin on :3001
 dotnet test backend                     # API tests (Testcontainers, needs Docker)
-pnpm --dir admin test:e2e               # UI tests (stack must be running)
+pnpm --dir admin test:e2e               # UI tests on their own stack (API :18080, admin :3101); E2E_KEEP=1 keeps it up
 pnpm --dir admin gen:api                # regenerate admin/src/lib/schema.d.ts
 ```
 

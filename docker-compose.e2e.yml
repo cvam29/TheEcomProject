@@ -1,0 +1,36 @@
+# Isolated stack for Playwright (admin/e2e). Layered on docker-compose.yml under its own project name:
+#   docker compose -p ecom-e2e -f docker-compose.yml -f docker-compose.e2e.yml up -d --build --wait
+# Own ports (API :18080, Mailpit :18025/:11025, Azurite :20000) and a throwaway Postgres on tmpfs,
+# so it runs next to the dev stack and test data never reaches the dev database. `down -v` removes it.
+services:
+  postgres:
+    ports: !reset []
+    volumes: !reset []
+    tmpfs: [/var/lib/postgresql/data]
+
+  azurite:
+    ports: !override ["20000:10000"]
+
+  mailpit:
+    ports: !override ["11025:1025", "18025:8025"]
+
+  api:
+    ports: !override ["18080:8080"]
+    environment:
+      ASPNETCORE_ENVIRONMENT: E2E # migrates + seeds like Development; reveals X-Seen-Client-IP; no OpenAPI bypass
+      Logging__LogLevel__Ecom.Api.Auth: Debug # "Client IP ..." lines, read by client_ip_forwarded
+      Logging__LogLevel__Microsoft.EntityFrameworkCore: Warning # no SQL in the logs
+      Api__Key: e2e-key
+      Seed__DemoUsers: "true"
+      Blob__PublicBaseUrl: http://localhost:20000/devstoreaccount1
+      RateLimit__PermitLimit: "100000"
+      # Same GST store as ApiFactory.Defaults
+      Store__Gstin: 29ABCDE1234F1Z5
+      Store__StateCode: "29"
+      Store__LegalName: Demo Store Private Limited
+      Store__Address: 12 MG Road, Bengaluru, Karnataka 560001
+      Store__PaymentMethods: COD,BankTransfer,UPI
+      Store__UpiId: demostore@okhdfcbank
+      Store__UpiPayee: Demo Store
+
+volumes: !reset {}
