@@ -132,6 +132,41 @@ public class StaffRoleTests(ApiFactory f)
     }
 
     [Fact]
+    public async Task NonOwner_CannotUnblockOwner_403()
+    {
+        var owner = await f.ClientAs("owner@demo.local");
+        var (email, id, role) = await CreateSecondOwner(owner);
+        try
+        {
+            var block = await owner.PutAsJsonAsync($"/admin/staff/{id}", new { fullName = "Ed Itor", roles = new[] { role, "Owner" }, isBlocked = true });
+            Assert.Equal(HttpStatusCode.OK, block.StatusCode);
+
+            var admin = await StaffAdmin();
+            var unblock = await admin.PutAsJsonAsync($"/admin/staff/{id}", new { fullName = "Ed Itor", roles = new[] { role, "Owner" }, isBlocked = false });
+            Assert.Equal(HttpStatusCode.Forbidden, unblock.StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await f.LoginAsync(email)).StatusCode); // still blocked
+        }
+        finally { await Demote(owner, id, role); }
+    }
+
+    [Fact]
+    public async Task Owner_CanGrantOwnerAndBlockAnotherOwner()
+    {
+        var owner = await f.ClientAs("owner@demo.local");
+        var (email, id, role) = await CreateSecondOwner(owner); // grant -> 200 (asserted inside)
+        try
+        {
+            var me = await (await f.ClientAs(email)).GetFromJsonAsync<JsonElement>("/admin/me");
+            Assert.Contains("Owner", Strings(me.GetProperty("roles")));
+
+            var block = await owner.PutAsJsonAsync($"/admin/staff/{id}", new { fullName = "Ed Itor", roles = new[] { role, "Owner" }, isBlocked = true });
+            Assert.Equal(HttpStatusCode.OK, block.StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await f.LoginAsync(email)).StatusCode);
+        }
+        finally { await Demote(owner, id, role); }
+    }
+
+    [Fact]
     public async Task Owner_CannotBlockSelf_409()
     {
         var owner = await f.ClientAs("owner@demo.local");
@@ -219,6 +254,22 @@ public class StaffRoleTests(ApiFactory f)
         Assert.Equal(HttpStatusCode.Created, userRes.StatusCode);
         return (email, role.GetProperty("id").GetString()!);
     }
+
+    /// <summary>The Owner grants the Owner role to a fresh catalog editor (asserts 200). Undo with <see cref="Demote"/>.</summary>
+    private async Task<(string Email, string Id, string Role)> CreateSecondOwner(HttpClient owner)
+    {
+        var (email, _) = await CreateCatalogEditor();
+        var id = await UserId(owner, email);
+        var role = Strings((await owner.GetFromJsonAsync<JsonElement>($"/admin/staff/{id}")).GetProperty("roles")).Single();
+        var grant = await owner.PutAsJsonAsync($"/admin/staff/{id}", new { fullName = "Ed Itor", roles = new[] { role, "Owner" }, isBlocked = false });
+        Assert.Equal(HttpStatusCode.OK, grant.StatusCode);
+        return (email, id, role);
+    }
+
+    /// <summary>Removes the extra Owner again (Seeder_IsIdempotent expects exactly one Owner).</summary>
+    private static async Task Demote(HttpClient owner, string id, string role) =>
+        Assert.Equal(HttpStatusCode.OK, (await owner.PutAsJsonAsync($"/admin/staff/{id}",
+            new { fullName = "Ed Itor", roles = new[] { role }, isBlocked = false })).StatusCode);
 
     /// <summary>A non-owner holding staff.manage (via a custom role), logged in.</summary>
     private async Task<HttpClient> StaffAdmin()

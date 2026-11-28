@@ -12,14 +12,16 @@ export function LoginForm() {
   const [show, setShow] = useState(false);
   const [caps, setCaps] = useState(false);
   const capsLock = (e: KeyboardEvent<HTMLInputElement>) => setCaps(e.getModifierState("CapsLock"));
+  // Both fields point at the error: the API doesn't say which one was wrong.
+  const invalid = state.error ? ({ "aria-invalid": true, "aria-describedby": "login-error" } as const) : {};
 
   return (
-    <ActionForm action={action} aria-describedby="login-error" className="mt-8 space-y-5">
+    <ActionForm action={action} className="mt-8 space-y-5">
       <div className="space-y-2">
         <label htmlFor="email" className="block font-medium">
           Email
         </label>
-        <input id="email" name="email" type="email" autoComplete="username" autoFocus required defaultValue={state.email} className={input} />
+        <input id="email" name="email" type="email" autoComplete="username" autoFocus required defaultValue={state.email} className={input} {...invalid} />
       </div>
       {/* DOM order label, input, toggle keeps Tab order password -> Show; the grid puts Show on the label row. */}
       <div className="grid grid-cols-[1fr_auto] gap-y-2">
@@ -34,6 +36,7 @@ export function LoginForm() {
           required
           onKeyDown={capsLock}
           onKeyUp={capsLock}
+          {...invalid}
           className={`${input} col-span-2`}
         />
         <button
