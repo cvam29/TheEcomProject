@@ -2,10 +2,9 @@
 
 import { useActionState, useState, type KeyboardEvent } from "react";
 import { ActionForm } from "@/components/action-form";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { login } from "./actions";
-
-const input =
-  "focus-tape h-11 w-full rounded-lg border border-ink-muted bg-white px-3 text-base text-ink outline-none focus-visible:border-ink";
 
 export function LoginForm() {
   const [state, action, pending] = useActionState(login, {});
@@ -21,14 +20,14 @@ export function LoginForm() {
         <label htmlFor="email" className="block font-medium">
           Email
         </label>
-        <input id="email" name="email" type="email" autoComplete="username" autoFocus required defaultValue={state.email} className={input} {...invalid} />
+        <Input id="email" name="email" type="email" autoComplete="username" autoFocus required defaultValue={state.email} className="h-11" {...invalid} />
       </div>
       {/* DOM order label, input, toggle keeps Tab order password -> Show; the grid puts Show on the label row. */}
       <div className="grid grid-cols-[1fr_auto] gap-y-2">
         <label htmlFor="password" className="font-medium">
           Password
         </label>
-        <input
+        <Input
           id="password"
           name="password"
           type={show ? "text" : "password"}
@@ -37,14 +36,14 @@ export function LoginForm() {
           onKeyDown={capsLock}
           onKeyUp={capsLock}
           {...invalid}
-          className={`${input} col-span-2`}
+          className="col-span-2 h-11"
         />
         <button
           type="button"
           aria-pressed={show}
           aria-controls="password"
           onClick={() => setShow(!show)}
-          className="focus-tape col-start-2 row-start-1 rounded-sm px-1 text-sm font-medium text-ink underline underline-offset-4 outline-none"
+          className="col-start-2 row-start-1 rounded-sm px-1 text-sm font-medium text-ink underline underline-offset-4"
         >
           {show ? "Hide" : "Show"}
         </button>
@@ -55,13 +54,9 @@ export function LoginForm() {
       <div id="login-error" role="alert" className="text-danger empty:hidden">
         {state.error}
       </div>
-      <button
-        type="submit"
-        disabled={pending}
-        className="focus-tape h-11 w-full rounded-lg bg-tape font-semibold text-ink outline-none hover:brightness-95 disabled:cursor-progress"
-      >
-        {pending ? "Logging in…" : "Log in"}
-      </button>
+      <Button type="submit" variant="primary" pending={pending} pendingLabel="Logging in…" className="h-11 w-full">
+        Log in
+      </Button>
     </ActionForm>
   );
 }

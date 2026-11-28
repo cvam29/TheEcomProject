@@ -1,48 +1,66 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { api } from "@/lib/api";
 import { requirePermission } from "@/lib/auth";
+import { flashMessage } from "@/lib/flash";
+import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
+import { DataTable } from "@/components/ui/data-table";
+import { FlashNotice } from "@/components/ui/notice";
+import { PageHeader } from "@/components/ui/page-header";
+import { rolesAndPermissions } from "./data";
+import { summarize } from "./permissions";
 
-async function Content() {
+async function Content({ searchParams }: PageProps<"/roles">) {
   await requirePermission("staff.manage");
-  const { data: roles = [] } = await api().GET("/admin/roles");
+  const { roles } = await rolesAndPermissions();
+  const { saved } = await searchParams;
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Roles</h1>
-        <Link href="/roles/new" className="underline">
-          New role
-        </Link>
-      </div>
-      <table className="w-full text-sm">
-        <thead className="text-left text-muted-foreground">
-          <tr>
-            <th className="py-2">Name</th>
-            <th>Permissions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {roles.map((r) => (
-            <tr key={r.id} className="border-t">
-              <td className="py-2">
-                <Link href={`/roles/${r.id}`} className="underline">
-                  {r.name}
-                </Link>
-              </td>
-              <td className="text-muted-foreground">{r.permissions.join(", ") || "none"}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className="space-y-6">
+      <PageHeader
+        title="Roles"
+        actions={
+          <Link href="/roles/new" className={buttonVariants({ variant: "primary" })}>
+            New role
+          </Link>
+        }
+      />
+      <FlashNotice message={flashMessage(saved)} />
+      <DataTable
+        rows={roles}
+        rowKey={(r) => r.id}
+        rowHref={(r) => `/roles/${r.id}`}
+        columns={[
+          {
+            header: "Name",
+            cell: (r) => r.name,
+            suffix: (r) => r.name === "Owner" && <Badge>Locked</Badge>,
+          },
+          {
+            header: "Permissions",
+            className: "w-full max-w-0", // takes the remaining width; the list truncates inside it
+            cell: (r) => {
+              const list = summarize(r.permissions);
+              return (
+                <span className="flex min-w-0 gap-3">
+                  <span className="w-[2ch] shrink-0 text-right tabular-nums">{r.permissions.length}</span>
+                  <span className="min-w-0 truncate text-ink-muted" title={list}>
+                    {list}
+                  </span>
+                </span>
+              );
+            },
+          },
+        ]}
+      />
     </div>
   );
 }
 
 // Request-time content streams behind its own boundary (Cache Components instant navigation).
-export default function RolesPage() {
+export default function RolesPage(props: PageProps<"/roles">) {
   return (
-    <Suspense fallback={<p>Loading...</p>}>
-      <Content />
+    <Suspense fallback={null}>
+      <Content {...props} />
     </Suspense>
   );
 }

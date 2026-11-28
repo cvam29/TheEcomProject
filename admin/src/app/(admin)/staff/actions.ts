@@ -2,7 +2,8 @@
 
 import { redirect } from "next/navigation";
 import { api, problemMessage } from "@/lib/api";
-import type { FormState } from "@/components/form";
+import type { FormState } from "@/components/action-form";
+import { withFlash } from "@/lib/flash";
 
 const roles = (form: FormData) => form.getAll("roles").map(String);
 const str = (form: FormData, k: string) => String(form.get(k) ?? "");
@@ -12,7 +13,7 @@ export async function createStaff(_: FormState, form: FormData): Promise<FormSta
     body: { email: str(form, "email"), fullName: str(form, "fullName"), password: str(form, "password"), roles: roles(form) },
   });
   if (!response.ok) return { error: problemMessage(error) };
-  redirect("/staff");
+  redirect(withFlash("/staff", "staff-created"));
 }
 
 export async function updateStaff(id: string, _: FormState, form: FormData): Promise<FormState> {
@@ -21,5 +22,5 @@ export async function updateStaff(id: string, _: FormState, form: FormData): Pro
     body: { fullName: str(form, "fullName"), roles: roles(form), isBlocked: form.get("isBlocked") === "on" },
   });
   if (!response.ok) return { error: problemMessage(error) };
-  redirect("/staff");
+  redirect(withFlash("/staff", "staff-saved"));
 }

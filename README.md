@@ -13,3 +13,5 @@ pnpm --dir admin gen:api                # regenerate admin/src/lib/schema.d.ts
 ```
 
 Every API route except `/health` needs `X-Api-Key`. Module handovers live in `docs/handover/`.
+
+Branding a store fork: [admin/BRANDING.md](admin/BRANDING.md). Building admin screens: [admin/DESIGN.md](admin/DESIGN.md).

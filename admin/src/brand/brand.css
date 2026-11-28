@@ -1,0 +1,13 @@
+/*
+ * Brand tokens: the only colours a store fork edits (see BRANDING.md).
+ * Everything else in the admin derives from these in src/app/globals.css.
+ * After editing, run `pnpm --dir admin check:brand` (WCAG contrast check).
+ */
+:root {
+  --brand-panel: #1f3a5f; /* sidebar and login panel background (warehouse navy) */
+  --brand-panel-ink: #f5f7fa; /* text on the panel */
+  --brand-accent: #f2b33d; /* primary buttons, focus ring, active nav bar; nowhere else (packing-tape amber) */
+  --brand-accent-ink: #1d2433; /* text on the accent */
+  --brand-canvas: #f5f7fa; /* page background */
+  --brand-ink: #1d2433; /* body text */
+}

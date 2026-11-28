@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { api } from "@/lib/api";
 import { requirePermission } from "@/lib/auth";
+import { PageHeader } from "@/components/ui/page-header";
 import { updateStaff } from "../actions";
 import { StaffForm } from "../staff-form";
 
@@ -14,9 +15,13 @@ async function Content({ params }: PageProps<"/staff/[id]">) {
   ]);
   if (!staff) notFound();
   return (
-    <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">{staff.email}</h1>
-      <StaffForm action={updateStaff.bind(null, id)} roleNames={roles.map((r) => r.name)} staff={staff} />
+    <div className="space-y-6">
+      <PageHeader title={staff.fullName || staff.email} description={staff.email} />
+      <StaffForm
+        action={updateStaff.bind(null, id)}
+        roles={roles.map((r) => ({ name: r.name, permissions: r.permissions.length }))}
+        staff={staff}
+      />
     </div>
   );
 }
@@ -24,7 +29,7 @@ async function Content({ params }: PageProps<"/staff/[id]">) {
 // Request-time content streams behind its own boundary (Cache Components instant navigation).
 export default function EditStaffPage(props: PageProps<"/staff/[id]">) {
   return (
-    <Suspense fallback={<p>Loading...</p>}>
+    <Suspense fallback={null}>
       <Content {...props} />
     </Suspense>
   );
