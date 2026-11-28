@@ -1,9 +1,17 @@
 import { Suspense } from "react";
-import { connection } from "next/server";
+import { redirect } from "next/navigation";
 import { api } from "@/lib/api";
+import { can, getMe } from "@/lib/auth";
+import { firstSection } from "./nav";
 
 async function Content() {
-  await connection();
+  // The Dashboard needs orders.view; anyone else goes to their first section, or is told they have none.
+  const me = await getMe();
+  if (!can(me, "orders.view")) {
+    const href = firstSection(me.permissions);
+    if (href) redirect(href);
+    return <p>Your account has no sections yet. Ask the store owner to give your role permissions.</p>;
+  }
   const { data, error } = await api().GET("/store/settings");
   if (!data) throw new Error(`Could not load store settings: ${JSON.stringify(error)}`);
   return (

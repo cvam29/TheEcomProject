@@ -1,5 +1,12 @@
 import { test, expect } from "@playwright/test";
-import { loginAs } from "./helpers";
+import { DEMO_PASSWORD, loginAs } from "./helpers";
+
+async function submitLogin(page: import("@playwright/test").Page, email: string, password: string) {
+  await page.goto("/login");
+  await page.getByRole("main").getByLabel("Email").fill(email);
+  await page.getByRole("main").getByLabel("Password").fill(password);
+  await page.getByRole("main").getByRole("button", { name: "Log in" }).click();
+}
 
 test("login_redirects_to_dashboard", async ({ page }) => {
   await loginAs(page, "owner@demo.local");
@@ -7,21 +14,55 @@ test("login_redirects_to_dashboard", async ({ page }) => {
   await expect(page.getByText("owner@demo.local")).toBeVisible();
 });
 
-test("wrong_password_shows_error", async ({ page }) => {
+test("login_page_shows_store_name", async ({ page }) => {
   await page.goto("/login");
-  await page.getByRole("main").getByLabel("Email").fill("owner@demo.local");
-  await page.getByRole("main").getByLabel("Password").fill("wrong-password");
-  await page.getByRole("main").getByRole("button", { name: "Log in" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Invalid email or password" })).toBeVisible();
-  await expect(page).toHaveURL("/login");
+  await expect(page.getByRole("heading", { name: "Log in to Demo Store" })).toBeVisible();
+  await expect(page).toHaveTitle("Log in to Demo Store admin");
+  await expect(page.getByText("Accepts cash on delivery and bank transfer.")).toBeVisible();
 });
 
-test("customer_cannot_log_in_to_admin", async ({ page }) => {
+test("wrong_password_shows_error", async ({ page }) => {
+  await submitLogin(page, "owner@demo.local", "wrong-password");
+  await expect(page.getByRole("alert").filter({ hasText: "Email or password is incorrect." })).toBeVisible();
+  await expect(page).toHaveURL("/login");
+  await expect(page.getByRole("main").getByLabel("Email")).toHaveValue("owner@demo.local");
+});
+
+test("customer_account_sees_no_admin_access_message", async ({ page }) => {
+  await submitLogin(page, "customer@demo.local", DEMO_PASSWORD);
+  await expect(
+    page.getByRole("alert").filter({
+      hasText: "This account doesn't have admin access. Ask the store owner to add you as staff.",
+    }),
+  ).toBeVisible();
+});
+
+test("password_toggle_shows_and_hides", async ({ page }) => {
   await page.goto("/login");
-  await page.getByRole("main").getByLabel("Email").fill("customer@demo.local");
-  await page.getByRole("main").getByLabel("Password").fill("Passw0rd!");
-  await page.getByRole("main").getByRole("button", { name: "Log in" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "This account has no admin access" })).toBeVisible();
+  const main = page.getByRole("main");
+  const password = main.getByLabel("Password");
+  await password.fill("secret");
+  await expect(password).toHaveAttribute("type", "password");
+  await main.getByRole("button", { name: "Show" }).click();
+  await expect(password).toHaveAttribute("type", "text");
+  await expect(main.getByRole("button", { name: "Hide" })).toHaveAttribute("aria-pressed", "true");
+  await main.getByRole("button", { name: "Hide" }).click();
+  await expect(password).toHaveAttribute("type", "password");
+  await expect(main.getByRole("button", { name: "Show" })).toHaveAttribute("aria-pressed", "false");
+});
+
+test.describe("without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("login_works_without_javascript", async ({ page }) => {
+    const requests: { method: string; url: string }[] = [];
+    page.on("request", (r) => requests.push({ method: r.method(), url: r.url() }));
+    await submitLogin(page, "owner@demo.local", DEMO_PASSWORD);
+    await expect(page).toHaveURL("/");
+    expect(requests.some((r) => r.url.includes("password="))).toBe(false);
+    expect(requests).toContainEqual(expect.objectContaining({ method: "POST", url: expect.stringContaining("/login") }));
+    expect((await page.context().cookies()).some((c) => c.name === "admin_session")).toBe(true);
+  });
 });
 
 test("logged_out_user_redirected_to_login", async ({ page }) => {

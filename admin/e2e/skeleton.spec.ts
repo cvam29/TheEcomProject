@@ -3,5 +3,5 @@ import { loginAs } from "./helpers";
 
 test("admin_home_shows_store_name", async ({ page }) => {
   await loginAs(page, "owner@demo.local"); // "/" is behind login since M1
-  await expect(page.getByText("Demo Store")).toBeVisible();
+  await expect(page.getByRole("main").getByText("Demo Store")).toBeVisible();
 });

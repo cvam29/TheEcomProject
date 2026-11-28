@@ -53,14 +53,15 @@ public static class RoleEndpoints
             await Check(roles.SetRoleNameAsync(role, req.Name));
             await Check(roles.UpdateAsync(role));
             var have = (await roles.GetClaimsAsync(role)).Where(c => c.Type == Permissions.ClaimType).ToList();
-            foreach (var c in have.Where(c => !req.Permissions.Contains(c.Value)))
-                await Check(roles.RemoveClaimAsync(role, c));
-            foreach (var p in req.Permissions.Distinct().Except(have.Select(c => c.Value)))
-                await Check(roles.AddClaimAsync(role, new Claim(Permissions.ClaimType, p)));
-            // Permissions live in tokens: rotate stamps so members must sign in again to pick up the change.
-            // ponytail: one update per member; fine for staff-sized roles.
-            foreach (var u in await users.GetUsersInRoleAsync(role.Name!))
-                await Check(users.UpdateSecurityStampAsync(u));
+            var drop = have.Where(c => !req.Permissions.Contains(c.Value)).ToList();
+            var grant = req.Permissions.Distinct().Except(have.Select(c => c.Value)).ToList();
+            foreach (var c in drop) await Check(roles.RemoveClaimAsync(role, c));
+            foreach (var p in grant) await Check(roles.AddClaimAsync(role, new Claim(Permissions.ClaimType, p)));
+            // Permissions live in tokens: when they change, rotate stamps so members must sign in again.
+            // A rename or no-op save leaves sessions alone. ponytail: one update per member; fine for staff-sized roles.
+            if (drop.Count > 0 || grant.Count > 0)
+                foreach (var u in await users.GetUsersInRoleAsync(role.Name!))
+                    await Check(users.UpdateSecurityStampAsync(u));
             await tx.CommitAsync();
             return Results.Ok(new RoleDto(role.Id, role.Name!, req.Permissions.Distinct().Order().ToArray()));
         }).Produces<RoleDto>();

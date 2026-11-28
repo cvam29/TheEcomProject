@@ -2,20 +2,33 @@
 
 import { redirect } from "next/navigation";
 import { api } from "@/lib/api";
-import { clearSession, setSession } from "@/lib/session";
+import { clearSession, setSession, type Session } from "@/lib/session";
 import type { FormState } from "@/components/form";
+import { firstSection } from "../(admin)/nav";
 
-export async function login(_: FormState, form: FormData): Promise<FormState> {
+const INCORRECT = "Email or password is incorrect."; // wrong password and blocked account look the same (API 401)
+const NO_ACCESS = "This account doesn't have admin access. Ask the store owner to add you as staff.";
+const UNREACHABLE = "Can't reach the store's API. Check that it's running, then try again.";
+
+// `email` lets the no-JavaScript re-render keep what was typed (hydrated forms keep it anyway).
+export type LoginState = FormState & { email?: string };
+
+export async function login(_: LoginState, form: FormData): Promise<LoginState> {
   const email = String(form.get("email") ?? "");
   const password = String(form.get("password") ?? "");
-  const { data } = await api().POST("/auth/login", { body: { email, password } });
-  if (!data) return { error: "Invalid email or password" };
-
-  const me = await api().GET("/admin/me", { headers: { Authorization: `Bearer ${data.accessToken}` } });
-  if (!me.data) return { error: "This account has no admin access" };
-
-  await setSession({ accessToken: data.accessToken, refreshToken: data.refreshToken });
-  redirect("/");
+  let session: Session, landing: string;
+  try {
+    const auth = await api().POST("/auth/login", { body: { email, password } });
+    if (!auth.data) return { email, error: auth.response.status >= 500 ? UNREACHABLE : INCORRECT };
+    const me = await api().GET("/admin/me", { headers: { Authorization: `Bearer ${auth.data.accessToken}` } });
+    if (!me.data) return { email, error: me.response.status >= 500 ? UNREACHABLE : NO_ACCESS };
+    session = { accessToken: auth.data.accessToken, refreshToken: auth.data.refreshToken };
+    landing = firstSection(me.data.permissions) ?? "/"; // "/" tells a user with no sections so
+  } catch {
+    return { email, error: UNREACHABLE }; // network error: API down
+  }
+  await setSession(session);
+  redirect(landing);
 }
 
 export async function logout() {
