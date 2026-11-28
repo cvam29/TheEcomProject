@@ -22,6 +22,21 @@
   - email is sent over SMTP (MailKit), with Mailpit locally;
   - the details taken from the mock-up are accepted as written.
 
+**Revised a third time 2026-11-28 (whole-progress review; controller rulings, user may override):**
+- **Orders:**
+  - a row version (`xmin`) on `Order`;
+  - an append-only `OrderEvent` log replaces the free-text `Notes`;
+  - `LineTotal` is the pre-discount value, with `LineDiscount` beside it;
+  - shipping tax is stored;
+  - `ReturnedTotal` reduces what's owed, and cancelled orders owe nothing.
+- **Stock and discount usage** are taken with conditional updates.
+- **GST:** CGST and SGST are always equal halves; invoice dates and the financial year are in IST; numbering uses an atomic upsert; receipts use the invoice prefix; credit-note amounts are stored.
+- **Emails:** customers confirm their email through the storefront, and email links go to the storefront or admin, never the key-protected API.
+- **Permissions:** `*.manage` includes `*.view`.
+- **Errors:** duplicates return 409 `duplicate`.
+- **Presets** move into the API project.
+- **The PDF** embeds its own font.
+
 ## 1. Intent
 
 Build **our own headless commerce engine**: a .NET API plus its admin panel. **No commercetools, Shopify or other commerce SaaS.**
@@ -91,11 +106,11 @@ Template layout:
     Data/            AppDbContext, entities, Migrations/, Seed/
     Auth/            Permissions.cs, policy registration, API-key check
     Features/        Catalog/ Discounts/ Orders/ Customers/ Staff/ Uploads/ Dashboard/ Emails/
+    Presets/         supplements.json, cars.json, kitchen.json (embedded resources, so they ship inside the image)
     Store/           ← store-specific backend code lives here (empty in template)
   Ecom.Api.Tests/    WebApplicationFactory + Testcontainers Postgres
   Dockerfile
 /admin               Next.js 16 admin panel (shadcn/ui), types generated from the API's OpenAPI doc
-/presets/            supplements.json, cars.json, kitchen.json (product types with attributes, categories, demo data)
 /infra/main.bicep    everything one store's backend needs (see 7.6)
 /docs/STOREFRONT.md  the storefront contract (7.4)
 docker-compose.yml   postgres + api (+ admin via pnpm dev)
@@ -107,7 +122,7 @@ CHANGELOG.md
 **Fork conventions** keep upstream merges small:
 - New store-only backend code goes in `backend/Ecom.Api/Store/`. Foundation files *may* be edited when the store needs it, but each edit is a future merge conflict.
 - Per-vertical product data goes in `Product.Attributes` (jsonb) first. It needs no schema change.
-- New store tables go in a partial-class file, `Data/AppDbContext.Store.cs`, with their own migrations. When merging upstream, keep both sides of any `AppDbContextModelSnapshot` conflict. A follow-up `dotnet ef migrations add` must produce an empty migration.
+- New store tables go in a partial-class file, `Data/AppDbContext.Store.cs` (`AppDbContext` is `partial` and calls `partial void OnModelCreatingStore(ModelBuilder b)` last), with their own migrations. When merging upstream, keep both sides of any `AppDbContextModelSnapshot` conflict. A follow-up `dotnet ef migrations add` must produce an empty migration.
 - IDs are `Guid.CreateVersion7()`.
 - The template is versioned with git tags and `CHANGELOG.md`. Stores merge tags.
 
@@ -138,6 +153,9 @@ CHANGELOG.md
 - **Staff-only routes:** `/admin/*` additionally requires `IsStaff`.
 - **Data Protection keys** are persisted to Postgres, so tokens survive replicas and restarts.
 - **Seeded roles:** Owner, Manager and Staff, plus one Owner user from env vars. Owners create further roles in the admin.
+- **`x.manage` includes `x.view`** (2026-11-28): each `*.view` policy accepts either permission.
+- **Cross-area reads:** a few reads also accept a related permission (e.g. product types and categories are readable with `products.view`, because the product form needs them), via a shared `AnyOf(...)` policy.
+- **Staff accounts** created in the admin are email-confirmed automatically.
 
 | Permission | Owner | Manager | Staff |
 |---|:-:|:-:|:-:|
@@ -163,12 +181,13 @@ CHANGELOG.md
 | Discount | Id, Code (unique, case-insensitive), Type (Percent/Fixed), Value, MinSubtotal?, StartsAt?, EndsAt?, MaxUses?, UsedCount, IsActive |
 | AppUser | Identity fields + FullName, Phone, IsStaff, IsBlocked, CreatedAt |
 | CustomerAddress | Id, UserId, Label, FullName, Phone, Line1, Line2?, City, StateCode (GST state code, §7.7), Pincode, IsDefault |
-| Order | Id, Number, UserId?, Email, AccessToken (random), Status, PaymentStatus, PaymentMethod (chosen at checkout), AmountPaid, AmountRefunded, Subtotal, DiscountCode?, DiscountTotal, ShippingTotal, Total, ShippingAddress `jsonb` `{fullName, phone, line1, line2?, city, stateCode, pincode}`, BuyerGstin?, PlaceOfSupply (GST state code), TaxableTotal, CgstTotal, SgstTotal, IgstTotal, Notes, CreatedAt |
-| OrderLine | OrderId, VariantId, snapshot of ProductName/VariantName/Sku/UnitPrice, Quantity, LineTotal, HsnCode?, GstRate, TaxableValue, Cgst, Sgst, Igst |
+| Order | Id, Number, UserId?, Email, AccessToken (random), Status, PaymentStatus, PaymentMethod (chosen at checkout), AmountPaid, AmountRefunded, ReturnedTotal, Subtotal, DiscountCode?, DiscountTotal, ShippingTotal, Total, ShippingAddress `jsonb` `{fullName, phone, line1, line2?, city, stateCode, pincode}`, BuyerGstin?, PlaceOfSupply (GST state code), TaxableTotal, CgstTotal, SgstTotal, IgstTotal (all including shipping), ShippingTaxable, ShippingCgst, ShippingSgst, ShippingIgst, CreatedAt, Version (`xmin`) |
+| OrderLine | OrderId, VariantId, snapshot of ProductName/VariantName/Sku/UnitPrice, Quantity, LineTotal (= UnitPrice × Quantity, before discount), LineDiscount (its share of the order discount), HsnCode?, GstRate, TaxableValue, Cgst, Sgst, Igst (TaxableValue + Cgst + Sgst + Igst = LineTotal − LineDiscount) |
+| OrderEvent | Id, OrderId, At, ByUserId?, Kind (Status/Note/Address/Payment/Refund/Return/Invoice), Text. Append-only: the order's timeline and audit trail, including staff notes |
 | OrderPayment | Id, OrderId, Kind (Payment/Refund), Method, Amount (always positive), Result (Successful/Failed), Reference?, Note?, ReturnId?, RecordedByUserId?, CreatedAt |
 | OrderReturn | Id, OrderId, Reason, Note?, Restock (bool), RefundAmount, RefundMethod?, RecordedByUserId, CreatedAt |
-| OrderReturnLine | ReturnId, OrderLineId, Quantity |
-| Invoice | Id, OrderId, ReturnId? (credit notes only), Kind (TaxInvoice/Receipt/CreditNote), Number (unique), InvoiceDate, FinancialYear, plus the tax amounts it covers |
+| OrderReturnLine | ReturnId, OrderLineId, Quantity, Value (returned goods' value after discount), Taxable, Cgst, Sgst, Igst (the credited amounts, stored when the return is recorded) |
+| Invoice | Id, OrderId, ReturnId? (credit notes only), Kind (TaxInvoice/Receipt/CreditNote), Number (unique), InvoiceDate (IST), FinancialYear, plus the tax amounts it covers. Unique partial index on `OrderId WHERE Kind <> CreditNote` |
 | InvoiceSequence | Series (e.g. `INV26-27`, `CN26-27`) (PK), Next |
 | EmailTemplate | Key (fixed set, see "Emails"), Subject, Heading, Body, ButtonLabel?, IsEnabled |
 
@@ -195,7 +214,7 @@ CHANGELOG.md
 
 **Stock** (user decision 2026-11-28: no separate inventory records):
 - **Where stock lives:** `Stock` is a number on each variant, edited in the product's variants table. There is no Inventory section, no adjustment endpoint and no movement history.
-- **Placing an order** decrements stock and rejects quantities above what's available. The variant's `xmin` makes concurrent orders fail cleanly instead of overselling.
+- **Placing an order** decrements stock with a conditional update: `UPDATE … SET stock = stock − q WHERE id = … AND (NOT track OR stock >= q)`. Zero rows updated means `out_of_stock`. Busy variants with plenty of stock never fail spuriously, and the last unit is never oversold.
 - **Cancelling an order** adds its quantities back. A return adds them back only when staff tick "put returned items back in stock".
 - **Staff edits** set the number directly. The same `xmin` check rejects a save that would overwrite a sale made in the meantime.
 - **Unlimited stock:** `TrackInventory=false`, for made-to-order items.
@@ -213,14 +232,17 @@ CHANGELOG.md
 - **Money on the order** (review fix 2026-11-28: refunds never create a balance due). All of these are recomputed from the rows in the same transaction as any payment, refund or return:
   - `AmountPaid` = the sum of successful `Payment` rows.
   - `AmountRefunded` = the sum of `Refund` rows.
-  - `BalanceDue` = `max(0, Total − AmountPaid)`. Refunds never add to it.
-  - `PaymentStatus`:
-    - `Unpaid` when `AmountPaid = 0`;
-    - `PartiallyPaid` when `0 < AmountPaid < Total`;
-    - `Paid` when `AmountPaid ≥ Total`;
-    - once any refund exists: `PartiallyRefunded` while `AmountRefunded < AmountPaid`, and `Refunded` when `AmountRefunded = AmountPaid`.
-  - A payment can't exceed `BalanceDue`, so overpayment is impossible.
+  - `ReturnedTotal` = the sum of returned goods' value over all returns. A return reduces what is owed, so a delivered COD order returned before payment owes only the rest (controller ruling).
+  - `NetTotal` = `Total − ReturnedTotal`.
+  - `BalanceDue` = `0` when `Status = Cancelled`, otherwise `max(0, NetTotal − AmountPaid)`. Refunds never add to it.
+  - `PaymentStatus`, in order of precedence:
+    1. once any refund exists: `PartiallyRefunded` while `AmountRefunded < AmountPaid`, and `Refunded` when `AmountRefunded = AmountPaid`;
+    2. otherwise `Unpaid` when `AmountPaid = 0`;
+    3. `PartiallyPaid` when `0 < AmountPaid < NetTotal`;
+    4. `Paid` when `AmountPaid ≥ NetTotal`.
+  - A successful payment can't exceed `BalanceDue` (409 `over_balance`). Payments on a Cancelled order are refused (409 `invalid_transition`).
   - A refund can't exceed `AmountPaid − AmountRefunded`.
+  - **Concurrency:** `Order` has a row version (`xmin`). Every payment, refund, return, status change and address change loads and saves the order under it, so two simultaneous actions can't both pass the same check. The loser gets 409 `concurrency`.
 - **Cancelling an order that holds money** (review fix): an order can't be cancelled while `AmountPaid − AmountRefunded > 0`. The admin's Cancel action asks for the refund (amount pre-filled with what's held, plus method and reference) and records the `Refund` row and the cancellation in one transaction. A car deposit is handled this way.
 - **Returns** (user decision 2026-11-28):
   - Staff record a return on a Shipped or Delivered order: which lines and how many of each, a reason, whether to restock, and a refund amount and method.
@@ -229,12 +251,14 @@ CHANGELOG.md
   - An order can have several returns. A return doesn't change `Status`.
   - **Credit note** (resolved §10 item 4): when the order has a tax invoice, each return with returned lines issues a GST credit note in the same transaction (§7.7).
 - **Unpaid orders** in `Pending` hold stock until staff cancel them. Add an auto-expiry job only if stuck orders become a real problem.
-- **Discounts:** order-level only. They are validated in quote and in place-order, and `UsedCount` is incremented in the same transaction.
+- **Discounts:** order-level only. They are validated in quote and in place-order. `UsedCount` is incremented in the same transaction with a conditional update (`WHERE MaxUses IS NULL OR UsedCount < MaxUses`; zero rows means `discount_invalid`).
+- **Order timeline:** every status change, payment, refund, return, address change, invoice and staff note appends an `OrderEvent` (who and when). Staff notes are added, never edited, so the audit trail can't be erased.
+- **Duplicates:** a unique-key clash (slug, SKU, code, name, email) returns 409 with `code: "duplicate"` and a `field` extension. One shared mapper turns Postgres error 23505 into this, so races don't become 500s. The existing M1 codes `role_exists` and `email_taken` stay.
 
 **Guest checkout:**
 - An anonymous order stores the email with `UserId = null`. It is **never** attached to an existing account automatically.
 - Guests view their order with `GET /store/orders/{number}?token={AccessToken}`.
-- Once email confirmation exists, a customer with a confirmed email can claim guest orders sent to that email.
+- A customer with a confirmed email can claim guest orders sent to that email (a storefront feature; the foundation provides the confirmation flow).
 - Admin "Customers" lists registered customers. Guest orders are found through order search by email.
 
 **Customer addresses** (user decision 2026-11-28):
@@ -249,6 +273,14 @@ CHANGELOG.md
 - **Templates:** each has an editable subject, heading, message and optional button label, plus an on/off switch. The layout (store name, heading, message, order summary, button, footer) is one shared HTML layout in code that staff can't edit. Defaults are seeded.
 - **Placeholders** such as `{{customer_name}}`, `{{store_name}}`, `{{order_number}}`, `{{amount_paid}}`, `{{balance_due}}` and `{{refund_amount}}` are filled in at send time. An unknown placeholder is left as typed.
 - **Sending** happens after the triggering transaction commits. A failed send is logged and never fails or rolls back the action that caused it. There is no queue or retry in v1.
+- **Links in emails never point at the API**, which needs a key no browser has.
+  - Order links go to `{Store:StorefrontUrl}/orders/{number}?token={AccessToken}`, where the storefront shows the order, the UPI QR code and the invoice links.
+  - Staff links go to the admin.
+- **Email confirmation** (controller ruling): customers confirm their email.
+  - Identity's confirmation email *is* the Welcome email. Its button links to `{Email:CustomerConfirmUrl}?userId=&code=`, and the storefront page calls `/auth/confirmEmail` server-side.
+  - Welcome is sent only on register, not on resend-confirmation or email change; those send a plain confirmation using the same template, with "Confirm your email" as the subject.
+  - Identity requires a confirmed email for password reset, so customers must confirm first.
+  - Staff are auto-confirmed.
 - **Password reset and welcome** plug into Identity's email hook, so `/auth/forgotPassword` works without extra endpoints.
   - The reset email's button links to `Email:StaffResetUrl` for staff users and `Email:CustomerResetUrl` for customers (review fix).
   - `?email={email}&code={code}` is appended to the link, URL-encoded.
@@ -301,7 +333,8 @@ me          current staff user + permissions
 - `Store__UpiId`, `Store__UpiPayee` (when `UPI` is enabled)
 - `Store__LegalName`, `Store__Address`, `Store__Gstin`, `Store__StateCode`, `Tax__GstRates` (default `0,5,18,40`), `Tax__InvoicePrefix` (default `INV`)
 - `Blob__ConnectionString`, `Blob__Container`
-- `Email__From`, `Email__Smtp__Host`, `Email__Smtp__Port`, `Email__Smtp__User`, `Email__Smtp__Password`, `Email__Smtp__UseTls`, `Email__StaffResetUrl`, `Email__CustomerResetUrl`
+- `Email__From`, `Email__Smtp__Host`, `Email__Smtp__Port`, `Email__Smtp__User`, `Email__Smtp__Password`, `Email__Smtp__UseTls`, `Email__StaffResetUrl`, `Email__CustomerResetUrl`, `Email__CustomerConfirmUrl`
+- `Store__StorefrontUrl` (order links in emails), `Blob__PublicBaseUrl` (public base URL for uploaded images, e.g. `http://localhost:10000/devstoreaccount1` in dev), `RateLimit__PermitLimit` (default 120 per minute; tests raise it)
 - `Tax__CreditNotePrefix` (default `CN`)
 - `Seed__Preset`, `Seed__AdminEmail`, `Seed__AdminPassword`
 
@@ -341,6 +374,14 @@ me          current staff user + permissions
 - **Motion** (Framer Motion, client components only): the nav selection slides between items, menus and the saved notice fade and rise, and a page fades in once on load. Switching tabs doesn't replay it. Everything respects reduced motion.
   - All content is rendered on the server and fully visible without JavaScript (review fix). Motion components only animate things that are already there; nothing starts at `opacity: 0` in the server HTML.
 - **Unchanged:** forms submit without JavaScript, and the mobile menu works without it.
+- **Where JavaScript only enhances:**
+  - the rich-text toolbar (without JS the description is a plain `<textarea name="description">` of HTML);
+  - adding variant rows and changing a product's type (without JS, the "Add variant" or type select submits the form with an `intent`, and the server re-renders it);
+  - collection reordering (up/down buttons are form posts);
+  - the email template live preview (without JS, a "Preview" button posts).
+  
+  No form *requires* JavaScript.
+- **Order notes:** staff notes are added through a note box on the General tab and shown in the order timeline. The mock-up's editable "Staff notes" textarea becomes an append-only composer.
 - `admin/DESIGN.md` is rewritten to these rules when the redesign is built.
 
 ### 7.4 Storefront contract (`docs/STOREFRONT.md`; no storefront code in the foundation)
@@ -400,16 +441,28 @@ It authenticates with Azure OIDC federated credentials.
 - Intra-state supply (shipping state == store state) splits the tax into CGST + SGST. Inter-state supply uses IGST.
 - Shipping is a separate taxed line (SAC 9965) at the order's highest line rate.
 - **No rounding row** (review fix):
-  - The order discount is spread across lines in proportion to their totals, with the remainder on the last line, so line totals add up exactly to `Subtotal − DiscountTotal`.
-  - Each line's taxable value and tax are rounded to the paisa, and its tax is `line total − taxable`. Lines therefore add up exactly to the order total.
+  - The order discount is spread across lines in proportion to their totals, with the remainder on the last line (`LineDiscount`), so discounted line totals add up exactly to `Subtotal − DiscountTotal`.
   - The mock-up's "Rounding ₹0.01" row is dropped.
+- **Equal CGST and SGST** (controller ruling). For a line's discounted total `V` at rate `r`:
+  - `tax = V − round(V / (1 + r/100))`.
+  - Intra-state: `Cgst = Sgst = round(tax / 2)` and `Taxable = V − Cgst − Sgst`. The two halves are always equal, and any paisa goes into the taxable value.
+  - Inter-state: `Igst = tax` and `Taxable = V − Igst`.
+  - Every line therefore adds up exactly, and so does the order. Shipping is one more such line, stored in the order's shipping tax fields.
+  - Rounding is to the paisa, `AwayFromZero`.
+- **Dates are Indian Standard Time:** the invoice date and the financial year use a fixed UTC+05:30 offset, so an order shipped at 00:30 IST on 1 April belongs to the new year.
 - The full tax breakdown is saved on each order line and the order when the order is placed, so later rate changes never alter past orders.
 
 **Addresses:** shipping addresses carry a GST state code. Checkout accepts an optional buyer GSTIN (B2B), which is printed on the invoice.
 
 **When the invoice is issued:** automatically when the order moves to Shipped, i.e. when the goods leave.
 - Numbers are gapless per financial year (Apr–Mar), formatted `{prefix}{yy-yy}-{000000}` (e.g. `INV26-27-000123`, max 16 characters).
-- There is exactly one tax invoice per order. No order can be cancelled after shipping.
+  - The next number is taken with an atomic upsert on the series row (`INSERT … ON CONFLICT (series) DO UPDATE SET next = next + 1 RETURNING next − 1`). It is safe for the very first number of a year, holds a row lock until commit, and consumes nothing on rollback.
+  - Receipts (stores without a GSTIN) use the same `Tax:InvoicePrefix` series.
+- There is exactly one tax invoice or receipt per order, enforced by a unique index. No order can be cancelled after shipping.
+- **Rendering inside the container:** the runtime image is chiseled (no ICU, tzdata or system fonts).
+  - The PDF embeds its own font, one that includes the ₹ sign, registered with QuestPDF.
+  - Indian digit grouping (₹12,34,567.00) and the IST offset are done in code.
+  - A smoke check renders a PDF inside the built image.
 
 **Credit notes** (resolved §10 item 4):
 - A return on an order that has a tax invoice issues a credit note in the same transaction as the return. It is an `Invoice` row with `Kind=CreditNote`, linked to the return.
@@ -417,6 +470,8 @@ It authenticates with Azure OIDC federated credentials.
 - **Contents:**
   - it references the original invoice number and date;
   - its lines are the returned quantities, with taxable value and CGST/SGST or IGST worked out pro rata from the original line snapshot, using the place of supply of the original invoice;
+  - when a return brings a line's returned quantity up to everything ordered, that line takes exactly what remains, so credits never exceed the invoice;
+  - the amounts are stored on `OrderReturnLine` when the return is recorded, so the PDF always re-renders the same figures;
   - its total equals the returned goods' value, which can differ from the refund amount (e.g. a partial refund for damaged goods). Both appear on the return.
 - **Where it's rendered:** the same PDF renderer, titled "Credit note". It is listed on the order's Invoice tab and downloadable wherever the invoice is.
 - **No invoice yet:** a return on an order without a tax invoice (a store with no GSTIN) issues no credit note.
@@ -494,3 +549,9 @@ It can be downloaded from the admin, from the guest order link and from the cust
    - An attribute belongs to exactly one product type.
    - Collections fall under `products.manage`, and email templates under `settings.manage`.
    - Each preset starts with a single product type.
+
+**Controller rulings from the whole-progress review (2026-11-28; the user may override):**
+
+7. **Returns on unpaid orders:** a return's goods value (`ReturnedTotal`) reduces what is owed.
+8. **Customer email confirmation:** required, through the storefront confirm page. Staff are auto-confirmed.
+9. **CGST/SGST rounding:** always equal halves, with the paisa difference in the taxable value.

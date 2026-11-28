@@ -28,8 +28,12 @@
 |---|---|---|
 | M0 Skeleton | ✅ done (tag `m0`) | `docs/handover/M0-skeleton.md` |
 | M1 Auth + RBAC | ✅ done (tags `m1`, `m1.1`) | `docs/handover/M1-auth-rbac.md` |
-| M1.2 Design system v1 (navy shell) | ✅ done (tag `m1.2`); superseded by M1.3 | `docs/handover/M1.2-design-system.md` |
+| M1.2 Design system v1 (navy shell) | ✅ done (tag `m1.2`); superseded by M1.4 | `docs/handover/M1.2-design-system.md` |
 | M1.3 onwards | to do | — |
+
+**Plan revised after the whole-progress review (2026-11-28):**
+- the new M1.3 (hardening + isolated e2e stack) comes before the redesign, now M1.4;
+- the money, GST, numbering, email-link and concurrency fixes from spec revision 3 are folded into M7–M8.7.
 
 ## Global Constraints
 
@@ -44,7 +48,11 @@
 - **Admin routes:** `/admin/*` requires an authenticated user with `IsStaff` and the endpoint's permission. Unauthenticated gets **401**; forbidden gets **403**.
 - **Errors:** ProblemDetails. Validation failures return **400**. Business-rule conflicts return **409** with a `code` extension:
   - `out_of_stock`, `invalid_transition`, `discount_invalid`, `concurrency`;
-  - `in_use`, `money_held`, `over_refund`, `over_return`, `over_balance`.
+  - `in_use`, `money_held`, `over_refund`, `over_return`, `over_balance`;
+  - `duplicate` (with a `field` extension; Postgres 23505 is mapped by one shared handler).
+  
+  The M1 codes `role_exists` and `email_taken` stay.
+- **Permissions:** `x.manage` includes `x.view`. Cross-area reads use the `AnyOf(...)` policy helper (M1.3).
 - **Pagination:** `page` (1-based, default 1), `pageSize` (default 20, max 100), returning `Paged<T>`.
 - **Admin calls:** the admin never calls the API from the browser. API key and tokens stay on the Next.js server, and tokens live in httpOnly cookies.
 - **Forms work without JavaScript:** they use `ActionForm`, which keeps progressive enhancement. Content never depends on JS to become visible: no `opacity: 0` in server HTML.
@@ -89,7 +97,7 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
   - test counts with the commands used;
   - deviations from the plan, known gaps, and notes for the next module.
 - **Review gate:** a fresh reviewer checks each module against its tests, the spec and Global Constraints. Then the controller walks the screens in the Obscura browser, and **the user tries it before the next module starts**.
-- **Order:** sequential, because modules share `AppDbContext` and migrations: M1.3 → M2 → M3 → M4 → M5 → M6 → M7 → M8 → M8.5 → M8.6 → M8.7 → M9.
+- **Order:** sequential, because modules share `AppDbContext` and migrations: M1.3 → M1.4 → M2 → M3 → M4 → M5 → M6 → M7 → M8 → M8.5 → M8.6 → M8.7 → M9.
 
 **Demo users** (`Seed:DemoUsers=true`, password `Passw0rd!`):
 - `owner@demo.local` (Owner)
@@ -105,22 +113,76 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
 
 ---
 
-### Task M1.3: "Quiet chrome" admin redesign + isolated e2e stack
+### Task M1.3: Foundations hardening + isolated e2e stack
 
-**Spec:** §7.3 (design direction, screens), §7.6 (e2e isolation). **Mock-up:** `#dashboard`, `#staff`, `#staff/edit`, `#roles`, `#roles/edit`, and the login screen.
+**Spec:** §7.1 fork conventions, §7.2 (permissions, duplicates, API access), §7.6 (e2e isolation). Source: the whole-progress review, Part A.
 
 **Files:**
-- Modify: `admin/src/app/(admin)/layout.tsx`, `admin/src/app/globals.css`, `admin/src/brand/*`, `admin/src/components/ui/*`, `admin/src/lib/nav.ts`
+- Modify (backend):
+  - `Data/AppDbContext.cs` (`partial` + `partial void OnModelCreatingStore(ModelBuilder b)` called last);
+  - `Auth/AuthSetup.cs` (view policies accept manage; `AnyOf` helper);
+  - `Auth/Permissions.cs`;
+  - `Features/Staff/StaffEndpoints.cs` (any edit of an Owner by a non-Owner → 403);
+  - `Program.cs` (the shared 23505 → 409 `duplicate` handler).
+- Create: `Common/DuplicateKey.cs`.
+- Modify (tests):
+  - `ApiFactory.cs`:
+    - default config = GST store (`Store:Gstin=29ABCDE1234F1Z5`, `Store:StateCode=29`, `Store:LegalName`, `Store:Address`, `Store:PaymentMethods=COD,BankTransfer,UPI`, `Store:UpiId=demostore@okhdfcbank`, `Store:UpiPayee=Demo Store`);
+    - `Logging:LogLevel:Microsoft.EntityFrameworkCore=Warning`, `RateLimit:PermitLimit=100000`;
+    - a token cache in `ClientAs`;
+    - `Variant(IDictionary<string,string?> overrides)` → a derived factory on the same containers;
+    - `Task<Guid> UserIdAsync(string email)` via `UserManager`.
+  - `StaffRoleTests.cs`: use `UserIdAsync`; the seeder test asserts owners before == after and `owner@demo.local` ∈ Owner; no `Assert` in `finally`.
+  - `SkeletonTests.cs`: payment methods *contain* COD and BankTransfer.
+- Modify (admin):
+  - `src/lib/api.ts` and `src/app/login/actions.ts` forward `X-Client-IP` from `x-forwarded-for` / `x-real-ip`;
+  - `next.config.ts`: `distDir: process.env.NEXT_DIST_DIR ?? ".next"`;
+  - `e2e/helpers.ts` and `e2e/global-setup.ts` read the API URL and key from env.
+- Create: `docker-compose.e2e.yml`, `admin/e2e/global-teardown.ts`.
+- Modify: `admin/playwright.config.ts`, `docker-compose.yml` (add Mailpit; `Blob__PublicBaseUrl`).
+
+**Interfaces:**
+- Produces:
+  - `Permissions.AnyOf(params string[] perms)` returns a policy name registered on demand (e.g. `"any:products.view|categories.view"`).
+  - Every `*.view` policy is satisfied by `*.view` or `*.manage`.
+  - `ApiFactory.Variant(overrides)`, `ApiFactory.UserIdAsync(email)` and the cached `ClientAs(email)`.
+  - **e2e stack:**
+    - `docker compose -p ecom-e2e -f docker-compose.yml -f docker-compose.e2e.yml up -d --build --wait` runs the API on `:18080`, Mailpit on `:18025` (UI/API) and `:11025` (SMTP), Azurite on `:20000`, and Postgres on tmpfs.
+    - Its settings: `Seed__DemoUsers=true`, `Api__Key=e2e-key`, the same GST store settings as `ApiFactory`, `Email__Smtp__Host=mailpit`, `RateLimit__PermitLimit=100000`.
+    - Playwright's `globalSetup` starts it and `globalTeardown` runs `down -v` (keep it with `E2E_KEEP=1`).
+    - The `webServer` runs `NEXT_DIST_DIR=.next-e2e next build && NEXT_DIST_DIR=.next-e2e next start -p 3101` with `API_URL=http://localhost:18080` and `API_KEY=e2e-key`. A production build sidesteps Next 16's one-`next dev`-per-directory lock and matches what users run.
+  - The dev stack (`:8080`, `:3001`, `:8025`) is never touched by tests.
+  - Dev compose gains `mailpit` (`axllent/mailpit`, SMTP `1025`, UI `8025`) and `Blob__PublicBaseUrl=http://localhost:10000/devstoreaccount1`.
+
+**Steps:**
+- [ ] **1. Write failing API tests:**
+  - `ManagePermission_ImpliesView` (a role with only `products.manage` can `GET` a `products.view` endpoint; use the `/admin/me` permissions plus a test-only endpoint registered by the factory, or the staff list with `staff.manage`)
+  - `AnyOf_AllowsEitherPermission`
+  - `NonOwner_CannotEditOwner_403` (rename or role change)
+  - `DuplicateKey_Race_Maps409` (two concurrent role creates with the same name: one 201 or 409 `role_exists`, the other 409; never 500)
+  - `Variant_OverridesConfig` (a variant with `Store:Gstin=""` reports no GSTIN in `/store/settings`, while the default factory is unchanged)
+  - `ClientAs_CachesToken` (the second call makes no `/auth/login` request)
+  - `AppDbContext_IsPartial_WithStoreHook` (reflection: the partial method exists)
+- [ ] **2. Run.** Expected: FAIL. Then implement, and run `dotnet test backend`. Expected: all pass, with no EF SQL noise in the output.
+- [ ] **3. Write failing UI tests.** `e2e_stack_is_isolated` (`API_URL` resolves to `:18080`), plus `client_ip_forwarded` (login from Playwright with `X-Forwarded-For: 203.0.113.9`; the API's last-seen client IP for that request, logged at Debug and exposed only in the Test environment via the response header `X-Seen-Client-IP`, equals it). Run them on the new stack. Expected: FAIL, then implement so that all existing UI tests pass on the isolated stack.
+- [ ] **4. Write the handover** `M1.3-hardening.md` (includes how to run e2e and dev side by side), then commit `chore(m1.3): hardening, isolated e2e stack` and tag `m1.3`.
+
+---
+
+### Task M1.4: "Quiet chrome" admin redesign
+
+**Spec:** §7.3 (design direction, screens). **Mock-up:** `#dashboard`, `#staff`, `#staff/edit`, `#roles`, `#roles/edit`, and the login screen.
+
+**Files:**
+- Modify: `admin/src/app/(admin)/layout.tsx`, `admin/src/app/globals.css`, `admin/src/brand/*`, `admin/src/components/ui/*`, `admin/src/app/(admin)/nav.ts` (keep this path and its `perms: string[]` shape; `firstSection`, `[section]`, the 403 link and the rbac tests depend on them)
 - Modify: staff, roles, dashboard, 403 and placeholder pages, plus the login page (restyle only)
 - Create: `admin/src/components/ui/tabs.tsx`, `card.tsx`, `status-dot.tsx`, `motion/*` (client-only wrappers)
 - Rewrite: `admin/DESIGN.md`. Update: `admin/BRANDING.md`, `admin/scripts/check-brand.*`
-- Create: `docker-compose.e2e.yml` and `admin/e2e/global-setup.ts` / `global-teardown.ts`
-- Modify: `admin/playwright.config.ts`, `docker-compose.yml` (add Mailpit)
 
 **Interfaces:**
-- Consumes: the M1.2 brand layer and kit.
+- Consumes: the M1.2 brand layer and kit, and the M1.3 e2e stack.
 - Produces:
-  - **Nav groups** in `nav.ts` (`{ group: "Catalog"|"Sales"|"Team"|"Settings"|null, label, href, icon, perm }`). Each group and its items:
+  - **Nav groups** in `nav.ts` (adds `group: "Catalog"|"Sales"|"Team"|"Settings"|null` and `icon` to the existing `{label, href, perms[]}` entries). Each group and its items:
     - (no group): Dashboard;
     - Catalog: Products, Categories, Collections, Product types;
     - Sales: Orders, Customers, Discounts;
@@ -141,32 +203,24 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
     - accent-ink on accent ≥ 4.5;
     - ink and ink-muted on canvas and surface ≥ 4.5;
     - focus ring rule unchanged.
-  - **e2e stack:**
-    - `docker compose -p ecom-e2e -f docker-compose.yml -f docker-compose.e2e.yml up -d --build --wait` runs the API on `:18080`, Mailpit on `:18025`/`:11025`, and Postgres on tmpfs, with `Seed__DemoUsers=true`.
-    - Playwright's `globalSetup` starts it and `globalTeardown` runs `down -v`. Set `E2E_KEEP=1` to keep it.
-    - The admin `webServer` runs on `:3101` with `API_URL=http://localhost:18080`.
-    - The dev stack (`:8080`, `:3001`) is never touched by tests.
-  - **Dev compose** gains `mailpit` (`axllent/mailpit`, SMTP `1025`, UI `8025`).
 
 **Steps:**
-- [ ] **1. Write failing Playwright tests** (on the new isolated stack):
+- [ ] **1. Write failing Playwright tests** (on the isolated stack from M1.3):
   - `nav_groups_render_with_icons` (group headings Catalog/Sales/Team/Settings visible; Inventory and Attributes links absent)
   - `active_nav_item_is_marked` (kept; `aria-current="page"`)
   - `tabs_are_links_and_mark_current` (role editor or a staff detail uses `Tabs`; works with JS disabled)
   - `save_bar_is_top_right_on_form_pages` (Save button is in the page header region on `/roles/new`)
   - `content_visible_without_js` (JS disabled: dashboard heading and nav visible)
   - `reduced_motion_disables_animation` (emulate `reducedMotion: 'reduce'`; nav pill has no transition)
-  - `e2e_stack_is_isolated` (API base URL is `:18080`)
   - all existing auth, rbac, login and design tests still pass after copy and markup updates
 - [ ] **2. Run** `pnpm --dir admin test:e2e`. Expected: FAIL.
 - [ ] **3. Implement:**
-  - the e2e stack;
   - the shell, kit and motion wrappers;
   - restyled pages, matching the mock-up;
   - the `check:brand` pairs and the demo of a failing pair;
   - rewritten DESIGN.md (rules from spec §7.3, one usage snippet per component, and the DataTable whole-row-link caveat for row actions).
-- [ ] **4. Run** the full Done list. Screenshots go in `docs/screens/m1.3/`, and are compared side by side with the mock-up at the same viewport.
-- [ ] **5. Write the handover** `M1.3-quiet-chrome.md`, then commit `feat(m1.3): quiet chrome admin, isolated e2e stack` and tag `m1.3`.
+- [ ] **4. Run** the full Done list. Screenshots go in `docs/screens/m1.4/`, and are compared side by side with the mock-up at the same viewport.
+- [ ] **5. Write the handover** `M1.4-quiet-chrome.md`, then commit `feat(m1.4): quiet chrome admin` and tag `m1.4`.
 
 ---
 
@@ -176,7 +230,7 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
 
 **Files:**
 - Create (backend): `Data/Category.cs`, `Data/ProductType.cs`, `Data/AttributeDefinition.cs`, `Features/Catalog/CategoryEndpoints.cs`, `Features/Catalog/ProductTypeEndpoints.cs`
-- Create (presets): `/presets/supplements.json`, `/presets/cars.json`, `/presets/kitchen.json`
+- Create (presets): `backend/Ecom.Api/Presets/supplements.json`, `cars.json`, `kitchen.json` (`<EmbeddedResource>`, read through the assembly manifest, so they work in `bin/` and inside the image)
 - Modify: `Data/Seed/Seeder.cs`
 - Migration: `Catalog1`
 - Tests: `CategoryTests.cs`, `ProductTypeTests.cs`, `PresetTests.cs`
@@ -189,10 +243,10 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
   - `enum AttributeKind { Text, Number, Select, Bool }`.
   - `AttributeDefinition { Guid Id; Guid ProductTypeId; string Key; string Label; AttributeKind Kind; string[] Options; bool IsFilterable; bool IsPublic; int SortOrder }`. `Key` matches `^[a-z][a-z0-9_]*$` and is unique within its type. `Select` requires ≥ 1 option.
   - Categories (`categories.view` / `categories.manage`):
-    - `GET /admin/categories` returns a tree;
+    - `GET /admin/categories` returns a tree (`AnyOf(categories.view, products.view)`, because the product form needs it);
     - `POST`, `PUT /{id}`, `DELETE /{id}` (409 `in_use` with children; the products check is added in M3);
     - `POST /admin/categories/reorder {ids[]}`.
-  - Product types (`settings.manage`; `GET` also allowed with `products.view`, because the product form needs it):
+  - Product types (`settings.manage`; `GET` uses `AnyOf(settings.manage, products.view)`, because the product form needs it):
     - `GET /admin/product-types` → `[{id, name, attributeCount, productCount}]`;
     - `GET /admin/product-types/{id}` (with attributes);
     - `POST {name}`, `PUT /{id} {name}`, `DELETE /{id}` (409 `in_use` if products use it; counted from M3);
@@ -202,15 +256,16 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
 **Steps:**
 - [ ] **1. Write failing API tests:**
   - `CreateCategory_GeneratesSlug` ("Whey Protein" → "whey-protein")
-  - `CreateCategory_DuplicateSlug_400`
+  - `CreateCategory_DuplicateSlug_409_duplicate`
   - `ChildCategory_ParentMustExist_400`
   - `DeleteCategory_WithChildren_409_in_use`
   - `Reorder_SetsSortOrder`
   - `Staff_CanViewCategories_CannotCreate_403`
-  - `CreateType_DuplicateName_CaseInsensitive_400`
+  - `CreateType_DuplicateName_CaseInsensitive_409_duplicate`
   - `CreateAttribute_InvalidKey_400` ("Make Name")
   - `SelectAttribute_RequiresOptions_400`
-  - `AttributeKey_UniqueWithinType_400_ButAllowedAcrossTypes`
+  - `AttributeKey_UniqueWithinType_409_ButAllowedAcrossTypes`
+  - `StaffWithProductsView_CanReadCategories`
   - `Manager_CanManageTypes`
   - `Staff_CannotManageTypes_403`
   - `StaffWithProductsView_CanReadTypes`
@@ -266,13 +321,16 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
       - Changing `productTypeId` drops attribute values whose keys the new type lacks. The response lists `droppedAttributes[]`.
     - `DELETE /{id}` (409 `in_use` once orders reference it, from M7)
     - `POST /admin/products/bulk-status {ids[], status}`
-  - Uploads: `POST /admin/uploads` (multipart `file`, `products.manage`; jpeg/png/webp, ≤ 5 MB, otherwise 400) → `{url}`.
+  - Uploads: `POST /admin/uploads` (multipart `file`, `products.manage`; jpeg/png/webp, ≤ 5 MB, otherwise 400) → `{url}`, where `url = {Blob:PublicBaseUrl}/{container}/{blobName}`, so it is browser-reachable in dev (Azurite) and production.
+  - **No-JS fallbacks** (spec §7.3):
+    - the description is a `<textarea name="description">` that the toolbar enhances;
+    - "Add variant" and the product-type select submit with `intent=add-variant|change-type`, and the server re-renders the form with the posted values kept.
 
 **Steps:**
 - [ ] **1. Write failing API tests:**
   - `CreateProduct_WithTwoVariants_201`
   - `CreateProduct_NoVariants_400`
-  - `CreateProduct_DuplicateSku_400`
+  - `CreateProduct_DuplicateSku_409_duplicate`
   - `CreateProduct_AttributeNotInType_400`
   - `CreateProduct_SelectValueNotInOptions_400`
   - `CreateProduct_GstStore_MissingHsn_400`
@@ -372,7 +430,7 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
   - **Filter semantics:** Select, Text and Bool match exactly. Number accepts `a..b` (inclusive, either end optional) or an exact value. Repeated keys are OR'd, and different keys are AND'd.
   - `static Result<IQueryable<Product>> AttributeFilter.Apply(IQueryable<Product> q, IDictionary<string,string[]> attrs, IReadOnlyList<AttributeDefinition> publicFilterable)`. Unknown, non-public or non-filterable keys, and numbers that don't parse, give 400.
   - `GET /store/products/{slug}` → `{id, slug, name, description (sanitised HTML), images[], productType, category{name,slug}, attributes[{key,label,value}] (public), variants[{id, name, options, price, compareAtPrice, availability}]}`. Returns 404 unless the product is Active.
-  - **Rate limiter:** fixed window of 120/min per `X-Client-IP` on `/store/*` and `/auth/*` (falling back to the connection IP), returning 429.
+  - **Rate limiter:** fixed window of `RateLimit:PermitLimit` (default 120) per minute per `X-Client-IP` on `/store/*` and `/auth/*` (falling back to the connection IP), returning 429. `ApiFactory` and the e2e stack raise the limit (M1.3). The rate-limit test uses `f.Variant({"RateLimit:PermitLimit":"3"})`.
 
 **Steps:**
 - [ ] **1. Write failing API tests:**
@@ -438,7 +496,7 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
     - `Fixed 500 on 300 → 300`
   - `DiscountEndpointTests`:
     - `Create_LowercaseCode_StoredUpper`
-    - `DuplicateCode_CaseInsensitive_400`
+    - `DuplicateCode_CaseInsensitive_409_duplicate`
     - `Percent_Over100_400`
     - `Delete_Used_409`
     - `Staff_CannotView_403`
@@ -460,7 +518,7 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
 **Spec:** §7.2 Order/OrderLine/CustomerAddress, "Orders and payment" (statuses only), "Guest checkout", "Customer addresses", Pricing, Shipping; §7.7 "Calculating tax", "Addresses".
 
 **Files:**
-- Create (backend): `Data/Order.cs`, `Data/OrderLine.cs`, `Data/CustomerAddress.cs`, `Data/IndianStates.cs`, `Features/Orders/Checkout.cs`, `Features/Orders/GstCalculator.cs`, `Features/Orders/StoreOrderEndpoints.cs`, `Features/Customers/AddressEndpoints.cs`
+- Create (backend): `Data/Order.cs`, `Data/OrderLine.cs`, `Data/OrderEvent.cs`, `Data/CustomerAddress.cs`, `Data/IndianStates.cs`, `Features/Orders/Checkout.cs`, `Features/Orders/GstCalculator.cs`, `Features/Orders/StockTaker.cs`, `Features/Orders/StoreOrderEndpoints.cs`, `Features/Customers/AddressEndpoints.cs`
 - Migration: `Orders`
 - Tests: `GstCalculatorTests.cs`, `CheckoutTests.cs`, `PlaceOrderTests.cs`, `CustomerOrderTests.cs`, `AddressTests.cs`
 - Create (admin): `(admin)/orders/page.tsx` (list with status tabs and email search); e2e `orders-visible.spec.ts`
@@ -469,8 +527,16 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
 - Consumes: `StockRules`, `DiscountRules`, `StoreOptions`, `TaxOptions`.
 - Produces:
   - Enums: `OrderStatus { Pending, Confirmed, Shipped, Delivered, Cancelled }`, `PaymentStatus { Unpaid, PartiallyPaid, Paid, PartiallyRefunded, Refunded }`.
-  - `Order` and `OrderLine`: fields exactly as in the spec data-model table (including the GST fields and `AmountRefunded`).
+  - `Order`, `OrderLine` and `OrderEvent`: fields exactly as in the spec data-model table, including:
+    - the GST fields, shipping tax fields, `AmountRefunded`, `ReturnedTotal` (0 until M8.6) and `uint Version` (`xmin`) on `Order`;
+    - `LineTotal` (pre-discount) and `LineDiscount` on `OrderLine`;
+    - no `Notes` column.
     - `Number` is human-readable and unique (format is the builder's call).
+  - `enum OrderEventKind { Status, Note, Address, Payment, Refund, Return, Invoice }`.
+  - `static void OrderEvents.Add(AppDbContext db, Order o, OrderEventKind kind, string text, Guid? byUserId)`. Placing an order adds `Status: "Order placed"`.
+  - `static Task<bool> StockTaker.TryTakeAsync(AppDbContext db, Guid variantId, int qty)` does the conditional `ExecuteUpdate`: `stock = stock − qty WHERE id = @id AND (NOT track_inventory OR stock >= qty)`, returning whether it updated a row.
+  - `static Task<bool> StockTaker.TryUseDiscountAsync(AppDbContext db, Guid discountId)` does `used_count = used_count + 1 WHERE id = @id AND (max_uses IS NULL OR used_count < max_uses)`.
+  - Both run inside the order transaction, which rolls back on any failure.
     - `AccessToken` is 32 random bytes, base64url.
     - `ShippingAddress` is `{fullName, phone, line1, line2?, city, stateCode, pincode}`.
   - `IndianStates.All`: `(string Code, string Name)[]` of the GST state codes. A `stateCode` not in the list is a 400.
@@ -483,14 +549,14 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
   - `StoreOptions` gains `StateCode`, `LegalName`, `Address`, `UpiId`, `UpiPayee`. Startup fails fast if `Gstin` is set and its first two digits ≠ `StateCode`.
   - **GST calculator:**
     - `record LineTax(decimal Taxable, decimal Cgst, decimal Sgst, decimal Igst)`.
-    - `static LineTax GstCalculator.ForLine(decimal lineTotalInclTax, decimal rate, bool intraState)`:
-      - `Taxable = round(total / (1 + rate/100))`, `Tax = total − Taxable`;
-      - intra-state: `Cgst = round(Tax/2)`, `Sgst = Tax − Cgst`;
-      - inter-state: `Igst = Tax`.
-    - `static OrderTax GstCalculator.ForOrder(IReadOnlyList<(decimal LineTotal, decimal Rate)> lines, decimal discount, decimal shipping, bool intraState, bool gstEnabled)` → per-line `LineTax`, a shipping `LineTax` (at the max line rate) and the totals:
-      - the discount is spread across lines in proportion to their totals, with the remainder on the last line;
-      - every line's `Taxable + Cgst + Sgst + Igst` equals its discounted total exactly;
-      - with GST disabled, everything is 0 and taxable = total.
+    - `static LineTax GstCalculator.ForLine(decimal value, decimal rate, bool intraState)` uses **equal halves** (spec §7.7). With `tax = value − round(value / (1 + rate/100))`:
+      - intra-state: `Cgst = Sgst = round(tax/2)` and `Taxable = value − Cgst − Sgst`;
+      - inter-state: `Igst = tax` and `Taxable = value − Igst`.
+    - `static OrderTax GstCalculator.ForOrder(IReadOnlyList<(decimal LineTotal, decimal Rate)> lines, decimal discount, decimal shipping, bool intraState, bool gstEnabled)` → per line `(LineDiscount, LineTax)`, a shipping `LineTax` (at the max line rate) and the totals:
+      - `LineDiscount_i = round(discount × LineTotal_i / Σ LineTotal)` for every line but the last; the last line takes the remainder;
+      - every line's `Taxable + Cgst + Sgst + Igst == LineTotal − LineDiscount`;
+      - the order totals include the shipping line;
+      - with GST disabled, all tax is 0 and taxable equals the value.
   - `record QuoteRequest(List<QuoteLine> Lines, string? DiscountCode, string? StateCode)`, with `QuoteLine(Guid VariantId, int Qty)`.
   - `Quote { lines[QuotedLine], subtotal, discountCode?, discountTotal, discountError?, shippingTotal, total, tax? {taxableTotal, cgstTotal, sgstTotal, igstTotal} (only when StateCode given), errors[LineError] }`. `LineError.Code` is `not_found | inactive | out_of_stock | insufficient_stock`.
   - **Shipping:** `Subtotal − DiscountTotal ≥ FreeShippingOver ? 0 : FlatShipping`. A `FreeShippingOver` of 0 disables free shipping.
@@ -499,9 +565,12 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
     - exactly one of `address` and `addressId`; `addressId` needs customer auth and must be the caller's;
     - `buyerGstin` must match the 15-character GSTIN pattern (400 otherwise);
     - `paymentMethod` must be in `Store:PaymentMethods` (400 otherwise);
-    - in one transaction: requote; 409 on line errors or a discount error; `StockRules.Apply(−qty)` per line; `UsedCount++`;
+    - in one transaction:
+      - requote; 409 on line errors or a discount error;
+      - `StockTaker.TryTakeAsync` per line (false → roll back, 409 `out_of_stock`);
+      - `StockTaker.TryUseDiscountAsync` (false → roll back, 409 `discount_invalid`);
     - the address is snapshotted, along with `PlaceOfSupply = stateCode` and the GST breakdown from `ForOrder`;
-    - `DbUpdateConcurrencyException` gives 409 `concurrency`;
+    - an `OrderEvent` is added;
     - → 201 `{number, accessToken, total}`.
   - On create: `UserId` is the caller's id or null (never looked up by email), Status `Pending`, PaymentStatus `Unpaid`, `AmountPaid = AmountRefunded = 0`.
   - `GET /store/orders/{number}?token=` → detail (lines, totals, tax, status, payment status, balanceDue). A wrong number or token gives the same 404.
@@ -511,11 +580,17 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
 **Steps:**
 - [ ] **1. Write failing API tests:**
   - `GstCalculator_ForLine_Theory`:
-    - `(1180, 18, intra) → 1000.00/90.00/90.00`
-    - `(1180, 18, inter) → igst 180.00`
-    - `(999.99, 5, intra) → 952.37/23.81/23.81`
-    - `(100, 0) → 100/0`
-  - `GstCalculator_ForOrder_MockupOrder` (Whey 2,499 + Creatine 899 at 18%, FIRST200 discount ₹200, intra-state, free shipping → line totals 2,351.90 / 846.10, sum 3,198.00, no drift)
+    - `(1180, 18, intra) → taxable 1000.00, cgst 90.00, sgst 90.00`
+    - `(1180, 18, inter) → taxable 1000.00, igst 180.00`
+    - `(999.99, 5, intra) → 952.37 / 23.81 / 23.81`
+    - `(2351.91, 18, intra) → tax 358.77, cgst = sgst = 179.39, taxable 1993.13`
+    - `(846.09, 18, intra) → 717.03 / 64.53 / 64.53`
+    - `(100, 0, intra) → 100 / 0 / 0`
+  - `GstCalculator_ForOrder_MockupOrder` (Whey 2,499 + Creatine 899 at 18%, FIRST200 discount ₹200, intra-state, free shipping):
+    - LineDiscount 147.09 / 52.91;
+    - values 2,351.91 / 846.09;
+    - taxable 1,993.13 / 717.03, CGST = SGST 179.39 / 64.53;
+    - order taxable 2,710.16, CGST 243.92, SGST 243.92, total 3,198.00 exactly.
   - `GstCalculator_ForOrder_RandomizedNoDrift` (property-style loop of 500 random carts: per-line and order sums reconcile to the paisa)
   - `Quote_PricesFromServer`
   - `Quote_InsufficientStock_LineError`
@@ -538,7 +613,10 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
   - `PlaceOrder_NoGstinStore_ZeroTax`
   - `PlaceOrder_OutOfStock_409_NoPartialWrites`
   - `PlaceOrder_LastUnit_Concurrent_OneWins`
+  - `PlaceOrder_WellStocked_10Concurrent_AllSucceed` (stock 50; 10 parallel orders of 1 → all 201, stock 40)
   - `PlaceOrder_DiscountAtMaxUses_Concurrent`
+  - `PlaceOrder_AddsPlacedEvent`
+  - `PlaceOrder_ShippingTaxStored` (non-free shipping: shipping tax fields set; order totals include them)
   - `EditingSavedAddress_DoesNotChangePastOrder`
   - `Addresses_FirstIsDefault_SetDefaultMovesIt`
   - `Addresses_OtherUser_404`
@@ -575,9 +653,11 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
     - `Shipped→Delivered`
   - `enum PaymentKind { Payment, Refund }`, `enum PaymentResult { Successful, Failed }`.
   - `OrderPayment`: per spec. `Amount > 0`.
-  - `static void OrderMoney.Recalculate(Order o, IReadOnlyCollection<OrderPayment> rows)` sets `AmountPaid`, `AmountRefunded` and `PaymentStatus` exactly per spec §7.2 "Money on the order".
-  - `static decimal OrderMoney.BalanceDue(Order o) => max(0, Total − AmountPaid)`.
+  - `static void OrderMoney.Recalculate(Order o, IReadOnlyCollection<OrderPayment> rows)` sets `AmountPaid`, `AmountRefunded` and `PaymentStatus` exactly per spec §7.2 "Money on the order", including the precedence order and `NetTotal = Total − ReturnedTotal`.
+  - `static decimal OrderMoney.BalanceDue(Order o)`: `Status == Cancelled ? 0 : max(0, Total − ReturnedTotal − AmountPaid)`.
   - `static decimal OrderMoney.Held(Order o) => AmountPaid − AmountRefunded`.
+  - **Concurrency:** every mutation below loads the order, changes it and saves under `Order.Version`. `DbUpdateConcurrencyException` gives 409 `concurrency`.
+  - **Events:** each mutation adds an `OrderEvent` (status change, payment, refund, address, note).
   - Admin order endpoints (`orders.manage` unless noted):
     - `GET /admin/orders/{number}` (`orders.view`): full detail plus `balanceDue`, `held`, `payments[]` (both kinds) and `upiLink?`.
     - `PATCH /admin/orders/{number}/status {status, note?}`:
@@ -585,18 +665,23 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
       - `→Cancelled` with `Held > 0` → 409 `money_held`;
       - `→Cancelled` restocks every line via `StockRules.Apply(+qty)`.
     - `POST /admin/orders/{number}/cancel {note?, refund?: {method, reference?}}`: in one transaction, inserts a Refund row for `Held` (required when `Held > 0`, otherwise 409 `money_held`), cancels and restocks.
-    - `POST /admin/orders/{number}/payments {method, amount, result, reference?, note?}`: `amount > BalanceDue` with `Successful` → 409 `over_balance`. Failed attempts are always accepted.
+    - `POST /admin/orders/{number}/payments {method, amount, result, reference?, note?}`:
+      - on a Cancelled order → 409 `invalid_transition`;
+      - `amount > BalanceDue` with `Successful` → 409 `over_balance`;
+      - Failed attempts are otherwise always accepted.
     - `POST /admin/orders/{number}/refunds {amount, method, reference?, note?}`: `amount > Held` → 409 `over_refund`.
-    - `PUT /admin/orders/{number}/shipping-address {address} | {addressId}` (only before Shipped, otherwise 409 `invalid_transition`): recomputes `PlaceOfSupply` and the GST split with `GstCalculator.ForOrder`, and appends the automatic note `"{email}: delivery address changed (state {old} → {new}; tax split {unchanged|changed})"`.
-    - `POST /admin/orders/{number}/notes {text}`
+    - `PUT /admin/orders/{number}/shipping-address {address} | {addressId}` (only before Shipped, otherwise 409 `invalid_transition`): recomputes `PlaceOfSupply` and the GST split with `GstCalculator.ForOrder` (lines, shipping and totals), and adds an `Address` event `"Delivery address changed (state {old} → {new}; tax split {unchanged|changed})"`, by the staff user.
+    - `POST /admin/orders/{number}/notes {text}` adds a `Note` event. Notes are append-only.
+    - The order detail returns `events[]` (newest first), which the General tab renders as the timeline plus a note composer.
     - `GET /admin/orders/{number}/upi-qr.svg` (`orders.view`): an SVG of `upiLink` via QRCoder. 404 when UPI isn't the method or nothing is due.
-  - `static string UpiLink.For(Order o, StoreOptions s)` → `upi://pay?pa={UpiId}&pn={UrlEncode(UpiPayee)}&am={BalanceDue:0.00}&cu=INR&tn={UrlEncode("Order " + Number)}`. It is present only when `PaymentMethod == "UPI"` and `BalanceDue > 0`.
+  - `static string UpiLink.For(Order o, StoreOptions s)` → `upi://pay?pa={UpiId}&pn={Uri.EscapeDataString(UpiPayee)}&am={BalanceDue.ToString("0.00", CultureInfo.InvariantCulture)}&cu=INR&tn={Uri.EscapeDataString("Order " + Number)}`. Spaces are encoded as `%20`, matching the mock-up. It is present only when `PaymentMethod == "UPI"` and `BalanceDue > 0`, which is never on a Cancelled order.
   - The store order detail (guest and me) also returns `upiLink?`, and `GET /store/orders/{number}/upi-qr.svg?token=`.
   - Customers:
     - `GET /admin/customers?q=&page=` (`customers.view`, non-staff) → `{id, email, fullName, phone, orderCount, totalSpent (Σ Held), isBlocked, createdAt}`;
     - `GET /{id}` (orders + addresses);
-    - `PUT /{id}/blocked` (`customers.manage`).
-  - `GET /admin/dashboard` → `{ ordersToday, revenue7d, revenue30d (Σ Held of non-cancelled orders by CreatedAt), pendingOrders, lowStock[], latestOrders[5] }`.
+    - `PUT /{id}/blocked` (`customers.manage`; rotates the security stamp).
+    - Every `/admin/customers/{id}` route returns **404 for staff users**, so `customers.manage` can never touch staff or Owners.
+  - `GET /admin/dashboard` (`orders.view`) → `{ ordersToday, revenue7d, revenue30d (Σ Held of non-cancelled orders by CreatedAt), pendingOrders, lowStock[], latestOrders[5] }`.
 
 **Steps:**
 - [ ] **1. Write failing API tests:**
@@ -608,6 +693,9 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
     - failed rows ignored
     - full, then refund part → PartiallyRefunded with BalanceDue 0
     - refund all → Refunded
+    - partial payment, refund it, then pay again → PartiallyRefunded, with BalanceDue still showing
+    - Cancelled → BalanceDue 0 whatever was paid
+    - `ReturnedTotal` set → BalanceDue and Paid computed on `NetTotal`
   - `RecordPayment_Partial_ThenFull` (₹50,000 deposit of ₹6,50,000 → PartiallyPaid; the rest → Paid)
   - `RecordPayment_Failed_KeptButNotCounted`
   - `RecordPayment_OverBalance_409`
@@ -618,8 +706,13 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
   - `CancelWithRefund_RefundsAndRestocks` (deposit refunded, PaymentStatus Refunded, Status Cancelled)
   - `Cancel_Twice_409_RestocksOnce`
   - `Cancel_Shipped_409`
-  - `ShippingAddress_ChangeState_RecomputesTaxSplit_AndAddsNote`
+  - `ShippingAddress_ChangeState_RecomputesTaxSplit_AndAddsEvent`
   - `ShippingAddress_AfterShipped_409`
+  - `Payment_OnCancelledOrder_409`
+  - `CancelledOrder_NoUpiLink`
+  - `ConcurrentPayments_OneWins_NoOverpayment` (two parallel full payments → one 201, one 409 `concurrency` or `over_balance`)
+  - `Notes_AreAppendOnlyEvents`
+  - `BlockCustomer_StaffId_404`
   - `UpiLink_Format` (exact string)
   - `UpiLink_OnlyWhenUpiAndDue`
   - `UpiQr_ReturnsSvg`
@@ -643,7 +736,8 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
   - `cancel_with_deposit_requires_refund` (the Cancel dialog pre-fills the held amount; after confirming, the order shows Cancelled and Refunded)
   - `failed_payment_listed_not_counted`
   - `upi_order_shows_qr_and_link_for_balance` (the store's methods include UPI on the e2e stack)
-  - `edit_shipping_state_adds_note`
+  - `edit_shipping_state_adds_timeline_entry`
+  - `add_staff_note_appears_in_timeline`
   - `customer_tabs_overview_and_addresses`
   - `block_customer`
   - `dashboard_shows_low_stock_and_latest`
@@ -667,15 +761,22 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
 - Produces:
   - `enum InvoiceKind { TaxInvoice, Receipt, CreditNote }`.
   - `Invoice` and `InvoiceSequence`: per spec. `InvoiceSequence.Series` is `{prefix}{yy-yy}`.
-  - `static Task<string> InvoiceNumbering.NextAsync(AppDbContext db, DateOnly date, string prefix)`:
+  - `static DateOnly IndiaTime.Today(DateTimeOffset now)` uses a fixed UTC+05:30 offset (no tzdata needed). The invoice date and the FY come from it.
+  - `static Task<string> InvoiceNumbering.NextAsync(AppDbContext db, DateOnly istDate, string prefix)`:
     - FY runs 1 Apr–31 Mar;
     - format `{prefix}{yy-yy}-{seq:D6}`, ≤ 16 characters (startup validates the configured prefixes);
-    - locks the series row with `SELECT … FOR UPDATE` in the caller's transaction, so a rollback consumes no number.
+    - the next value comes from the atomic upsert `INSERT INTO invoice_sequences(series, next) VALUES (@s, 2) ON CONFLICT (series) DO UPDATE SET next = invoice_sequences.next + 1 RETURNING next - 1`, run in the caller's transaction. It is safe for the first number of a series, row-locked until commit, and consumes nothing on rollback.
+    - Receipts use `Tax:InvoicePrefix`.
+  - Unique partial index `Invoice(OrderId) WHERE Kind <> 'CreditNote'`.
+  - Issuing adds an `Invoice` order event.
+  - **Rendering in the chiseled image:**
+    - embed a font that has U+20B9 (e.g. Noto Sans, OFL) as an `EmbeddedResource` and register it with QuestPDF's `FontManager`;
+    - `static string IndianMoney.Format(decimal)` does Indian grouping by hand (`₹12,34,567.00`), with no culture data needed.
   - `record InvoiceDocument(...)` is the single source for both the HTML preview and the PDF. It covers:
     - kind, number or null (preview), date or null;
     - supplier (legal name, address, GSTIN, state);
     - recipient (name, address, buyer GSTIN), place of supply (name + code);
-    - lines `[description, hsn, qty, unitPrice, taxable, rate, cgst, sgst, igst, total]`, plus the shipping line (SAC 9965) when non-zero;
+    - lines `[description, hsn, qty, unitPrice, discount, taxable, rate, cgst, sgst, igst, value]`, where `value = LineTotal − LineDiscount`, labelled "Value after discount", plus the shipping line (SAC 9965) from the stored shipping tax fields when non-zero;
     - totals (taxable, cgst, sgst, igst, total), `amountInWords`;
     - payment summary (method, paid, balance due);
     - `originalInvoice?` (credit notes only).
@@ -691,13 +792,18 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
     - `GET /store/me/orders/{number}/invoice.pdf` (owner only).
     
     PDFs return `Content-Disposition: attachment; filename="{Number}.pdf"`.
+  - The store order detail (guest and me) gains `invoice?: {number, date, kind}`; the storefront builds its own download link.
   - The admin Invoice tab renders `InvoiceDocument`: a "Preview" badge before shipping, or the number, date and "Download PDF" after. Stores without a GSTIN have no Invoice tab; their receipt PDF is linked from the General tab once shipped.
 
 **Steps:**
 - [ ] **1. Write failing API tests:**
   - `Numbering_FyBoundary` (31 Mar 2027 → `INV26-27-…`; 1 Apr 2027 → `INV27-28-000001`)
+  - `IndiaTime_0030IstOn1April_IsNewFy` (`DateTimeOffset` 2027-03-31T19:00Z → 2027-04-01 → FY 27-28)
   - `Numbering_Sequential_NoGaps`
-  - `Numbering_Concurrent_20Parallel_UniqueAndContiguous`
+  - `Numbering_Concurrent_20Parallel_UniqueAndContiguous` (on a fresh series, so the first-number race is covered)
+  - `Ship_Twice_Concurrently_OneInvoice`
+  - `IndianMoney_Format_Theory` (`1234567 → ₹12,34,567.00`, `999.5 → ₹999.50`, `0 → ₹0.00`)
+  - `StoreOrderDetail_IncludesInvoiceAfterShip`
   - `Numbering_RolledBack_DoesNotConsume`
   - `Numbering_SeparateSeriesPerPrefix` (`INV` and `CN` count independently)
   - `Ship_IssuesInvoice_Once`
@@ -714,13 +820,17 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
     - `1180.50 → "Rupees one thousand one hundred and eighty and fifty paise only"`
     - `1500000 → "Rupees fifteen lakh only"`
     - `12345678.09 → "Rupees one crore twenty-three lakh forty-five thousand six hundred and seventy-eight and nine paise only"`
+    - `1080 → "Rupees one thousand and eighty only"`
+    - `100080 → "Rupees one lakh and eighty only"`
+    - `0.50 → "Fifty paise only"`
+    - `2000.00 → "Rupees two thousand only"`
 - [ ] **2. Run.** Expected: FAIL. Then implement and add the migration.
 - [ ] **3. Run** `dotnet test backend`. Expected: all pass.
 - [ ] **4. Write failing UI tests:**
   - `invoice_tab_shows_preview_before_ship` ("Preview" badge, HSN, the CGST/SGST columns for an intra-state order, no rounding row)
   - `ship_then_download_invoice` (filename matches `INV\d{2}-\d{2}-\d{6}\.pdf`)
   - `inter_state_order_shows_igst_columns`
-- [ ] **5. Implement** the Invoice tab, matching `#orders/edit/invoice`. The PDF download goes through a Next server route, so the API key never reaches the browser. Run `test:e2e`. Expected: all pass. Commit a sample PDF to `docs/screens/m8.5/`.
+- [ ] **5. Implement** the Invoice tab, matching `#orders/edit/invoice`. The PDF download goes through a Next server route, so the API key never reaches the browser. Run `test:e2e`. Expected: all pass, because the e2e stack runs the real chiseled image, so this also proves the PDF renders inside it. Commit a sample PDF to `docs/screens/m8.5/`, and open it to check the ₹ sign and the fonts.
 - [ ] **6. Write the handover** `M8.5-gst-invoices.md`, then commit `feat(m8.5): GST tax invoices` and tag `m8.5`.
 
 ---
@@ -745,10 +855,19 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
     - `qty` ≤ ordered − already returned, per line (409 `over_return`); at least one line with qty > 0;
     - `refundAmount` ≤ `Held` (409 `over_refund`); `refundMethod` is required when `refundAmount > 0`;
     - restocks with `StockRules.Apply(+qty)` when `restock`;
+    - stores each `OrderReturnLine`'s `Value` and its credited `Taxable/Cgst/Sgst/Igst` (from `CreditNotes.ForReturn`, also for stores without a GSTIN, where the tax is 0), and adds `Σ Value` to `Order.ReturnedTotal`;
     - inserts a Refund `OrderPayment` (linked by `ReturnId`) when `refundAmount > 0`, then runs `OrderMoney.Recalculate`;
+    - adds a `Return` order event;
+    - saves under `Order.Version`;
     - when the order has a `TaxInvoice`, issues a `CreditNote` (`Tax:CreditNotePrefix`, default `CN`).
   - `GET /admin/orders/{number}/returns` → each return with its lines, refund and `creditNoteNumber?`.
-  - `static CreditNoteLines CreditNotes.ForReturn(Order o, OrderReturn r)`: for each returned line, `taxable = round(line.TaxableValue × qty / line.Quantity)` (and likewise for CGST/SGST/IGST). When the return brings a line's cumulative returned qty up to the full ordered qty, that line takes the **remaining** amounts instead (original minus everything credited before), so the credits for a line never exceed its invoice and add up to it exactly.
+  - `static CreditNoteLines CreditNotes.ForReturn(Order o, IReadOnlyList<OrderReturnLine> previous, IReadOnlyList<(OrderLine line, int qty)> returning)`. For each returned line:
+    - `value = round((LineTotal − LineDiscount) × qty / Quantity)`;
+    - CGST and SGST are equal halves of the line's per-unit share; IGST is the same pro rata share;
+    - `taxable = value − tax`.
+    
+    When the return brings a line's cumulative returned qty up to the full ordered qty, that line takes the **remaining** amounts instead (original minus the stored previous credits), so credits never exceed the invoice and add up to it exactly. The PDF renders the stored amounts.
+  - The store order detail gains `creditNotes[]: {number, date}`.
   - Credit-note PDFs:
     - `GET /admin/orders/{number}/credit-notes/{cn}.pdf`;
     - `GET /store/orders/{number}/credit-notes/{cn}.pdf?token=`;
@@ -763,6 +882,9 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
   - `Return_RefundOverHeld_409`
   - `Return_Restock_True_AddsStock_False_DoesNot`
   - `Return_WithRefund_UpdatesMoney_NoBalanceDue`
+  - `Return_OnUnpaidCodOrder_ReducesBalanceDue` (delivered, unpaid; return one of two items → BalanceDue drops by that item's value)
+  - `Return_StoresCreditedAmounts`
+  - `Return_Concurrent_WithRefund_OneWins`
   - `Return_Multiple_CumulativeQtyEnforced`
   - `Return_OnInvoicedOrder_IssuesCreditNote`
   - `Return_NoGstinStore_NoCreditNote`
@@ -809,7 +931,11 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
   - Placeholders:
     - `customer_name`, `store_name`, `order_number`, `order_total`;
     - `amount_paid`, `balance_due`, `refund_amount`;
-    - `upi_link` (OrderConfirmation only, when UPI), `invoice_link` (OrderShipped), `reset_link` (PasswordReset).
+    - `order_link` = `{Store:StorefrontUrl}/orders/{number}?token={AccessToken}`. Order emails' buttons use it; the storefront shows the order, the UPI QR code and the invoice links;
+    - `upi_link` (OrderConfirmation only, when UPI; the raw `upi://` link for phones);
+    - `confirm_link` (Welcome / confirmation) = `{Email:CustomerConfirmUrl}?userId=&code=`;
+    - `reset_link` (PasswordReset).
+  - **No link in any email points at the API host.**
   - `interface IEmailTransport { Task SendAsync(MimeMessage m, CancellationToken ct) }`. Three implementations, picked by config: SMTP when `Email:Smtp:Host` is set, Log otherwise, Memory in tests.
   - `Emails.TrySendAsync(string key, string to, IReadOnlyDictionary<string,string> values, EmailContext ctx)`: skips disabled templates, catches and logs every exception, and never throws. Callers invoke it **after** their transaction commits.
   - **Events:**
@@ -819,8 +945,9 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
     - →Delivered → OrderDelivered;
     - →Cancelled (either route) → OrderCancelled;
     - return recorded → ReturnRecorded;
-    - customer register → Welcome;
-    - `/auth/forgotPassword` → PasswordReset, through `IEmailSender<AppUser>`, with `reset_link` = `Email:StaffResetUrl` or `Email:CustomerResetUrl` (by `IsStaff`) + `?email=&code=` URL-encoded.
+    - customer register → Welcome, carrying the confirmation link. This uses `IEmailSender<AppUser>.SendConfirmationLinkAsync`, rewriting Identity's API-host link to `confirm_link` (parse `userId` and `code` from Identity's link). Resend-confirmation and email change send the same template with the subject "Confirm your email".
+    - `/auth/forgotPassword` → PasswordReset, through `IEmailSender<AppUser>.SendPasswordResetCodeAsync`, with `reset_link` = `Email:StaffResetUrl` or `Email:CustomerResetUrl` (by `IsStaff`) + `?email=&code=` URL-encoded. Identity only sends to confirmed emails.
+  - Staff created in the admin get `EmailConfirmed = true` (M1 staff create is updated here).
   - Endpoints (`settings.manage`):
     - `GET /admin/email-templates`;
     - `GET` and `PUT /admin/email-templates/{key}`;
@@ -841,9 +968,12 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
   - `Ship_SendsShipped_WithInvoiceLink`
   - `Cancel_SendsCancelled`
   - `Return_SendsReturnRecorded`
-  - `Register_SendsWelcome`
+  - `Register_SendsWelcome_WithStorefrontConfirmLink` (the link host is `Email:CustomerConfirmUrl`, never the API)
+  - `ConfirmEmail_WithCodeFromLink_Succeeds`
   - `ForgotPassword_Staff_UsesStaffResetUrl`
-  - `ForgotPassword_Customer_UsesCustomerResetUrl`
+  - `ForgotPassword_UnconfirmedCustomer_SendsNothing`
+  - `ForgotPassword_ConfirmedCustomer_UsesCustomerResetUrl`
+  - `OrderEmails_LinkToStorefront_NotApi`
   - `TemplateEndpoints_RequireSettingsManage`
   - `TestSend_GoesToCaller`
 - [ ] **2. Run.** Expected: FAIL. Then implement and add the migration.
@@ -872,7 +1002,7 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
   - **`main.bicep`** takes params `storeName`, `location`, `pgAdminPassword` (secure), `apiKey` (secure), `image`, `ownerEmail`, `ownerPassword` (secure), `preset`, `storeSettings` (object: name, legalName, address, gstin, stateCode, paymentMethods, upiId, upiPayee), `smtp` (secure object: host, port, user, password, from) and `resetUrls`. It creates, in one resource group:
     - Log Analytics;
     - ACA environment (Consumption);
-    - PostgreSQL Flexible Server B1ms v17 with database `ecom`;
+    - PostgreSQL Flexible Server B1ms v17 with database `ecom`, and server parameter `azure.extensions = PG_TRGM` (M5 needs it);
     - a storage account with public-read container `images`;
     - the Container App: ingress 8080, `/health` probes, 0–3 replicas, everything secret as ACA secrets, and `Seed__DemoUsers=false`.
     
@@ -880,7 +1010,7 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
   - **`api.yml`**, on push to `main`:
     1. `dotnet test backend`.
     2. Build and push `ghcr.io/<owner>/<repo>-api:<sha>`.
-    3. Run the migration bundle against the store DB (connection string from a secret).
+    3. Run the migration bundle against the store DB (connection string from a secret). The workflow adds a temporary Postgres firewall rule for the runner's IP (`az postgres flexible-server firewall-rule create`), and deletes it in an `always()` step.
     4. `az containerapp update --image`.
     5. `scripts/smoke.sh $API_URL $API_KEY`.
     
