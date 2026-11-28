@@ -1,6 +1,8 @@
 using Ecom.Api.Auth;
 using Ecom.Api.Common;
 using Ecom.Api.Data;
+using Ecom.Api.Data.Seed;
+using Ecom.Api.Features.Staff;
 using Ecom.Api.Features.StoreSettings;
 using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
@@ -19,17 +21,34 @@ builder.Services.AddOptions<StoreOptions>().Bind(builder.Configuration.GetSectio
     if (!string.IsNullOrWhiteSpace(csv))
         o.PaymentMethods = csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 });
+builder.Services.AddAuth();
 
 var app = builder.Build();
+
+using (var scope = app.Services.CreateScope())
+{
+    // Production migrates with the EF bundle in CI (M9); everything else migrates here.
+    if (!app.Environment.IsProduction())
+        await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
+    await Seeder.RunAsync(scope.ServiceProvider);
+}
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseMiddleware<ApiKeyMiddleware>();
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.MapHealthChecks("/health");
 app.MapOpenApi();
 if (app.Environment.IsDevelopment()) app.MapScalarApiReference();
 StoreSettingsEndpoints.Map(app);
+app.MapGroup("/auth").MapIdentityApi<AppUser>();
+
+var admin = app.MapAdmin();
+MeEndpoints.Map(admin);
+StaffEndpoints.Map(admin);
+RoleEndpoints.Map(admin);
 
 app.Run();
 

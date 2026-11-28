@@ -1,0 +1,56 @@
+using System.Security.Claims;
+using Ecom.Api.Data;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Options;
+
+namespace Ecom.Api.Auth;
+
+public static class AuthSetup
+{
+    public const string StaffPolicy = "staff";
+    public const string StaffClaim = "is_staff";
+
+    public static void AddAuth(this IServiceCollection services)
+    {
+        services.AddDataProtection().PersistKeysToDbContext<AppDbContext>();
+
+        services.AddIdentityApiEndpoints<AppUser>(o => o.User.RequireUniqueEmail = true)
+            .AddRoles<IdentityRole<Guid>>()
+            .AddEntityFrameworkStores<AppDbContext>()
+            .AddClaimsPrincipalFactory<AppClaimsFactory>()
+            .AddSignInManager<AppSignInManager>();
+
+        var auth = services.AddAuthorizationBuilder()
+            .AddPolicy(StaffPolicy, p => p.RequireAuthenticatedUser().RequireClaim(StaffClaim, "true"));
+        foreach (var p in Permissions.All)
+            auth.AddPolicy(p, policy => policy.RequireClaim(Permissions.ClaimType, p));
+    }
+
+    /// <summary>The /admin group: authenticated staff only. Endpoints add <c>.RequireAuthorization(Permissions.X)</c>.</summary>
+    public static RouteGroupBuilder MapAdmin(this WebApplication app) =>
+        app.MapGroup("/admin").RequireAuthorization(StaffPolicy);
+}
+
+/// <summary>Adds the is_staff claim; the base factory already adds roles and their permission claims.</summary>
+public class AppClaimsFactory(UserManager<AppUser> users, RoleManager<IdentityRole<Guid>> roles, IOptions<IdentityOptions> options)
+    : UserClaimsPrincipalFactory<AppUser, IdentityRole<Guid>>(users, roles, options)
+{
+    protected override async Task<ClaimsIdentity> GenerateClaimsAsync(AppUser user)
+    {
+        var id = await base.GenerateClaimsAsync(user);
+        if (user.IsStaff) id.AddClaim(new Claim(AuthSetup.StaffClaim, "true"));
+        return id;
+    }
+}
+
+/// <summary>Blocked users can't log in. Refresh is cut off by rotating the security stamp when blocking.</summary>
+public class AppSignInManager(
+    UserManager<AppUser> users, IHttpContextAccessor ctx, IUserClaimsPrincipalFactory<AppUser> factory,
+    IOptions<IdentityOptions> options, ILogger<SignInManager<AppUser>> logger, IAuthenticationSchemeProvider schemes,
+    IUserConfirmation<AppUser> confirmation)
+    : SignInManager<AppUser>(users, ctx, factory, options, logger, schemes, confirmation)
+{
+    public override async Task<bool> CanSignInAsync(AppUser user) => !user.IsBlocked && await base.CanSignInAsync(user);
+}
