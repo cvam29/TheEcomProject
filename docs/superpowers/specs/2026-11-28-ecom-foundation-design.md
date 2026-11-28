@@ -1,7 +1,26 @@
 # Headless Ecom Foundation: Design
 
 **Date:** 2026-11-28
-**Status:** Draft, awaiting approval. Builder check done.
+**Status:** Draft, awaiting approval. Builder check done on the original; the 2026-11-28 revision below has not had one.
+
+**Revised 2026-11-28 (admin redesign round, user decisions from the mock-up review):**
+- **Admin look:** redesigned to "quiet chrome" (§7.3). The reference mock-up is `docs/mockups/admin-redesign.html`.
+- **Added:** product types that hold attributes, collections, rich-text product descriptions, saved customer addresses, a payment record per attempt, returns, and transactional emails with editable templates.
+- **UPI and invoices in the admin:** an order's Payments tab shows the UPI QR code and link, and a new Invoice tab shows the tax invoice (§7.3, §7.7). The rules in §7.7 are unchanged.
+- **Removed:** the separate Inventory section and the `InventoryMovement` history. Stock is a number on the variant.
+- **Open after this revision:** §10 items 4–6.
+
+**Revised again 2026-11-28 (review fixes, user approved "apply the spec fixes"):**
+- **Refunds are tracked separately from payments.** `AmountRefunded` sits beside `AmountPaid`, so a refund never creates a "balance due". `PartiallyRefunded` is added.
+- **Cancelling a paid order** requires refunding first.
+- **GST fields** are added to the data model table.
+- **Invoice totals have no rounding row.** Rounding leftovers go to the last line.
+- **Password-reset links** come from config.
+- **Address edits** leave an automatic order note.
+- **Resolved §10 items 4–6:**
+  - credit notes are in scope with returns;
+  - email is sent over SMTP (MailKit), with Mailpit locally;
+  - the details taken from the mock-up are accepted as written.
 
 ## 1. Intent
 
@@ -15,7 +34,7 @@ The first three stores are **Supplements**, **Pre-owned Cars** and **Kitchen Cro
 
 ## 2. Goals
 - **Fast setup:** a new store backend runs (API, database, admin, deployed) by forking the template, picking a vertical preset, setting env vars and running one Bicep deployment.
-- **Admin out of the box:** permission-based RBAC, products with inventory, categories, discounts, customers and orders.
+- **Admin out of the box:** permission-based RBAC, products with stock, product types, categories, collections, discounts, customers, orders (payments and returns) and email templates.
 - **Clear storefront contract:** a separately built Next.js storefront can integrate from the OpenAPI doc plus a short guide.
 - **Easy to change per store.** Plain, obvious code beats extension points.
 - **Clean upstream pulls:** pulling foundation fixes into a store (`git pull upstream`) stays low in conflicts.
@@ -25,7 +44,7 @@ The first three stores are **Supplements**, **Pre-owned Cars** and **Kitchen Cro
 - **Multi-tenancy, cross-store admin, or shared infrastructure** between stores.
 - **Shared packages** (no NuGet or npm publishing) and **plugin or extension systems.**
 - **Third-party commerce platforms**, payment providers (payment is recorded on the order, provider later), carrier shipping, multi-currency, multi-warehouse, reviews, wishlists, server-side carts.
-- **External tax engines.** GST is calculated in-house (§7.7). Credit notes, e-invoicing (IRN) and the used-car margin scheme are deferred.
+- **External tax engines.** GST is calculated in-house (§7.7), including credit notes for returns. E-invoicing (IRN) and the used-car margin scheme are deferred.
 
 ## 4. Anti-goals (failure even if it works)
 - Layers that make simple changes hard: Clean Architecture project sprawl, MediatR, repository wrappers over EF, generic CRUD frameworks.
@@ -71,12 +90,12 @@ Template layout:
     Program.cs
     Data/            AppDbContext, entities, Migrations/, Seed/
     Auth/            Permissions.cs, policy registration, API-key check
-    Features/        Catalog/ Inventory/ Discounts/ Orders/ Customers/ Staff/ Uploads/ Dashboard/
+    Features/        Catalog/ Discounts/ Orders/ Customers/ Staff/ Uploads/ Dashboard/ Emails/
     Store/           ← store-specific backend code lives here (empty in template)
   Ecom.Api.Tests/    WebApplicationFactory + Testcontainers Postgres
   Dockerfile
 /admin               Next.js 16 admin panel (shadcn/ui), types generated from the API's OpenAPI doc
-/presets/            supplements.json, cars.json, kitchen.json (attributes, categories, demo data)
+/presets/            supplements.json, cars.json, kitchen.json (product types with attributes, categories, demo data)
 /infra/main.bicep    everything one store's backend needs (see 7.6)
 /docs/STOREFRONT.md  the storefront contract (7.4)
 docker-compose.yml   postgres + api (+ admin via pnpm dev)
@@ -122,27 +141,36 @@ CHANGELOG.md
 
 | Permission | Owner | Manager | Staff |
 |---|:-:|:-:|:-:|
-| products.view / .manage (incl. inventory, uploads) | ✓/✓ | ✓/✓ | ✓/– |
+| products.view / .manage (incl. stock, collections, uploads) | ✓/✓ | ✓/✓ | ✓/– |
 | categories.view / .manage | ✓/✓ | ✓/✓ | ✓/– |
 | discounts.view / .manage | ✓/✓ | ✓/✓ | –/– |
 | customers.view / .manage | ✓/✓ | ✓/✓ | ✓/– |
-| orders.view / .manage (incl. recording payments) | ✓/✓ | ✓/✓ | ✓/✓ |
+| orders.view / .manage (incl. recording payments and returns) | ✓/✓ | ✓/✓ | ✓/✓ |
 | staff.manage | ✓ | – | – |
-| settings.manage (attributes) | ✓ | ✓ | – |
+| settings.manage (product types, attributes, email templates) | ✓ | ✓ | – |
 
 **Data model:**
 
 | Entity | Key fields |
 |---|---|
 | Category | Id, ParentId?, Name, Slug (unique), Description, ImageUrl, SortOrder, IsActive |
-| Product | Id, CategoryId, Name, Slug (unique), Description, Status (Draft/Active/Archived), Attributes `jsonb` (GIN index), Images `jsonb` (URL list), CreatedAt, UpdatedAt |
+| ProductType | Id, Name (unique) |
+| AttributeDefinition | Id, ProductTypeId, Key (unique within the type), Label, Kind (Text/Number/Select/Bool), Options[], IsFilterable, IsPublic, SortOrder |
+| Product | Id, ProductTypeId, CategoryId, Name, Slug (unique), Description (sanitised HTML), Status (Draft/Active/Archived), Attributes `jsonb` (GIN index), Images `jsonb` (URL list), HsnCode?, GstRate (§7.7), CreatedAt, UpdatedAt |
 | ProductVariant | Id, ProductId, Sku (unique), Name, Options `jsonb`, Price, CompareAtPrice?, Stock, TrackInventory (default true), LowStockThreshold, `xmin` concurrency |
-| InventoryMovement | Id, VariantId, Delta (+/−), Reason (Initial/Order/Cancel/Adjustment/Restock), OrderId?, UserId?, Note, CreatedAt |
-| AttributeDefinition | Key, Label, Type (Text/Number/Select/Bool), Options[], IsFilterable, IsPublic, SortOrder |
+| Collection | Id, Name, Slug (unique), Description, ImageUrl, IsActive |
+| CollectionProduct | CollectionId, ProductId, SortOrder |
 | Discount | Id, Code (unique, case-insensitive), Type (Percent/Fixed), Value, MinSubtotal?, StartsAt?, EndsAt?, MaxUses?, UsedCount, IsActive |
 | AppUser | Identity fields + FullName, Phone, IsStaff, IsBlocked, CreatedAt |
-| Order | Id, Number, UserId?, Email, AccessToken (random), Status, PaymentStatus, PaymentMethod, AmountPaid, PaymentRef?, Subtotal, DiscountCode?, DiscountTotal, ShippingTotal, Total, ShippingAddress `jsonb`, Notes, CreatedAt |
-| OrderLine | OrderId, VariantId, snapshot of ProductName/VariantName/Sku/UnitPrice, Quantity, LineTotal |
+| CustomerAddress | Id, UserId, Label, FullName, Phone, Line1, Line2?, City, StateCode (GST state code, §7.7), Pincode, IsDefault |
+| Order | Id, Number, UserId?, Email, AccessToken (random), Status, PaymentStatus, PaymentMethod (chosen at checkout), AmountPaid, AmountRefunded, Subtotal, DiscountCode?, DiscountTotal, ShippingTotal, Total, ShippingAddress `jsonb` `{fullName, phone, line1, line2?, city, stateCode, pincode}`, BuyerGstin?, PlaceOfSupply (GST state code), TaxableTotal, CgstTotal, SgstTotal, IgstTotal, Notes, CreatedAt |
+| OrderLine | OrderId, VariantId, snapshot of ProductName/VariantName/Sku/UnitPrice, Quantity, LineTotal, HsnCode?, GstRate, TaxableValue, Cgst, Sgst, Igst |
+| OrderPayment | Id, OrderId, Kind (Payment/Refund), Method, Amount (always positive), Result (Successful/Failed), Reference?, Note?, ReturnId?, RecordedByUserId?, CreatedAt |
+| OrderReturn | Id, OrderId, Reason, Note?, Restock (bool), RefundAmount, RefundMethod?, RecordedByUserId, CreatedAt |
+| OrderReturnLine | ReturnId, OrderLineId, Quantity |
+| Invoice | Id, OrderId, ReturnId? (credit notes only), Kind (TaxInvoice/Receipt/CreditNote), Number (unique), InvoiceDate, FinancialYear, plus the tax amounts it covers |
+| InvoiceSequence | Series (e.g. `INV26-27`, `CN26-27`) (PK), Next |
+| EmailTemplate | Key (fixed set, see "Emails"), Subject, Heading, Body, ButtonLabel?, IsEnabled |
 
 **Rules:**
 - **Variants:** every product has at least one variant. Carts and orders always reference a variant.
@@ -150,22 +178,56 @@ CHANGELOG.md
 - **Pricing:** the server always reprices. Storefronts never send prices.
 - **Shipping:** a flat rate plus a free-shipping threshold, both from config.
 
-**Inventory** (user requirement: products have inventory):
-- **Where stock lives:** per variant. A simple product is a single variant, so its stock *is* the product's stock. The admin editor shows one Stock field when there is only one variant.
-- **Audit trail:** every stock change writes an `InventoryMovement` in the same transaction (order placed, order cancelled, manual adjustment with note, restock). `Stock` is the current value and the movements are the history.
+**Product types and attributes** (user decision 2026-11-28):
+- **A type holds its attributes.** Every product has exactly one `ProductType`, and each `AttributeDefinition` belongs to one type. Two types that both need "Flavour" each define their own.
+- **Product form:** the attribute fields shown for a product are its type's definitions. Values still live in `Product.Attributes` (jsonb), keyed by the definition's `Key`.
+- **Changing a product's type** drops the values whose keys the new type doesn't define. The admin warns before saving.
+- **Deleting a type** is refused while products use it.
+- **Naming:** an attribute's Text/Number/Select/Bool setting is called `Kind`, so "type" always means product type.
+
+**Collections** (user decision 2026-11-28):
+- A collection is a hand-picked, ordered list of products (best sellers, a festival sale). A product can be in any number of collections, and its category is unaffected.
+- Inactive collections are hidden from the storefront. Deleting a collection leaves its products alone.
+
+**Product description** is rich text, stored as HTML.
+- The API sanitises it on every save against an allow-list: `p`, `br`, `strong`/`b`, `em`/`i`, `h3`, `ul`, `ol`, `li`, `a[href]` (http, https and mailto only).
+- Storefronts can render the stored HTML as is.
+
+**Stock** (user decision 2026-11-28: no separate inventory records):
+- **Where stock lives:** `Stock` is a number on each variant, edited in the product's variants table. There is no Inventory section, no adjustment endpoint and no movement history.
 - **Placing an order** decrements stock and rejects quantities above what's available. The variant's `xmin` makes concurrent orders fail cleanly instead of overselling.
+- **Cancelling an order** adds its quantities back. A return adds them back only when staff tick "put returned items back in stock".
+- **Staff edits** set the number directly. The same `xmin` check rejects a save that would overwrite a sale made in the meantime.
 - **Unlimited stock:** `TrackInventory=false`, for made-to-order items.
 - **Low stock:** `LowStockThreshold` feeds the dashboard's low-stock list.
 - **Public availability:** the API exposes `InStock`, `Low` or `OutOfStock`, never raw counts.
 
 **Orders and payment:**
 - **Fulfilment status:** `Status` is `Pending → Confirmed → Shipped → Delivered`, plus `Cancelled`. Cancelling restocks the items.
-- **Payment status:** `PaymentStatus` is `Unpaid → PartiallyPaid → Paid → Refunded`.
 - **Transitions:** allowed transitions are a small table in code, and every change requires `orders.manage`.
-- **Payment is recorded on the order only, with no provider (user decision).**
-  - Checkout offers the methods in `Store__PaymentMethods` (e.g. `COD,BankTransfer`).
-  - Staff record a payment by setting `PaymentMethod`, `AmountPaid`, `PaymentRef` and a note, which updates `PaymentStatus`.
-  - A future provider webhook would set the same fields.
+- **Payments are recorded by staff, with no provider (user decision).**
+  - Checkout offers the methods in `Store__PaymentMethods` (e.g. `COD,BankTransfer,UPI`).
+  - **Every payment attempt is a row** (user decision 2026-11-28): staff record an `OrderPayment` (`Kind=Payment`) with its method, amount, result (Successful or Failed) and an optional reference and note. Failed attempts are kept and shown, but don't count as paid.
+  - **Refunds are rows too:** an `OrderPayment` with `Kind=Refund` and `Result=Successful`, linked to its return when there is one.
+  - A future provider webhook would insert the same rows.
+- **Money on the order** (review fix 2026-11-28: refunds never create a balance due). All of these are recomputed from the rows in the same transaction as any payment, refund or return:
+  - `AmountPaid` = the sum of successful `Payment` rows.
+  - `AmountRefunded` = the sum of `Refund` rows.
+  - `BalanceDue` = `max(0, Total − AmountPaid)`. Refunds never add to it.
+  - `PaymentStatus`:
+    - `Unpaid` when `AmountPaid = 0`;
+    - `PartiallyPaid` when `0 < AmountPaid < Total`;
+    - `Paid` when `AmountPaid ≥ Total`;
+    - once any refund exists: `PartiallyRefunded` while `AmountRefunded < AmountPaid`, and `Refunded` when `AmountRefunded = AmountPaid`.
+  - A payment can't exceed `BalanceDue`, so overpayment is impossible.
+  - A refund can't exceed `AmountPaid − AmountRefunded`.
+- **Cancelling an order that holds money** (review fix): an order can't be cancelled while `AmountPaid − AmountRefunded > 0`. The admin's Cancel action asks for the refund (amount pre-filled with what's held, plus method and reference) and records the `Refund` row and the cancellation in one transaction. A car deposit is handled this way.
+- **Returns** (user decision 2026-11-28):
+  - Staff record a return on a Shipped or Delivered order: which lines and how many of each, a reason, whether to restock, and a refund amount and method.
+  - Quantities can't exceed what was ordered minus what was already returned. The refund can't exceed `AmountPaid − AmountRefunded`.
+  - The refund is recorded as a `Refund` row in the same transaction.
+  - An order can have several returns. A return doesn't change `Status`.
+  - **Credit note** (resolved §10 item 4): when the order has a tax invoice, each return with returned lines issues a GST credit note in the same transaction (§7.7).
 - **Unpaid orders** in `Pending` hold stock until staff cancel them. Add an auto-expiry job only if stuck orders become a real problem.
 - **Discounts:** order-level only. They are validated in quote and in place-order, and `UsedCount` is incremented in the same transaction.
 
@@ -175,25 +237,56 @@ CHANGELOG.md
 - Once email confirmation exists, a customer with a confirmed email can claim guest orders sent to that email.
 - Admin "Customers" lists registered customers. Guest orders are found through order search by email.
 
+**Customer addresses** (user decision 2026-11-28):
+- A logged-in shopper saves addresses in the storefront, marks one as default, and picks one at checkout. Guests type an address each time.
+- **Orders keep their own copy.** Placing an order snapshots the chosen address into `Order.ShippingAddress`, so editing or deleting a saved address never changes a past order.
+- **Admin:** a customer's Addresses tab lists them read-only. An order's Shipping tab shows its delivery address, which staff can edit, or replace with another of the customer's saved addresses, until the order is Shipped.
+- **Tax:** changing the delivery state before shipping recalculates the CGST/SGST or IGST split (§7.7). The invoice isn't issued until Shipped, so no invoice is affected.
+- **Audit:** every address change appends an automatic order note with the staff email, the old and new state, and whether the tax split changed (review fix).
+
+**Emails** (user decision 2026-11-28; moved up from "later"):
+- **Eight fixed emails**, each tied to one event: order confirmation (order placed; carries the UPI link when UPI is the chosen method), payment received (successful payment recorded), order shipped (links to the tax invoice), order delivered, order cancelled, return recorded, welcome (account created) and password reset.
+- **Templates:** each has an editable subject, heading, message and optional button label, plus an on/off switch. The layout (store name, heading, message, order summary, button, footer) is one shared HTML layout in code that staff can't edit. Defaults are seeded.
+- **Placeholders** such as `{{customer_name}}`, `{{store_name}}`, `{{order_number}}`, `{{amount_paid}}`, `{{balance_due}}` and `{{refund_amount}}` are filled in at send time. An unknown placeholder is left as typed.
+- **Sending** happens after the triggering transaction commits. A failed send is logged and never fails or rolls back the action that caused it. There is no queue or retry in v1.
+- **Password reset and welcome** plug into Identity's email hook, so `/auth/forgotPassword` works without extra endpoints.
+  - The reset email's button links to `Email:StaffResetUrl` for staff users and `Email:CustomerResetUrl` for customers (review fix).
+  - `?email={email}&code={code}` is appended to the link, URL-encoded.
+  - Staff reset in the admin; customers reset in that store's storefront.
+- **Test send:** staff can send any template to their own address, filled with sample data.
+- **Provider** (resolved §10 item 5): plain SMTP through **MailKit**, so each store brings its own provider (Azure Communication Services SMTP, SES, Zoho, Gmail…).
+  - **Local dev:** `docker-compose` adds **Mailpit**, an SMTP catcher with a web inbox on `:8025`, so emails can be read in a browser.
+  - **Tests:** use an in-memory sender.
+  - **No config:** with no `Email:Smtp:Host` set, emails are written to the log.
+
 **API surface:**
 ```
 Storefront (/store/*, API key, rate-limited)
 GET  /store/settings              store name, currency, payment methods, shipping rules
 GET  /store/categories
-GET  /store/attributes            public filter definitions
-GET  /store/products?category=&q=&minPrice=&maxPrice=&sort=&page=&pageSize=&attr[key]=value
+GET  /store/collections           active collections
+GET  /store/attributes?productType=   public filter definitions; without productType, all of them merged by key
+GET  /store/products?category=&collection=&productType=&q=&minPrice=&maxPrice=&sort=&page=&pageSize=&attr[key]=value
 GET  /store/products/{slug}
 POST /store/checkout/quote        {lines[{variantId, qty}], discountCode?}
-POST /store/orders                {lines[], email, address, paymentMethod, discountCode?}  (customer auth optional)
-GET  /store/orders/{number}?token=   guest lookup
-GET  /store/me/orders, /store/me/orders/{number}                                         (customer)
+POST /store/orders                {lines[], email, address | addressId, paymentMethod, discountCode?}  (customer auth optional; addressId needs it)
+GET  /store/orders/{number}?token=   guest lookup (incl. balanceDue, upiLink, invoice/credit-note links)
+GET  /store/orders/{number}/invoice.pdf?token=, /store/orders/{number}/credit-notes/{cn}.pdf?token=
+GET  /store/me/orders, /store/me/orders/{number}, …/invoice.pdf, …/credit-notes/{cn}.pdf    (customer)
+     /store/me/addresses          CRUD, set default                                      (customer)
 /auth/*                           Identity API (register, login, refresh, forgot/reset)
 
 Admin (/admin/*, API key + staff + permission)
-products, categories, attributes, discounts   CRUD
-inventory   stock list (low/out filters), POST adjustment {delta, note}, movement history
-customers   list/search, detail with orders, block/unblock
-orders      list/filter (incl. email), detail, PATCH status, POST payment, notes
+products, categories, collections, discounts   CRUD (collections also add/remove/reorder products)
+product-types   CRUD, with attribute CRUD nested under a type
+customers   list/search, detail with orders and addresses, block/unblock
+orders      list/filter (incl. email), detail (incl. balanceDue, upiLink), PATCH status, POST cancel {refund?: {method, reference?}},
+            PUT shipping address, notes
+            payments: list (payments and refunds), POST {method, amount, result, reference?, note?}, POST refund {amount, method, reference?, note?}
+            returns:  list, POST {lines[{orderLineId, qty}], reason, restock, refundAmount, refundMethod?, note?}
+            invoice:  GET preview (HTML data), GET invoice.pdf, GET credit-notes/{number}.pdf
+            upi-qr:   GET upi-qr.svg (balance due)
+email-templates   list, GET/PUT one, POST test send
 staff       list, create, assign roles, disable
 roles       CRUD with permission checklist
 uploads     POST image → Azure Blob, returns URL
@@ -208,6 +301,8 @@ me          current staff user + permissions
 - `Store__UpiId`, `Store__UpiPayee` (when `UPI` is enabled)
 - `Store__LegalName`, `Store__Address`, `Store__Gstin`, `Store__StateCode`, `Tax__GstRates` (default `0,5,18,40`), `Tax__InvoicePrefix` (default `INV`)
 - `Blob__ConnectionString`, `Blob__Container`
+- `Email__From`, `Email__Smtp__Host`, `Email__Smtp__Port`, `Email__Smtp__User`, `Email__Smtp__Password`, `Email__Smtp__UseTls`, `Email__StaffResetUrl`, `Email__CustomerResetUrl`
+- `Tax__CreditNotePrefix` (default `CN`)
 - `Seed__Preset`, `Seed__AdminEmail`, `Seed__AdminPassword`
 
 **Seeding** is idempotent and runs on startup. It creates the roles and the Owner user, then loads `/presets/{Seed__Preset}.json`.
@@ -215,8 +310,38 @@ me          current staff user + permissions
 ### 7.3 Admin panel (`/admin`, part of the foundation)
 - **Stack:** Next.js 16 with shadcn/ui and Tailwind. Types are generated from `/openapi/v1.json` using `openapi-typescript` + `openapi-fetch` (`pnpm gen:api`).
 - **Calls stay on the server.** All API calls come from the Next.js server, which holds the API key and keeps the staff token in an httpOnly cookie. There is no CORS and no API URL in the browser.
-- **Screens:** login, dashboard, products (variants, stock, images, attribute form built from definitions), inventory, categories, attributes, discounts, orders (with record-payment), customers, staff and roles.
 - **Permissions:** the UI hides actions the user lacks permission for (from `/admin/me`). The API is the enforcer.
+
+**Screens** (as in the mock-up `docs/mockups/admin-redesign.html`; open it in a browser and click through):
+
+| Section | List | Detail |
+|---|---|---|
+| Dashboard | n/a | revenue 7d/30d, order count, orders waiting to be confirmed, low stock, latest orders |
+| Products | type, category, status, price, stock | details with rich-text description, images, the type's attribute fields, variants table (price, stock, low-stock level), status, product type, category, tax (HSN code, GST rate), collections. Create and delete. |
+| Categories | nested, sort order, status | details, parent, image, active. Create and delete. |
+| Collections | slug, product count, status | details, image, active, ordered product list with add and remove. Create and delete. |
+| Product types | attributes, product count | name, attribute table. Each attribute opens its own form (label, key, kind, options, filterable, public). Create and delete. |
+| Orders | status tabs, search by email | five tabs: **General** (items linking to their products, totals, notes, status actions, customer link), **Shipping** (delivery address, saved-address picker, shipping charge), **Returns** (past returns, record a return), **Payments** (every attempt with method, total and result; balance due; the UPI QR code and link for the balance when UPI is enabled; record a payment), **Invoice** (the tax invoice as it will print, and the PDF download once issued). No create or delete. |
+| Customers | search | two tabs: **Overview** (their orders, details, blocked) and **Addresses** (saved addresses, read-only). No create or delete. |
+| Discounts | value, minimum order, dates, uses, status | code, type, value, limits, active. Create and delete. |
+| Staff | roles, status | details, roles, blocked. Create; no delete. |
+| Roles | permission summary | name, permission matrix. Create and delete. |
+| Email templates | sent when, subject, on/off | subject, heading, message, button label, on/off, test send, with a live preview beside the form. No create or delete. |
+
+**Design direction: "quiet chrome"** (user decision 2026-11-28; replaces the M1.2 rules "no shadows, no card grids, navy sidebar"):
+- **Sidebar:** a pale neutral rail with a hairline edge. Nav is grouped (Catalog, Sales, Team, Settings) with one icon set (lucide, 16px, 1.5 stroke). The account and a log-out button sit at the bottom, with no pop-up menu.
+- **Colour:** surfaces are one neutral ramp derived from the brand ink and canvas. The brand panel colour marks the store mark, the selected nav item, tabs, checkboxes and links. The brand accent appears only on the one primary action per screen and the focus ring.
+- **Forks still rebrand with the same six tokens** (`BRANDING.md`), and `check:brand` keeps enforcing contrast.
+  - Its pairs change with the new look (review fix). The brand panel colour is now used as text, links and the selected item on white and on the pale rail, so it needs at least 4.5:1 against both.
+  - Panel-ink on panel is still checked for the store mark.
+- **No CDN scripts** (review fix): the mock-up loads icons and the QR code from CDNs, but the admin uses `lucide-react` and gets QR codes rendered as SVG by the API.
+- **Type:** the brand font at weights 400 to 600. Sentence case, no all-caps labels.
+- **Surfaces:** white cards with a hairline border, 12px radius and one small neutral shadow. Status is a coloured dot plus text, never colour alone.
+- **Forms:** cards per group, a side column for status-like settings, Save and Cancel at the top right of the page so long forms don't hide them.
+- **Motion** (Framer Motion, client components only): the nav selection slides between items, menus and the saved notice fade and rise, and a page fades in once on load. Switching tabs doesn't replay it. Everything respects reduced motion.
+  - All content is rendered on the server and fully visible without JavaScript (review fix). Motion components only animate things that are already there; nothing starts at `opacity: 0` in the server HTML.
+- **Unchanged:** forms submit without JavaScript, and the mobile menu works without it.
+- `admin/DESIGN.md` is rewritten to these rules when the redesign is built.
 
 ### 7.4 Storefront contract (`docs/STOREFRONT.md`; no storefront code in the foundation)
 Any store's separately built Next.js storefront must do the following:
@@ -224,7 +349,10 @@ Any store's separately built Next.js storefront must do the following:
 - **Typed client:** generate types from the store API's `/openapi/v1.json`. `openapi-typescript` + `openapi-fetch` is recommended.
 - **Customer sessions:** keep customer tokens from `/auth/*` in httpOnly cookies and send them as Bearer tokens.
 - **Cart:** keep the cart client-side or in a cookie (`[{variantId, qty}]`), and reprice it through `/store/checkout/quote` before showing totals.
-- **Filters:** build listing filters from `/store/attributes`, which keeps the storefront in step with each vertical's preset.
+- **Filters:** build listing filters from `/store/attributes` (pass `productType` on a single-type listing), which keeps the storefront in step with each vertical's preset.
+- **Collections:** list them from `/store/collections` and their products with `/store/products?collection=`.
+- **Descriptions:** `Product.Description` is HTML the API has already sanitised. Render it as HTML.
+- **Saved addresses:** let logged-in shoppers manage `/store/me/addresses` and send `addressId` at checkout. Guests send a full `address`.
 - **Guest orders:** after placing an order, show the guest order link (`/store/orders/{number}?token=…`).
 - **Caching:** catalog pages can use time-based revalidation (e.g. 60s).
 
@@ -232,12 +360,14 @@ Any store's separately built Next.js storefront must do the following:
 
 | | Supplements | Pre-owned cars | Kitchen crockery |
 |---|---|---|---|
-| Attributes | brand, goal, diet (veg/non-veg), servings, expiry | make, model, year, km driven, fuel, transmission, owners, registration state, VIN (`IsPublic=false`) | material, piece count, dishwasher-safe, microwave-safe, color |
+| Product types (one each to start; a store adds more in the admin) | Supplement | Car | Crockery |
+| Attributes (on that type) | brand, goal, diet (veg/non-veg), servings, expiry | make, model, year, km driven, fuel, transmission, owners, registration state, VIN (`IsPublic=false`) | material, piece count, dishwasher-safe, microwave-safe, color |
 | Variants | flavor × size | one variant, stock 1 | color / set size |
 | Key filters | brand, goal, diet, price | make, model, year, km, fuel, price | material, price |
 
 ### 7.6 Local dev and deployment
-- **Local:** `docker compose up` starts `postgres:17` and the API on `:8080`. `pnpm dev` in `/admin` starts the admin on `:3001`.
+- **Local:** `docker compose up` starts `postgres:17`, Azurite, Mailpit (SMTP `:1025`, inbox `:8025`) and the API on `:8080`. `pnpm dev` in `/admin` starts the admin on `:3001`.
+- **e2e isolation:** Playwright runs against its own compose project, with its own ports and a throwaway Postgres, so test data never lands in the dev database.
 - **Dockerfile:** multi-stage, SDK 10 → `aspnet:10.0` chiseled image, runs as non-root.
 
 **`infra/main.bicep`** sets up one store's backend in **its own resource group**, with no sharing between stores:
@@ -269,13 +399,27 @@ It authenticates with Azure OIDC federated credentials.
 - Prices include GST. Each order line's taxable value is calculated back from its total (after its share of the order discount).
 - Intra-state supply (shipping state == store state) splits the tax into CGST + SGST. Inter-state supply uses IGST.
 - Shipping is a separate taxed line (SAC 9965) at the order's highest line rate.
+- **No rounding row** (review fix):
+  - The order discount is spread across lines in proportion to their totals, with the remainder on the last line, so line totals add up exactly to `Subtotal − DiscountTotal`.
+  - Each line's taxable value and tax are rounded to the paisa, and its tax is `line total − taxable`. Lines therefore add up exactly to the order total.
+  - The mock-up's "Rounding ₹0.01" row is dropped.
 - The full tax breakdown is saved on each order line and the order when the order is placed, so later rate changes never alter past orders.
 
 **Addresses:** shipping addresses carry a GST state code. Checkout accepts an optional buyer GSTIN (B2B), which is printed on the invoice.
 
 **When the invoice is issued:** automatically when the order moves to Shipped, i.e. when the goods leave.
 - Numbers are gapless per financial year (Apr–Mar), formatted `{prefix}{yy-yy}-{000000}` (e.g. `INV26-27-000123`, max 16 characters).
-- There is exactly one invoice per order. No order can be cancelled after shipping, so v1 needs no credit notes.
+- There is exactly one tax invoice per order. No order can be cancelled after shipping.
+
+**Credit notes** (resolved §10 item 4):
+- A return on an order that has a tax invoice issues a credit note in the same transaction as the return. It is an `Invoice` row with `Kind=CreditNote`, linked to the return.
+- **Numbering:** its own gapless series `{Tax:CreditNotePrefix}{yy-yy}-{000000}` (e.g. `CN26-27-000004`).
+- **Contents:**
+  - it references the original invoice number and date;
+  - its lines are the returned quantities, with taxable value and CGST/SGST or IGST worked out pro rata from the original line snapshot, using the place of supply of the original invoice;
+  - its total equals the returned goods' value, which can differ from the refund amount (e.g. a partial refund for damaged goods). Both appear on the return.
+- **Where it's rendered:** the same PDF renderer, titled "Credit note". It is listed on the order's Invoice tab and downloadable wherever the invoice is.
+- **No invoice yet:** a return on an order without a tax invoice (a store with no GSTIN) issues no credit note.
 
 **The PDF** (QuestPDF, Community licence) contains:
 - supplier legal name, address, GSTIN and state;
@@ -286,31 +430,67 @@ It authenticates with Azure OIDC federated credentials.
 
 It can be downloaded from the admin, from the guest order link and from the customer's account.
 
-**Deferred:** credit notes (refunds after delivery), e-invoicing/IRN (only above the turnover threshold), the GST margin scheme for used cars (decided in the cars fork).
+**In the admin** (2026-11-28): the order's Invoice tab renders the same invoice data as HTML.
+- Before the order ships it is marked "Preview" and has no number or date, so staff can check the HSN codes, the tax split and the buyer details while the address can still be corrected.
+- After shipping it shows the issued number and date, and the PDF download.
+- A store with no GSTIN gets no Invoice tab.
+
+**Reference looked at:** `piratuks/invoice-builder` (MIT). It is an Electron and TypeScript desktop app, so no code carries over to the .NET API. Two of its ideas are used here: a live preview before the document is final, and a per-document snapshot of the data (already how order lines store their tax breakdown). Its layout builder, quotes and UBL/Peppol export are not needed.
+
+**Deferred:** e-invoicing/IRN (only above the turnover threshold), the GST margin scheme for used cars (decided in the cars fork), and credit notes for price adjustments that aren't returns.
 
 **UPI payment method:**
 - The order page shows a `upi://pay` link and QR code for the amount due, with the order number as the payment note.
 - Staff confirm receipt in their bank app and record the payment in the admin. There is no automatic verification.
+- **In the admin** (2026-11-28): the order's Payments tab shows the same QR code and link for the balance due, with a copy button, so staff can share it or have a customer scan it. Recording the payment adds an `OrderPayment` with method `UPI` and the UPI reference (UTR).
+- The amount in the link is always the current balance due, so a part-paid order asks only for the rest.
 - The idea comes from YouPI-PG, but no code is reused, because that repo has no licence.
+- **Not adopted from YouPI-PG:** its automatic confirmation, which reads the merchant's bank SMS and Gmail alerts through an Android app. The project describes itself as experimental and not for business-critical payments, and it would put bank-alert scraping inside every store. Revisit only with a licensed provider (§10 item 1).
 
 ## 8. Build order
 1. **Skeleton:** compose, `/health`, OpenAPI, API key check, CI builds the image.
 2. **Auth and RBAC:** seeded Owner, permission policies, staff and roles endpoints, tests for 401 and 403.
-3. **Catalog and inventory API:** CRUD, inventory movements and adjustments, uploads, public catalog with jsonb filters, presets and seeding.
-4. **Orders, discounts and customers API:** quote, place order with stock decrement, status and payment recording, guest lookup, discount rules.
-5. **Admin panel:** every screen in 7.3. Order management adds UPI links and QR codes.
-5b. **GST tax invoices** (§7.7): issued on shipping, with PDF download.
+2b. **Admin redesign:** restyle the shell, the component kit and the screens that already exist (login, dashboard, staff, roles) to §7.3, and rewrite `admin/DESIGN.md`.
+3. **Catalog API:** product types with attributes, products with variants and stock, categories, collections, description sanitising, uploads, public catalog with jsonb filters, presets and seeding.
+4. **Orders, discounts and customers API:** quote, place order with stock decrement and GST snapshot, status, payment and refund records, saved addresses, guest lookup, discount rules.
+5. **Admin panel:** every remaining screen in §7.3, each built with the API slice it needs. Order management adds UPI links and QR codes.
+5b. **GST tax invoices** (§7.7): issued on shipping, with an HTML preview and PDF download.
+5c. **Returns and credit notes** (§7.2 returns, §7.7 credit notes).
+5d. **Emails:** templates, the shared layout, SMTP via MailKit with Mailpit locally, sending on each event, test send.
 6. **Deploy and release:** Bicep, CI, Vercel admin. Write `STOREFRONT.md` and `FORKING.md`, then tag `v1.0.0`.
 7. **First store:** fork to `supplements-backend`, deploy it, and build `supplements-storefront` against the contract. This also validates the contract.
 8. **Cars and kitchen:** fork, deploy and build their storefronts. Cars decides deposit vs enquiry in its own `Store/` folder.
-9. **Later:** transactional emails, then a payment provider, added to the foundation and pulled into the forks.
+9. **Later:** a payment provider, added to the foundation and pulled into the forks.
 
 ## 9. Left to the builder
 - Exact DTO shapes, pagination (`page`/`pageSize` with a total count), order number format, slug generation, image size limits.
-- Admin UI layout.
-- Test scope: integration tests for auth/RBAC, the API key, checkout pricing, stock concurrency, inventory movements and discount rules. Everything else is optional.
+- Admin details the mock-up doesn't show: mobile layouts, empty and error states, and the exact Framer Motion timings.
+- The HTML sanitiser library and the default wording of the eight emails.
+- Test scope: integration tests for:
+  - auth/RBAC and the API key;
+  - checkout pricing and GST maths (no paisa drift);
+  - stock concurrency and discount rules;
+  - payment and refund totals (failed attempts excluded, refunds never create a balance due);
+  - cancel-with-refund;
+  - return limits and restocking;
+  - invoice and credit-note numbering;
+  - description sanitising;
+  - address snapshots on orders.
+  
+  Everything else is optional.
 
 ## 10. Deferred decisions (don't block the foundation)
 1. **Payment provider:** left for later (user decision). The order fields are what a provider will set.
 2. **Cars checkout:** a reservation with a token deposit (the order already supports partial payment) or an enquiry form. Decided in step 8 inside the cars fork.
 3. **Storefront design per store:** each storefront is its own project, planned separately.
+
+**Resolved 2026-11-28** (user: "apply the spec fixes"):
+
+4. **Credit notes for returns:** in scope. See §7.7 "Credit notes" and build step 5c.
+5. **Email provider:** plain SMTP through MailKit, with Mailpit for local dev (§7.2 "Emails").
+6. **Details taken from the mock-up:** accepted as written.
+   - Staff may edit an order's delivery address until Shipped (with an automatic note).
+   - Returns are allowed on Shipped and Delivered orders.
+   - An attribute belongs to exactly one product type.
+   - Collections fall under `products.manage`, and email templates under `settings.manage`.
+   - Each preset starts with a single product type.

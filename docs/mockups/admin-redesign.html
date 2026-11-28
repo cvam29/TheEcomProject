@@ -1,0 +1,697 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin mock: quiet chrome</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,400..600&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<style>
+/* The six brand tokens a fork edits. Unchanged from today. */
+:root {
+  --brand-panel: #1f3a5f;
+  --brand-panel-ink: #f5f7fa;
+  --brand-accent: #f2b33d;
+  --brand-accent-ink: #1d2433;
+  --brand-canvas: #f5f7fa;
+  --brand-ink: #1d2433;
+}
+/* Semantic layer, derived. */
+:root {
+  --surface: #fff;
+  --canvas: var(--brand-canvas);
+  --rail: color-mix(in srgb, var(--brand-ink) 4%, var(--brand-canvas));
+  --ink: var(--brand-ink);
+  --muted: #5b6678;
+  --line: color-mix(in srgb, var(--brand-ink) 10%, transparent);
+  --line-strong: color-mix(in srgb, var(--brand-ink) 18%, transparent);
+  --hover: color-mix(in srgb, var(--brand-ink) 5%, transparent);
+  --mark-tint: color-mix(in srgb, var(--brand-panel) 10%, var(--surface));
+  --danger: #b42318;
+  --success: #067647;
+  --warn: #b54708;
+  --lift: 0 1px 2px color-mix(in srgb, var(--brand-ink) 6%, transparent);
+  --pop: 0 8px 24px -6px color-mix(in srgb, var(--brand-ink) 18%, transparent), 0 1px 2px color-mix(in srgb, var(--brand-ink) 8%, transparent);
+  --ease: cubic-bezier(.2, .7, .2, 1);
+}
+* { box-sizing: border-box; margin: 0; }
+html { font-family: Archivo, system-ui, sans-serif; font-size: 14px; line-height: 20px; color: var(--ink); -webkit-font-smoothing: antialiased; }
+body { background: var(--canvas); min-height: 100dvh; }
+a { color: inherit; text-decoration: none; }
+button, input, textarea, select { font: inherit; color: inherit; }
+svg.lucide { width: 16px; height: 16px; flex: none; }
+:focus-visible { outline: 2px solid var(--brand-accent); outline-offset: 2px; box-shadow: 0 0 0 4px var(--canvas), 0 0 0 5px var(--ink); border-radius: 8px; }
+.num { font-variant-numeric: tabular-nums; }
+[hidden] { display: none !important; }
+
+/* Shell */
+.app { display: grid; grid-template-columns: 248px 1fr; min-height: 100dvh; }
+.rail { background: var(--rail); border-right: 1px solid var(--line); display: flex; flex-direction: column; position: sticky; top: 0; height: 100dvh; padding: 12px; }
+.store { display: flex; align-items: center; gap: 10px; padding: 8px 8px 16px; }
+.mark { width: 28px; height: 28px; border-radius: 8px; background: var(--brand-panel); color: var(--brand-panel-ink); display: grid; place-items: center; font-size: 12px; font-weight: 600; font-stretch: 75%; letter-spacing: .02em; }
+.store b { font-size: 15px; font-weight: 600; }
+nav { position: relative; display: flex; flex-direction: column; gap: 2px; flex: 1; min-height: 0; overflow-y: auto; margin: 0 -4px; padding: 0 4px 12px; }
+.group { flex: none; font-size: 12px; color: var(--muted); padding: 20px 8px 6px; }
+.item { flex: none; position: relative; z-index: 1; display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 8px; border-radius: 8px; color: var(--muted); font-weight: 500; transition: color .15s var(--ease), background-color .15s var(--ease); }
+.item:hover { background: var(--hover); color: var(--ink); }
+.item[aria-current] { color: var(--ink); }
+.item[aria-current]:hover { background: none; }
+/* The one piece of travelling motion: the selection slides between items. */
+.pill { position: absolute; left: 0; right: 0; height: 34px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--lift); transition: transform .28s var(--ease); }
+.pill::before { content: ""; position: absolute; left: -1px; top: 9px; bottom: 9px; width: 3px; border-radius: 0 3px 3px 0; background: var(--brand-panel); }
+.me { display: flex; align-items: center; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line); }
+.me .id { display: flex; align-items: center; gap: 10px; padding: 8px; min-width: 0; flex: 1; }
+.me .out { width: 32px; height: 32px; display: grid; place-items: center; border: 0; background: none; border-radius: 8px; cursor: pointer; color: var(--muted); flex: none; transition: background-color .15s var(--ease), color .15s var(--ease); }
+.me .out:hover { background: var(--hover); color: var(--ink); }
+.me small { display: block; color: var(--muted); font-size: 12px; line-height: 16px; }
+.me .who { min-width: 0; flex: 1; font-weight: 500; }
+.me .who small { font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
+.avatar { width: 28px; height: 28px; border-radius: 50%; background: var(--mark-tint); color: var(--brand-panel); display: grid; place-items: center; font-size: 11px; font-weight: 600; flex: none; }
+
+main { min-width: 0; padding: 32px; }
+.page { max-width: 1080px; margin: 0 auto; display: grid; gap: 24px; animation: enter .28s var(--ease); }
+@keyframes enter { from { opacity: 0; transform: translateY(6px); } }
+.head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+h1 { font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: -.01em; }
+h2 { font-size: 15px; line-height: 20px; font-weight: 600; }
+.sub { color: var(--muted); margin-top: 2px; }
+.crumb { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); margin-bottom: 8px; }
+.crumb:hover { color: var(--ink); }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--surface); font-weight: 500; white-space: nowrap; flex: none; cursor: pointer; box-shadow: var(--lift); transition: background-color .15s var(--ease), transform .1s var(--ease); }
+.btn:hover { background: var(--canvas); }
+.btn:active { transform: scale(.98); }
+.btn.primary { background: var(--brand-accent); color: var(--brand-accent-ink); border-color: color-mix(in srgb, var(--brand-accent-ink) 22%, var(--brand-accent)); }
+.btn.primary:hover { background: color-mix(in srgb, var(--brand-accent-ink) 7%, var(--brand-accent)); }
+.btn.danger { color: var(--danger); }
+.btn.sm { height: 30px; padding: 0 10px; font-size: 13px; }
+.btn[disabled] { color: var(--muted); box-shadow: none; cursor: default; background: none; }
+
+.card { overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--lift); }
+.card > header { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid var(--line); }
+.card > footer { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 10px 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+.link { font-weight: 500; font-size: 13px; color: var(--brand-panel); }
+.link:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-weight: 500; font-size: 12px; color: var(--muted); padding: 10px 20px; background: color-mix(in srgb, var(--canvas) 60%, var(--surface)); border-bottom: 1px solid var(--line); }
+td { padding: 0 20px; height: 52px; border-bottom: 1px solid var(--line); }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr { transition: background-color .12s var(--ease); cursor: pointer; }
+tbody tr:hover { background: color-mix(in srgb, var(--canvas) 70%, var(--surface)); }
+.person { display: flex; align-items: center; gap: 12px; font-weight: 500; }
+.dim { color: var(--muted); }
+.person { white-space: nowrap; }
+.chip { white-space: nowrap; display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--line); font-size: 12px; background: var(--surface); margin-right: 4px; }
+.state { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
+.state::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--success); }
+.state.off { color: var(--danger); } .state.off::before { background: var(--danger); }
+.state.warn { color: var(--warn); } .state.warn::before { background: var(--warn); }
+.state.idle { color: var(--muted); } .state.idle::before { background: var(--line-strong); }
+.pager { display: flex; gap: 6px; }
+.r { text-align: right; font-variant-numeric: tabular-nums; }
+.thumb { width: 32px; height: 32px; border-radius: 8px; background: var(--canvas); border: 1px solid var(--line); display: grid; place-items: center; color: var(--muted); flex: none; }
+.two-line { display: grid; line-height: 18px; } .two-line small { color: var(--muted); font-weight: 400; font-size: 12px; }
+.tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.tabs { display: flex; gap: 2px; }
+.tabs button { height: 30px; padding: 0 10px; border: 1px solid transparent; background: none; border-radius: 7px; color: var(--muted); font-weight: 500; font-size: 13px; cursor: pointer; transition: background-color .15s var(--ease), color .15s var(--ease); }
+.tabs button:hover { color: var(--ink); }
+.tabs button[aria-pressed=true] { background: var(--canvas); border-color: var(--line); color: var(--ink); }
+.search { position: relative; width: 260px; max-width: 100%; }
+.search svg { position: absolute; left: 10px; top: 8px; color: var(--muted); }
+.search .input { height: 32px; padding-left: 32px; border-color: var(--line-strong); font-size: 13px; }
+
+/* Dashboard */
+.two { display: grid; grid-template-columns: 1.7fr 1fr; gap: 24px; align-items: start; }
+dl { display: grid; grid-template-columns: 180px 1fr; }
+dt, dd { padding: 14px 20px; border-bottom: 1px solid var(--line); }
+dt { color: var(--muted); white-space: nowrap; } dl > :nth-last-child(-n+2) { border-bottom: 0; }
+.figs { display: grid; grid-template-columns: 1fr 1fr; }
+.fig { padding: 20px; } .fig + .fig { border-left: 1px solid var(--line); }
+.fig b { display: block; font-size: 32px; line-height: 36px; font-weight: 500; letter-spacing: -.02em; }
+.fig span { color: var(--muted); font-size: 13px; }
+.note { padding: 14px 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+.note b { color: var(--danger); font-weight: 500; }
+
+/* Forms */
+.narrow, .page:has(> .narrow) .head { max-width: 640px; }
+.dtabs { display: flex; gap: 24px; border-bottom: 1px solid var(--line); margin-top: -8px; }
+.dtabs a { padding: 8px 0 10px; color: var(--muted); font-weight: 500; border-bottom: 2px solid transparent; margin-bottom: -1px; transition: color .15s var(--ease), border-color .15s var(--ease); }
+.dtabs a:hover { color: var(--ink); }
+.dtabs a[aria-current] { color: var(--ink); border-bottom-color: var(--brand-panel); }
+.page.still { animation: none; }
+td .link, dd .link, .sub .link, .two-line .link { font-size: inherit; }
+.addr { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+.addr > div { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--lift); padding: 20px; display: grid; gap: 2px; align-content: start; }
+.addr h3 { font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.addr .dim { margin-top: 6px; }
+.steps { padding: 20px; }
+.steps li { list-style: none; display: grid; grid-template-columns: 16px 1fr auto; gap: 12px; padding-bottom: 20px; position: relative; font-weight: 500; }
+.steps li:last-child { padding-bottom: 0; }
+.steps li::before { content: ""; width: 8px; height: 8px; border-radius: 50%; margin: 6px 4px 0; background: var(--brand-panel); }
+.steps li:not(:last-child)::after { content: ""; position: absolute; left: 7.5px; top: 18px; bottom: 2px; width: 1px; background: var(--line-strong); }
+.steps li.todo { color: var(--muted); font-weight: 400; }
+.steps li.todo::before { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+.steps small { display: block; font-weight: 400; color: var(--muted); font-size: 13px; }
+.empty { padding: 28px 20px; text-align: center; color: var(--muted); }
+.upi { display: grid; grid-template-columns: 148px 1fr; gap: 20px; padding: 20px; align-items: start; }
+.upi .qr { border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: #fff; line-height: 0; }
+.upi .qr svg { width: 100%; height: auto; }
+.upi .info { display: grid; gap: 10px; justify-items: start; }
+.upi code { font: 12px/20px ui-monospace, Consolas, monospace; background: var(--canvas); border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; word-break: break-all; }
+.inv { padding: 32px; display: grid; gap: 24px; }
+.inv .top { display: flex; justify-content: space-between; gap: 24px; align-items: flex-start; }
+.inv h2 { font-size: 20px; line-height: 28px; display: flex; align-items: center; gap: 10px; }
+.inv .cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; padding: 16px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.inv .cols small, .inv .top small { display: block; color: var(--muted); font-size: 12px; margin-bottom: 2px; }
+.inv table { border: 1px solid var(--line); border-radius: 10px; border-collapse: separate; border-spacing: 0; overflow: hidden; }
+.inv td, .inv th { padding-left: 10px; padding-right: 10px; } .inv td { height: 48px; } .inv th:first-child, .inv td:first-child { padding-left: 14px; } .inv th:last-child, .inv td:last-child { padding-right: 14px; }
+.inv .sums { border: 0; padding: 0; grid-template-columns: 1fr 110px; }
+.inv .words { color: var(--muted); font-size: 13px; padding-top: 16px; border-top: 1px solid var(--line); }
+@media (max-width: 900px) { .upi, .inv .cols { grid-template-columns: 1fr; } .inv { padding: 20px; overflow-x: auto; } }
+.mailgrid { display: grid; grid-template-columns: minmax(0, 400px) minmax(0, 1fr); gap: 24px; align-items: start; }
+.mail { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--surface); box-shadow: var(--lift); position: sticky; top: 24px; }
+.mailbar { padding: 14px 20px; border-bottom: 1px solid var(--line); display: grid; gap: 2px; }
+.mailbar b { font-weight: 600; } .mailbar span { color: var(--muted); font-size: 13px; }
+.mailbody { background: var(--canvas); padding: 28px 20px; }
+.letter { max-width: 520px; margin: 0 auto; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 32px; display: grid; gap: 16px; }
+.lhead { display: flex; align-items: center; gap: 10px; padding-bottom: 16px; border-bottom: 1px solid var(--line); font-size: 15px; }
+.letter h2 { font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -.01em; }
+.letter p { line-height: 22px; }
+.llabel { font-size: 12px; color: var(--muted); margin-bottom: -10px; }
+.lbox { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.lrow { display: flex; justify-content: space-between; gap: 16px; padding: 10px 14px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.lrow:last-child { border: 0; } .lrow small { display: block; color: var(--muted); font-size: 12px; }
+.lrow.tot { font-weight: 600; background: color-mix(in srgb, var(--canvas) 60%, #fff); }
+.letter .btn { justify-self: start; height: 40px; padding: 0 18px; cursor: default; }
+.lfoot { color: var(--muted); font-size: 12px; line-height: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.ph { display: flex; flex-wrap: wrap; gap: 4px; }
+.ph code { font: 12px/20px ui-monospace, Consolas, monospace; background: var(--canvas); border: 1px solid var(--line); border-radius: 6px; padding: 0 6px; }
+@media (max-width: 900px) { .mailgrid { grid-template-columns: 1fr; } .mail { position: static; } .letter { padding: 20px; } }
+.split { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; align-items: start; }
+.stack { display: grid; gap: 24px; }
+.fields { padding: 20px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+.full { grid-column: 1 / -1; }
+.rich { border: 1px solid var(--muted); border-radius: 8px; background: var(--surface); overflow: hidden; }
+.rich:focus-within { outline: 2px solid var(--brand-accent); outline-offset: 2px; }
+.rich .bar { display: flex; align-items: center; gap: 2px; padding: 4px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--canvas) 60%, var(--surface)); }
+.rich .bar button { width: 28px; height: 28px; display: grid; place-items: center; border: 0; background: none; border-radius: 6px; color: var(--muted); cursor: pointer; transition: background-color .15s var(--ease), color .15s var(--ease); }
+.rich .bar button:hover { background: var(--hover); color: var(--ink); }
+.rich .bar span { width: 1px; height: 16px; background: var(--line-strong); margin: 0 4px; }
+.rich .doc { min-height: 140px; padding: 12px; outline: none; box-shadow: none; line-height: 22px; }
+.rich .doc > * + * { margin-top: 8px; } .rich .doc ul, .rich .doc ol { padding-left: 20px; } .rich .doc h3 { font-size: 15px; font-weight: 600; } .rich .doc a { color: var(--brand-panel); text-decoration: underline; }
+textarea.input { height: auto; padding: 8px 12px; resize: vertical; line-height: 20px; display: block; }
+select.input { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%235b6678' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; padding-right: 32px; }
+.affix { position: relative; display: block; } .affix > span { position: absolute; left: 12px; top: 8px; color: var(--muted); } .affix .input { padding-left: 28px; }
+.check { display: flex; gap: 10px; align-items: flex-start; font-weight: 500; cursor: pointer; } .check input { margin-top: 2px; flex: none; }
+.check small { display: block; font-weight: 400; color: var(--muted); font-size: 13px; }
+.checks { padding: 20px; display: grid; gap: 14px; }
+.kv { grid-template-columns: 96px 1fr; padding: 8px 0; } .kv dt, .kv dd { padding: 10px 20px; border: 0; } .kv dt { padding-right: 0; }
+.pad { padding: 20px; display: grid; gap: 12px; justify-items: start; } .pad > .btn, .pad > .drop { justify-self: stretch; }
+.big { font-size: 32px; line-height: 36px; font-weight: 500; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.drop { border: 1px dashed var(--line-strong); border-radius: 10px; padding: 20px; text-align: center; color: var(--muted); font-size: 13px; }
+.shots { display: flex; gap: 8px; } .shots .thumb { width: 64px; height: 64px; border-radius: 10px; }
+td .input { height: 32px; min-width: 72px; } td .input.num { max-width: 120px; } .edit td { height: 48px; padding: 0 6px; cursor: default; } .edit td:first-child, .edit th:first-child { padding-left: 20px; } .edit td:last-child { padding-right: 20px; } .edit th { padding: 10px 6px; } .edit th:first-child { width: 26%; } .edit th:nth-child(2) { width: 18%; }
+.edit tbody tr:hover, .plain tbody tr:hover { background: none; } .plain tbody tr, .edit tbody tr { cursor: default; } .plain td, .plain th { white-space: nowrap; }
+.sums { padding: 12px 20px; border-top: 1px solid var(--line); display: grid; grid-template-columns: 1fr 96px; gap: 6px 24px; } .sums > :nth-child(odd) { text-align: right; color: var(--muted); } .sums .tot { color: var(--ink); font-weight: 600; }
+.addrow { padding: 10px 12px; border-top: 1px solid var(--line); }
+.body { padding: 20px; display: grid; gap: 6px; }
+label { font-weight: 500; font-size: 13px; }
+.input { height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--muted); background: var(--surface); width: 100%; }
+.help { color: var(--muted); font-size: 13px; }
+.matrix td, .matrix th { text-align: center; width: 96px; }
+.matrix td:first-child, .matrix th:first-child { text-align: left; width: auto; font-weight: 500; }
+.matrix td { height: 44px; cursor: default; } .matrix tbody tr:hover { background: none; }
+input[type=checkbox], input[type=radio] { width: 16px; height: 16px; accent-color: var(--brand-panel); vertical-align: middle; }
+.actions { display: flex; gap: 8px; flex: none; }
+.zone { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 20px; }
+.toast { position: fixed; right: 24px; bottom: 24px; display: flex; align-items: center; gap: 10px; background: var(--ink); color: var(--surface); padding: 10px 14px; border-radius: 10px; box-shadow: var(--pop); font-weight: 500; opacity: 0; transform: translateY(8px); transition: opacity .2s var(--ease), transform .2s var(--ease); pointer-events: none; }
+.toast.on { opacity: 1; transform: none; }
+.toast svg { color: #6ee7a8; }
+
+/* Login */
+.login { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); min-height: 100dvh; }
+.login aside { background: var(--brand-panel); color: var(--brand-panel-ink); padding: 48px; display: flex; flex-direction: column; justify-content: space-between; }
+.login aside h2 { font-size: 72px; line-height: .95; font-weight: 600; font-stretch: 75%; letter-spacing: -.01em; margin-bottom: 20px; }
+.login aside p { max-width: 30ch; opacity: .8; font-size: 15px; line-height: 24px; }
+.login section { display: grid; place-items: center; padding: 24px; }
+.login form { width: 100%; max-width: 360px; display: grid; gap: 16px; }
+.login h1 { margin-bottom: 8px; }
+.login .input, .login .btn { height: 40px; }
+.field { display: grid; gap: 6px; }
+
+@media (max-width: 900px) {
+  .app { grid-template-columns: 1fr; }
+  .rail { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+  .me { margin-top: 12px; } main { padding: 16px; }
+  .two, .login, .split { grid-template-columns: 1fr; } .head { flex-wrap: wrap; } .login aside { padding: 24px; gap: 48px; } .login aside h2 { font-size: 44px; }
+  .card { overflow-x: auto; } .hide-sm { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+
+<div class="app" id="app">
+  <aside class="rail">
+    <div class="store"><span class="mark">DS</span><b>Demo Store</b></div>
+    <nav id="nav">
+      <span class="pill" id="pill"></span>
+      <a class="item" href="#dashboard"><i data-lucide="house"></i>Dashboard</a>
+      <span class="group">Catalog</span>
+      <a class="item" href="#products"><i data-lucide="package"></i>Products</a>
+      <a class="item" href="#categories"><i data-lucide="folder-tree"></i>Categories</a>
+      <a class="item" href="#collections"><i data-lucide="gallery-vertical-end"></i>Collections</a>
+      <a class="item" href="#types"><i data-lucide="layers"></i>Product types</a>
+      <span class="group">Sales</span>
+      <a class="item" href="#orders"><i data-lucide="receipt"></i>Orders</a>
+      <a class="item" href="#customers"><i data-lucide="users"></i>Customers</a>
+      <a class="item" href="#discounts"><i data-lucide="ticket-percent"></i>Discounts</a>
+      <span class="group">Team</span>
+      <a class="item" href="#staff"><i data-lucide="user-cog"></i>Staff</a>
+      <a class="item" href="#roles"><i data-lucide="shield-check"></i>Roles</a>
+      <span class="group">Settings</span>
+      <a class="item" href="#emails"><i data-lucide="mail"></i>Email templates</a>
+    </nav>
+    <!-- One action needs no menu: log out sits beside the account, nothing floats over the nav. -->
+    <div class="me">
+      <div class="id"><span class="avatar">SO</span><span class="who">Shop Owner<small>owner@demo.local</small></span></div>
+      <a class="out" href="#login" title="Log out" aria-label="Log out"><i data-lucide="log-out"></i></a>
+    </div>
+  </aside>
+  <main id="view"></main>
+</div>
+
+<div class="login" id="login" hidden>
+  <aside><span>Ecom Admin</span><div><h2>Demo Store</h2><p>Prices in INR. Accepts cash on delivery and bank transfer.</p></div></aside>
+  <section>
+    <form onsubmit="event.preventDefault(); location.hash='dashboard'">
+      <h1>Log in to Demo Store</h1>
+      <div class="field"><label for="em">Email</label><input id="em" class="input" type="email" value="owner@demo.local"></div>
+      <div class="field"><label for="pw">Password</label><input id="pw" class="input" type="password" value="Passw0rd!"></div>
+      <button class="btn primary">Log in</button>
+      <p class="help">Forgot your password? Ask a store owner to reset it.</p>
+    </form>
+  </section>
+</div>
+
+<div class="toast" id="toast"><i data-lucide="check"></i><span id="toastText"></span></div>
+
+<script>
+// ---------- cell helpers ----------
+const chip = (t) => `<span class="chip">${t}</span>`;
+const st = (t, tone = "") => `<span class="state ${tone}">${t}</span>`;
+const inr = (n) => "₹" + n.toLocaleString("en-IN");
+const inr2 = (n) => "₹" + n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// UPI: the standard upi://pay link for the balance due, and a QR code of it
+const UPI_ID = "demostore@okhdfcbank";
+const upiLink = (amount, order) => `upi://pay?pa=${UPI_ID}&pn=Demo%20Store&am=${amount.toFixed(2)}&cu=INR&tn=Order%20${order}`;
+function qrSvg(text) {
+  if (typeof qrcode !== "function") return `<span class="help">QR code</span>`;
+  const q = qrcode(0, "M"); q.addData(text); q.make();
+  return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+}
+// GST tax invoice for the sample order. Prices include GST, so the taxable value is worked back from each line.
+const INVOICE_LINES = [["Whey Protein Isolate", "Chocolate, 1 kg", 1993.14, 179.38, 2351.90], ["Creatine Monohydrate", "250 g", 717.03, 64.53, 846.09]];
+const invoiceDoc = () => `<section class="card inv">
+  <div class="top"><h2>Tax invoice ${chip("Preview")}</h2><div class="r"><b>Demo Store Private Limited</b><br><span class="dim">12 Residency Road, Bengaluru 560025, Karnataka<br>GSTIN 29ABCDE1234F1Z5</span></div></div>
+  <div class="cols"><div><small>Invoice number</small>Given when the order ships<br><small style="margin-top:10px">Order</small>#1042, placed 28 Nov 2026</div>
+    <div><small>Billed and shipped to</small>Ananya Rao<br>14 Lake View Road, Indiranagar<br>Bengaluru 560038</div>
+    <div><small>Place of supply</small>Karnataka (29)<br><small style="margin-top:10px">Buyer GSTIN</small>None given</div></div>
+  ${tbl(["Item", "HSN", "Qty", "Taxable value", "CGST 9%", "SGST 9%", "Total"], INVOICE_LINES.map(([n, v, taxable, half, total]) => [`<span class="two-line">${n}<small>${v}</small></span>`, "2106", "1", inr2(taxable), inr2(half), inr2(half), inr2(total)]), [2, 3, 4, 5, 6])}
+  <div class="sums num"><span>Taxable value</span><span class="r">${inr2(2710.17)}</span><span>CGST</span><span class="r">${inr2(243.91)}</span><span>SGST</span><span class="r">${inr2(243.91)}</span><span>Rounding</span><span class="r">${inr2(0.01)}</span><span class="tot">Total</span><span class="r tot">${inr2(3198)}</span></div>
+  <p class="words">Rupees three thousand one hundred and ninety-eight only. The FIRST200 discount of ${inr(200)} is already taken off the item values.</p></section>`;
+const dim = (t) => `<span class="dim">${t}</span>`;
+const b = (t) => `<span style="font-weight:500">${t}</span>`;
+const initials = (n) => n.split(" ").map((w) => w[0]).join("").slice(0, 2);
+const who = (n) => `<span class="person"><span class="avatar">${initials(n)}</span>${n}</span>`;
+const link = (t, href) => `<a class="link" href="#${href}">${t}</a>`;
+const item = (n, small, href) => `<span class="person"><span class="thumb"><i data-lucide="package"></i></span><span class="two-line">${href ? link(n, href) : n}${small ? `<small>${small}</small>` : ""}</span></span>`;
+const TONE = { Active: "", Draft: "idle", Archived: "idle", Blocked: "off", Inactive: "idle", "In stock": "", Low: "warn", "Out of stock": "off",
+  Pending: "warn", Confirmed: "", Shipped: "", Delivered: "", Cancelled: "idle", Unpaid: "warn", "Partially paid": "warn", Paid: "", Refunded: "idle", Scheduled: "idle", Ended: "idle", Successful: "", Failed: "off", On: "", Off: "idle", "Not issued yet": "idle" };
+const s = (t) => st(t, TONE[t]);
+const tbl = (cols, rows, right = [], cls = "plain") => `<table class="${cls}"><thead><tr>${cols.map((c, i) => `<th class="${right.includes(i) ? "r" : ""}">${c}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c, i) => `<td class="${right.includes(i) ? "r" : ""}">${c}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+const kv = (pairs) => `<dl class="kv">${pairs.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
+const inp = (v, label, cls = "") => `<input class="input ${cls}" value="${v}" aria-label="${label}">`;
+
+// ---------- permission matrix (roles) ----------
+const AREAS = [["Products", 1, 1, 1], ["Categories", 1, 1, 0], ["Discounts", 1, 0, 0], ["Customers", 1, 0, 0], ["Orders", 1, 1, 0], ["Staff", 0, 0, 0], ["Settings", 0, 0, 0]];
+const matrix = (isNew) => `<table class="matrix"><thead><tr><th>Area</th><th>View</th><th>Manage</th></tr></thead><tbody>${AREAS.map(([a, hasView, v, m]) => { v = !isNew && v; m = !isNew && m;
+  return `<tr><td>${a}</td><td>${hasView ? `<input type="checkbox" aria-label="${a}: view" ${v ? "checked" : ""} ${m ? "disabled" : ""}>` : ""}</td><td><input type="checkbox" aria-label="${a}: manage" ${m ? "checked" : ""}></td></tr>`; }).join("")}</tbody></table>`;
+
+const VARIANT_COLS = ["Name", "SKU", "Price", "Compare-at price", "Stock", "Low stock at"];
+
+// ---------- email templates ----------
+// Templates are stored with placeholders; the preview fills them with a sample order.
+const SAMPLE = { customer_name: "Ananya", store_name: "Demo Store", order_number: "#1042", amount_paid: inr(1000), balance_due: inr(2198), refund_amount: inr(899) };
+const fill = (t) => t.replace(/\{\{(\w+)\}\}/g, (m, k) => SAMPLE[k] ?? m);
+const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+const EMAILS = [
+  { id: "order-confirmation", name: "Order confirmation", when: "a shopper places an order", on: 1, parts: ["items", "address"], cta: "View your order",
+    subject: "Your {{store_name}} order {{order_number}} is confirmed", heading: "Thanks, {{customer_name}}. Your order is in",
+    body: "We're getting order {{order_number}} ready. We'll email you again when it ships." },
+  { id: "payment-received", name: "Payment received", when: "staff record a successful payment", on: 1, parts: ["pay"], cta: "View your order",
+    subject: "We received {{amount_paid}} for order {{order_number}}", heading: "Payment received",
+    body: "We've recorded {{amount_paid}} for order {{order_number}}. {{balance_due}} is still due." },
+  { id: "order-shipped", name: "Order shipped", when: "an order is marked as shipped", on: 1, parts: ["address"], cta: "View your order",
+    subject: "Order {{order_number}} is on its way", heading: "Your order is on its way",
+    body: "Order {{order_number}} has left our store. Please keep {{balance_due}} ready to pay on delivery." },
+  { id: "order-delivered", name: "Order delivered", when: "an order is marked as delivered", on: 1, parts: [], cta: "View your order",
+    subject: "Order {{order_number}} was delivered", heading: "Delivered",
+    body: "Order {{order_number}} has reached you. If anything is wrong with it, reply to this email and we'll sort it out." },
+  { id: "order-cancelled", name: "Order cancelled", when: "staff cancel an order", on: 1, parts: ["items"], cta: "",
+    subject: "Order {{order_number}} was cancelled", heading: "Your order was cancelled",
+    body: "We've cancelled order {{order_number}}. The {{amount_paid}} you paid will be refunded to you." },
+  { id: "return-recorded", name: "Return recorded", when: "staff record a return", on: 1, parts: [], cta: "View your order",
+    subject: "We've received your return for order {{order_number}}", heading: "Return received",
+    body: "Your return for order {{order_number}} has reached us. We're refunding {{refund_amount}} to you." },
+  { id: "welcome", name: "Welcome", when: "a shopper creates an account", on: 0, parts: [], cta: "Start shopping",
+    subject: "Welcome to {{store_name}}", heading: "Welcome, {{customer_name}}",
+    body: "Your account is ready. Save your delivery addresses once and check out faster next time." },
+  { id: "password-reset", name: "Password reset", when: "a shopper asks to reset their password", on: 1, parts: [], cta: "Choose a new password",
+    subject: "Reset your {{store_name}} password", heading: "Reset your password",
+    body: "Use the button below to choose a new password. If you didn't ask for this, you can ignore this email." },
+];
+const lrow = (a, v, small, cls = "") => `<div class="lrow ${cls}"><span>${a}${small ? `<small>${small}</small>` : ""}</span><span>${v}</span></div>`;
+const PARTS = {
+  items: () => `<div class="lbox">${lrow("Whey Protein Isolate", inr(2499), "Chocolate, 1 kg, quantity 1")}${lrow("Creatine Monohydrate", inr(899), "250 g, quantity 1")}${lrow("Discount FIRST200", "−" + inr(200))}${lrow("Shipping", "Free")}${lrow("Total", inr(3198), "", "tot")}</div>`,
+  address: () => `<span class="llabel">Delivering to</span><div class="lbox">${lrow("Ananya Rao<small>14 Lake View Road, Indiranagar, Bengaluru 560038</small>", "")}</div>`,
+  pay: () => `<div class="lbox">${lrow("Order total", inr(3198))}${lrow("Paid", inr(1000))}${lrow("Balance due", inr(2198), "", "tot")}</div>`,
+};
+const mailHtml = (t) => `<div class="mailbar"><b>${esc(fill(t.subject))}</b><span>From Demo Store to ananya.rao@gmail.com</span></div>
+  <div class="mailbody"><div class="letter"><div class="lhead"><span class="mark">DS</span><b>Demo Store</b></div>
+    <h2>${esc(fill(t.heading))}</h2><p>${esc(fill(t.body)).replace(/\n/g, "<br>")}</p>${t.parts.map((k) => PARTS[k]()).join("")}
+    ${t.cta ? `<span class="btn primary">${esc(t.cta)}</span>` : ""}
+    <div class="lfoot">Sent by Demo Store. Reply to this email if you need help.</div></div></div>`;
+function emailPage(id) {
+  const t = EMAILS.find((e) => e.id === id) || EMAILS[0];
+  emailPage.current = t;
+  const f = (l, k, o = {}) => field({ l, v: esc(t[k]), ...o }).replace("<input", `<input data-mail="${k}"`).replace("<textarea", `<textarea data-mail="${k}"`);
+  return `<div class="page"><div class="head"><div><a class="crumb" href="#emails"><i data-lucide="chevron-left"></i>Email templates</a><h1>${t.name}</h1><p class="sub">Sent when ${t.when}</p></div>
+      <div class="actions"><a class="btn" href="#emails">Cancel</a><button class="btn primary" onclick="saved('emails','Changes saved')">Save changes</button></div></div>
+    <div class="mailgrid"><div class="stack">
+      <section class="card"><header><h2>Content</h2></header><div class="fields">${f("Subject", "subject")}${f("Heading", "heading")}${f("Message", "body", { t: "area" })}${f("Button label", "cta", { help: "Leave blank for no button" })}
+        <div class="full"><p class="help" style="margin-bottom:6px">These are filled in when the email is sent</p><div class="ph">${Object.keys(SAMPLE).map((k) => `<code>{{${k}}}</code>`).join("")}</div></div></div></section>
+      <section class="card"><header><h2>Sending</h2></header><div class="checks">${field({ l: "Send this email", t: "check", v: t.on, help: `Untick to stop emailing shoppers when ${t.when}` })}
+        <button class="btn" onclick="saved(location.hash.slice(1),'Test email sent')">Send a test to owner@demo.local</button></div></section>
+    </div><div class="mail" id="mailPreview">${mailHtml(t)}</div></div></div>`;
+}
+
+// ---------- sections: list columns + rows, and the cards of the edit screen ----------
+const S = {
+  products: {
+    title: "Products", sub: "Everything the store sells", noun: "product", name: "Whey Protein Isolate",
+    cols: ["Product", "Type", "Category", "Status", "Price", "Stock"], right: [4, 5],
+    rows: [
+      [item("Whey Protein Isolate", "3 variants"), dim("Protein powder"), "Protein", s("Active"), "from " + inr(2499), "84"],
+      [item("Creatine Monohydrate", "1 variant"), dim("Performance powder"), "Performance", s("Active"), inr(899), `6 <span style="color:var(--warn)">low</span>`],
+      [item("Plant Protein Blend", "2 variants"), dim("Protein powder"), "Protein", s("Draft"), "from " + inr(1999), "40"],
+      [item("Omega-3 Fish Oil", "1 variant"), dim("Capsules and tablets"), "Wellness", s("Active"), inr(749), `0 <span style="color:var(--danger)">out</span>`],
+      [item("Multivitamin Daily", "1 variant"), dim("Capsules and tablets"), "Wellness", s("Active"), inr(599), "212"],
+      [item("Pre-Workout Citrus", "1 variant"), dim("Performance powder"), "Performance", s("Archived"), inr(1299), "15"],
+    ],
+    main: [
+      { t: "Details", f: [{ l: "Name", v: "Whey Protein Isolate" }, { l: "Slug", v: "whey-protein-isolate", help: "The last part of the product's web address" }, { l: "Description", t: "rich", v: "<p>Fast-absorbing whey isolate with <b>27 g of protein</b> per serving. Mixes clean in water or milk.</p><ul><li>No added sugar</li><li>Tested for banned substances</li><li>33 servings per kg</li></ul>" }] },
+      { t: "Images", html: (n) => `<div class="pad">${n ? "" : `<div class="shots"><span class="thumb"><i data-lucide="image"></i></span><span class="thumb"><i data-lucide="image"></i></span><span class="thumb"><i data-lucide="image"></i></span></div>`}<div class="drop">Drop images here or <a class="link" href="#products/edit">choose files</a></div></div>` },
+      { t: "Attributes", note: (n) => (n ? "These depend on the product type you pick" : `From the ${link("Protein powder", "types/edit")} type`), f: [{ l: "Flavour", t: "select", o: ["Chocolate", "Vanilla", "Unflavoured"], v: "Chocolate", half: 1 }, { l: "Protein per serving (g)", t: "number", v: "27", half: 1 }, { l: "Serving size", v: "30 g", half: 1 }, { l: "Diet", t: "select", o: ["Vegetarian", "Vegan", "Non-vegetarian"], v: "Vegetarian", half: 1 }] },
+      { t: "Variants", note: "Every product has at least one. Stock is counted per variant", html: (n) => tbl(VARIANT_COLS,
+          (n ? [["", "", "", "", "0", ""]] : [["Chocolate, 1 kg", "WPI-CH-1K", "2499", "2999", "52", "10"], ["Vanilla, 1 kg", "WPI-VA-1K", "2499", "2999", "26", "10"], ["Chocolate, 2 kg", "WPI-CH-2K", "4599", "", "6", "10"]]).map((r) => r.map((c, i) => inp(c, VARIANT_COLS[i], i > 1 ? "num" : ""))), [], "edit")
+          + `<div class="addrow"><button class="btn sm"><i data-lucide="plus"></i>Add variant</button></div>` },
+    ],
+    side: [
+      { f: [{ l: "Status", t: "select", o: ["Draft", "Active", "Archived"], v: "Active", help: "Only active products show in the storefront" }, { l: "Product type", t: "select", o: ["Protein powder", "Performance powder", "Capsules and tablets"], v: "Protein powder", help: "Decides which attributes this product has" }, { l: "Category", t: "select", o: ["Protein", "Performance", "Wellness"], v: "Protein" }] },
+      { t: "Tax", f: [{ l: "HSN code", v: "2106", half: 1 }, { l: "GST rate", t: "select", o: ["0%", "5%", "18%", "40%"], v: "18%", half: 1 }, { l: "", t: "note", help: "Printed on tax invoices. Prices already include GST" }] },
+      { t: "Collections", html: (n) => `<div class="checks">${[["Best sellers", 1], ["Diwali offers", 0], ["Under ₹999", 0], ["New arrivals", 0]].map(([l, v]) => field({ l, t: "check", v }, n)).join("")}</div>` },
+    ],
+    del: "Delete product", delHelp: "Past orders keep their copy of the name and price",
+  },
+  categories: {
+    title: "Categories", sub: "How products are grouped in the storefront", noun: "category", name: "Protein",
+    cols: ["Name", "Slug", "Status", "Sort order"], right: [3],
+    rows: [[b("Protein"), dim("protein"), s("Active"), "1"], [`<span style="padding-left:24px">Whey</span>`, dim("whey"), s("Active"), "1"], [`<span style="padding-left:24px">Plant-based</span>`, dim("plant-based"), s("Active"), "2"],
+      [b("Performance"), dim("performance"), s("Active"), "2"], [b("Wellness"), dim("wellness"), s("Active"), "3"], [b("Gift packs"), dim("gift-packs"), s("Inactive"), "4"]],
+    main: [
+      { t: "Details", f: [{ l: "Name", v: "Protein", half: 1 }, { l: "Slug", v: "protein", half: 1 }, { l: "Parent category", t: "select", o: ["None", "Performance", "Wellness"], v: "None", half: 1 }, { l: "Sort order", t: "number", v: "1", half: 1 }, { l: "Description", t: "area", v: "Whey, casein and plant proteins." }] },
+      { t: "Image", html: () => `<div class="pad"><div class="drop">Drop an image here or <a class="link" href="#categories/edit">choose a file</a></div></div>` },
+      { t: "Visibility", html: (n) => `<div class="checks">${field({ l: "Active", t: "check", v: 1, on: 1, help: "Inactive categories are hidden from the storefront" }, n)}</div>` },
+    ],
+    del: "Delete category", delHelp: "Move its products to another category first",
+  },
+  collections: {
+    title: "Collections", sub: "Hand-picked groups of products, like best sellers or a festival sale", noun: "collection", name: "Best sellers", meta: "3 products",
+    cols: ["Collection", "Slug", "Products", "Status"], right: [2],
+    rows: [[b("Best sellers"), dim("best-sellers"), "3", s("Active")], [b("Diwali offers"), dim("diwali-offers"), "4", s("Inactive")], [b("Under ₹999"), dim("under-999"), "3", s("Active")], [b("New arrivals"), dim("new-arrivals"), "2", s("Active")]],
+    main: [
+      { t: "Details", f: [{ l: "Name", v: "Best sellers", half: 1 }, { l: "Slug", v: "best-sellers", half: 1 }, { l: "Description", t: "area", v: "What our customers reorder most." }] },
+      { t: "Products", note: (n) => (n ? "" : "Shown in this order in the storefront"), html: (n) => (n ? `<p class="empty">No products in this collection yet</p>` : tbl(["Product", "Status", "Price", ""], [
+            [item("Whey Protein Isolate", "Protein powder", "products/edit"), s("Active"), "from " + inr(2499), `<button class="btn sm">Remove</button>`],
+            [item("Creatine Monohydrate", "Performance powder", "products/edit"), s("Active"), inr(899), `<button class="btn sm">Remove</button>`],
+            [item("Multivitamin Daily", "Capsules and tablets", "products/edit"), s("Active"), inr(599), `<button class="btn sm">Remove</button>`]], [2, 3]))
+          + `<div class="addrow"><label class="search" style="width:100%"><i data-lucide="search"></i><input class="input" placeholder="Search products to add" aria-label="Search products to add"></label></div>` },
+    ],
+    side: [
+      { t: "Visibility", html: (n) => `<div class="checks">${field({ l: "Active", t: "check", v: 1, on: 1, help: "Inactive collections are hidden from the storefront" }, n)}</div>` },
+      { t: "Image", html: () => `<div class="pad"><div class="drop">Drop an image here or <a class="link" href="#collections/edit">choose a file</a></div></div>` },
+    ],
+    del: "Delete collection", delHelp: "The products themselves stay in the store",
+  },
+  emails: {
+    title: "Email templates", sub: "The emails shoppers get from the store, and what each one says", noNew: 1, custom: (tab) => emailPage(tab),
+    cols: ["Email", "Sent when", "Subject", "Sending"],
+    rows: EMAILS.map((t) => [b(t.name), dim(t.when[0].toUpperCase() + t.when.slice(1)), esc(t.subject), s(t.on ? "On" : "Off")]),
+    hrefs: EMAILS.map((t) => "emails/edit/" + t.id),
+  },
+  types: {
+    title: "Product types", sub: "Each type decides which attributes its products have", noun: "product type", name: "Protein powder", meta: "Used by 2 products",
+    cols: ["Type", "Attributes", "Products"], right: [2],
+    rows: [[b("Protein powder"), dim("Flavour, Protein per serving (g), Serving size, Diet"), "2"], [b("Performance powder"), dim("Flavour, Serving size"), "2"], [b("Capsules and tablets"), dim("Count per bottle, Diet, Supplier code"), "2"]],
+    first: "", wide: 1,
+    main: [
+      { f: [{ l: "Name", v: "Protein powder" }] },
+      { t: "Attributes", note: (n) => (n ? "Add attributes after creating the type" : "Every product of this type gets these fields"), html: (n) => (n ? `<p class="empty">No attributes yet</p>` : tbl(["Label", "Key", "Kind", "Storefront filter", "Shown to shoppers"], [[link("Flavour", "attributes/edit"), dim("flavour"), "Select", "Yes", "Yes"], [link("Protein per serving (g)", "attributes/edit"), dim("protein_g"), "Number", "Yes", "Yes"], [link("Serving size", "attributes/edit"), dim("serving_size"), "Text", dim("No"), "Yes"], [link("Diet", "attributes/edit"), dim("diet"), "Select", "Yes", "Yes"]]) + `<div class="addrow"><a class="btn sm" href="#attributes/new"><i data-lucide="plus"></i>Add attribute</a></div>`) },
+    ],
+    del: "Delete product type", delHelp: "Move its products to another type first",
+  },
+  attributes: {
+    nav: "types", back: ["types/edit", "Protein powder"],
+    title: "Attributes", sub: "Extra product fields for this store, and which ones shoppers can filter by", noun: "attribute", name: "Flavour",
+    cols: ["Label", "Key", "Type", "Storefront filter", "Shown to shoppers"],
+    rows: [[b("Flavour"), dim("flavour"), "Select", "Yes", "Yes"], [b("Protein per serving (g)"), dim("protein_g"), "Number", "Yes", "Yes"], [b("Serving size"), dim("serving_size"), "Text", dim("No"), "Yes"],
+      [b("Diet"), dim("diet"), "Select", "Yes", "Yes"], [b("Supplier code"), dim("supplier_code"), "Text", dim("No"), dim("No")]],
+    main: [
+      { t: "Details", f: [{ l: "Label", v: "Flavour", half: 1 }, { l: "Key", v: "flavour", half: 1, help: "Used by the storefront. Can't change after creating" }, { l: "Kind", t: "select", o: ["Text", "Number", "Select", "Yes or no"], v: "Select", half: 1 }, { l: "Sort order", t: "number", v: "1", half: 1 }, { l: "Options", t: "area", v: "Chocolate\nVanilla\nUnflavoured", help: "One per line. Only for the Select kind" }] },
+      { t: "Storefront", html: (n) => `<div class="checks">${field({ l: "Shoppers can filter by this", t: "check", v: 1 }, n)}${field({ l: "Show on the product page", t: "check", v: 1, on: 1, help: "Untick for staff-only fields like supplier codes" }, n)}</div>` },
+    ],
+    del: "Delete attribute", delHelp: "Products of this type lose the value they hold for it",
+  },
+  orders: {
+    title: "Orders", sub: "Orders placed in the storefront", noNew: 1, actions: false, name: "Order #1042",
+    meta: `Placed 28 Nov 2026 at 2:14 pm by ${link("Ananya Rao", "customers/edit")}`,
+    tabs: ["All", "Pending", "Confirmed", "Shipped", "Delivered", "Cancelled"], search: "Search by email",
+    cols: ["Order", "Placed", "Customer", "Status", "Payment", "Total"], right: [5],
+    rows: [
+      [b("#1042"), dim("28 Nov 2026"), "ananya.rao@gmail.com", s("Confirmed"), s("Partially paid"), inr(3198)],
+      [b("#1041"), dim("27 Nov 2026"), "vikram.s@outlook.com", s("Confirmed"), s("Paid"), inr(1498)],
+      [b("#1040"), dim("27 Nov 2026"), "neha.kapoor@gmail.com", s("Pending"), s("Unpaid"), inr(2499)],
+      [b("#1039"), dim("26 Nov 2026"), "arjun.m@yahoo.in " + chip("Guest"), s("Delivered"), s("Paid"), inr(749)],
+      [b("#1038"), dim("25 Nov 2026"), "sana.q@gmail.com", s("Cancelled"), s("Refunded"), inr(599)],
+      [b("#1037"), dim("25 Nov 2026"), "karthik.b@gmail.com", s("Confirmed"), s("Partially paid"), inr(4599)],
+    ],
+    first: "General",
+    main: [
+      { t: "Items", html: () => tbl(["Item", "Price", "Quantity", "Total"], [[item("Whey Protein Isolate", "Chocolate, 1 kg, WPI-CH-1K", "products/edit"), inr(2499), "1", inr(2499)], [item("Creatine Monohydrate", "250 g, CRE-250", "products/edit"), inr(899), "1", inr(899)]], [1, 2, 3])
+          + `<div class="sums num"><span>Subtotal</span><span class="r">${inr(3398)}</span><span>Discount FIRST200</span><span class="r">−${inr(200)}</span><span>Shipping</span><span class="r">Free</span><span class="tot">Total</span><span class="r tot">${inr(3198)}</span></div>` },
+      { t: "Notes", html: () => `<div class="fields">${field({ l: "Staff notes", t: "area", v: "Customer asked for delivery after 6 pm." })}<div class="full"><button class="btn" onclick="saved('orders/edit','Notes saved')">Save notes</button></div></div>` },
+    ],
+    side: [
+      { t: "Status", html: () => `<div class="pad">${s("Confirmed")}<button class="btn primary" onclick="saved('orders/edit','Order marked as shipped')">Mark as shipped</button><button class="btn danger">Cancel order</button><span class="help">Cancelling puts the items back in stock</span></div>` },
+      { t: "Customer", html: () => kv([["Name", link("Ananya Rao", "customers/edit")], ["Email", "ananya.rao@gmail.com"], ["Phone", "98200 14471"]]) },
+    ],
+    more: [
+      { t: "Shipping",
+        main: [{ t: "Delivery address", note: "Can be changed until the order ships", html: () => `<div class="fields">${field({ l: "Full name", v: "Ananya Rao", half: 1 })}${field({ l: "Phone", v: "98200 14471", half: 1 })}${field({ l: "Address line 1", v: "14 Lake View Road" })}${field({ l: "Address line 2", v: "Indiranagar" })}${field({ l: "City", v: "Bengaluru", half: 1 })}${field({ l: "PIN code", v: "560038", half: 1 })}${field({ l: "State", t: "select", o: ["Karnataka", "Maharashtra", "Tamil Nadu", "Delhi"], v: "Karnataka", half: 1 })}<div class="full"><button class="btn primary" onclick="saved('orders/edit/shipping','Delivery address saved')">Save address</button></div></div>` }],
+        side: [
+          { t: "Saved addresses", note: link("Ananya Rao", "customers/edit/addresses"), html: () => `<div class="checks">${[["Home", "14 Lake View Road, Indiranagar, Bengaluru 560038", 1], ["Office", "3rd Floor, Prestige Tech Park, Marathahalli, Bengaluru 560103", 0], ["Parents", "22 Temple Street, Mylapore, Chennai 600004", 0]]
+              .map(([l, a, on]) => `<label class="check"><input type="radio" name="saved" ${on ? "checked" : ""}><span>${l}${on ? " " + chip("In use") : ""}<small>${a}</small></span></label>`).join("")}<span class="help">Picking one fills in the delivery address</span></div>` },
+          { t: "Shipping charge", html: () => `<div class="pad"><span class="big" style="font-size:24px">Free</span><span class="help">Orders over ${inr(999)} ship free</span></div>` },
+        ] },
+      { t: "Returns",
+        main: [
+          { t: "Returns", html: () => `<p class="empty">No returns recorded for this order</p>` },
+          { t: "Record a return", html: () => tbl(["Item", "Ordered", "Returning"], [[item("Whey Protein Isolate", "Chocolate, 1 kg, WPI-CH-1K", "products/edit"), "1", inp("0", "Whey Protein Isolate: quantity returning", "num")], [item("Creatine Monohydrate", "250 g, CRE-250", "products/edit"), "1", inp("0", "Creatine Monohydrate: quantity returning", "num")]], [1], "edit")
+              + `<div class="fields" style="border-top:1px solid var(--line)">${field({ l: "Reason", t: "select", o: ["Damaged in transit", "Wrong item sent", "Customer changed their mind", "Refused at delivery"], v: "Damaged in transit" })}${field({ l: "Note", t: "area", v: "" })}<div class="full">${field({ l: "Put returned items back in stock", t: "check", v: 1, help: "Untick when the items came back damaged" })}</div></div>` },
+        ],
+        side: [{ t: "Refund", html: () => `<div class="fields">${field({ l: "Refund amount", t: "money", v: "0", help: `Up to ${inr(1000)}, the amount paid so far` })}${field({ l: "Refund by", t: "select", o: ["Bank transfer", "Cash"], v: "Bank transfer" })}<button class="btn primary full" onclick="saved('orders/edit/returns','Return recorded')">Record return</button></div>` }] },
+      { t: "Payments",
+        main: [{ t: "Payments", html: () => tbl(["Date", "Payment method", "Result", "Reference", "Total"], [
+            ["28 Nov, 4:05 pm", b("Bank transfer"), s("Successful"), dim("HDFC 4127883011"), inr(1000)],
+            ["28 Nov, 2:20 pm", b("UPI"), s("Failed"), dim("Not received in the bank"), inr(3198)]], [4])
+            + `<div class="sums num"><span>Order total</span><span class="r">${inr(3198)}</span><span>Paid, successful payments only</span><span class="r">${inr(1000)}</span><span class="tot">Balance due</span><span class="r tot">${inr(2198)}</span></div>` },
+          { t: `Collect ${inr(2198)} by UPI`, html: () => `<div class="upi"><div class="qr">${qrSvg(upiLink(2198, 1042))}</div><div class="info">
+              <span>The shopper sees this code on their order page. Scanning it opens their UPI app with the amount and order number filled in.</span>
+              <span class="dim">Paying to ${UPI_ID}</span><code>${upiLink(2198, 1042)}</code>
+              <button class="btn sm" onclick="navigator.clipboard?.writeText(upiLink(2198, 1042)); saved(location.hash.slice(1), 'Link copied')">Copy link</button>
+              <span class="help">UPI payments aren't confirmed automatically. Check your bank app, then record the payment.</span></div></div>` }],
+        side: [{ t: "Record payment", html: () => `<div class="fields">${field({ l: "Payment method", t: "select", o: ["UPI", "Cash on delivery", "Bank transfer"], v: "UPI" })}${field({ l: "Total", t: "money", v: "2198" })}${field({ l: "Result", t: "select", o: ["Successful", "Failed"], v: "Successful", help: "Failed payments are kept in the list but don't count as paid" })}${field({ l: "Reference", v: "", help: "The UPI reference (UTR), a bank reference or a receipt number" })}<button class="btn primary full" onclick="saved('orders/edit/payments','Payment recorded')">Record payment</button></div>` }] },
+      { t: "Invoice",
+        main: [{ bareCard: 1, html: invoiceDoc }],
+        side: [
+          { t: "Tax invoice", html: () => `<div class="pad">${s("Not issued yet")}<span class="help">The invoice gets its number and date when the order is marked as shipped. Until then this is a preview.</span><button class="btn" disabled>Download PDF</button></div>` },
+          { t: "GST", html: () => kv([["Supply", "Within Karnataka, so CGST and SGST"], ["Rate", "18% on both items"], ["Tax", inr2(487.82)]]) },
+        ] },
+    ],
+  },
+  customers: {
+    title: "Customers", sub: "Shoppers with an account. Find guest orders by email under Orders", noNew: 1, actions: false, name: "Ananya Rao", meta: "Customer since 3 Aug 2026",
+    search: "Search by name or email",
+    cols: ["Name", "Email", "Phone", "Joined", "Status"],
+    rows: [[who("Ananya Rao"), dim("ananya.rao@gmail.com"), "98200 14471", dim("3 Aug 2026"), s("Active")], [who("Vikram Sethi"), dim("vikram.s@outlook.com"), "99301 22068", dim("19 Sep 2026"), s("Active")],
+      [who("Neha Kapoor"), dim("neha.kapoor@gmail.com"), "98111 70352", dim("2 Oct 2026"), s("Active")], [who("Sana Qureshi"), dim("sana.q@gmail.com"), "97690 48213", dim("14 Oct 2026"), s("Blocked")],
+      [who("Karthik Balan"), dim("karthik.b@gmail.com"), "98840 31977", dim("21 Nov 2026"), s("Active")]],
+    first: "Overview",
+    main: [{ t: "Orders", note: "3 orders", html: () => tbl(["Order", "Placed", "Status", "Payment", "Total"], [[link("#1042", "orders/edit"), dim("28 Nov 2026"), s("Confirmed"), s("Partially paid"), inr(3198)], [link("#1019", "orders/edit"), dim("2 Nov 2026"), s("Delivered"), s("Paid"), inr(1498)], [link("#0987", "orders/edit"), dim("11 Sep 2026"), s("Delivered"), s("Paid"), inr(2499)]], [4]) }],
+    side: [
+      { t: "Details", html: () => kv([["Email", "ananya.rao@gmail.com"], ["Phone", "98200 14471"], ["Joined", "3 Aug 2026"]]) },
+      { t: "Access", html: () => `<div class="checks">${field({ l: "Blocked", t: "check", v: 0, help: "Blocked customers can't log in or place orders" })}<button class="btn primary" onclick="saved('customers','Changes saved')">Save changes</button></div>` },
+    ],
+    more: [{ t: "Addresses", bare: 1, main: [{ html: () => `<div class="addr">${[
+        ["Home", 1, "Ananya Rao", "14 Lake View Road, Indiranagar", "Bengaluru 560038, Karnataka", "98200 14471"],
+        ["Office", 0, "Ananya Rao", "3rd Floor, Prestige Tech Park, Marathahalli", "Bengaluru 560103, Karnataka", "98200 14471"],
+        ["Parents", 0, "Leela Rao", "22 Temple Street, Mylapore", "Chennai 600004, Tamil Nadu", "94440 61825"],
+      ].map(([label, def, name, l1, l2, phone]) => `<div><h3>${label}${def ? chip("Default") : ""}</h3><span>${name}</span><span>${l1}</span><span>${l2}</span><span class="dim">${phone}</span></div>`).join("")}</div>` }] }],
+  },
+  discounts: {
+    title: "Discounts", sub: "Codes shoppers enter at checkout", noun: "discount", name: "FIRST200", meta: "Used 38 of 500 times",
+    cols: ["Code", "Discount", "Minimum order", "Runs", "Used", "Status"], right: [4],
+    rows: [[b("FIRST200"), inr(200) + " off", inr(1499), dim("1 Nov to 31 Dec 2026"), "38 of 500", s("Active")], [b("WHEY10"), "10% off", dim("None"), dim("No end date"), "112", s("Active")],
+      [b("NEWYEAR15"), "15% off", inr(2999), dim("1 Jan to 7 Jan 2027"), "0 of 200", s("Scheduled")], [b("DIWALI20"), "20% off", inr(1999), dim("20 Oct to 2 Nov 2026"), "200 of 200", s("Ended")]],
+    main: [
+      { t: "Discount", f: [{ l: "Code", v: "FIRST200", help: "Shoppers can type it in any letter case" }, { l: "Type", t: "select", o: ["Fixed amount", "Percentage"], v: "Fixed amount", half: 1 }, { l: "Value", t: "money", v: "200", half: 1 }] },
+      { t: "Limits", note: "Leave blank for no limit", f: [{ l: "Minimum order", t: "money", v: "1499", half: 1 }, { l: "Maximum uses", t: "number", v: "500", half: 1 }, { l: "Starts", t: "date", v: "2026-11-01", half: 1 }, { l: "Ends", t: "date", v: "2026-12-31", half: 1 }] },
+      { t: "Availability", html: (n) => `<div class="checks">${field({ l: "Active", t: "check", v: 1, on: 1, help: "Untick to stop the code working without deleting it" }, n)}</div>` },
+    ],
+    del: "Delete discount", delHelp: "Orders that already used it keep their discount",
+  },
+  staff: {
+    title: "Staff", sub: "People who can log in to this admin", noun: "staff member", name: "Priya Nair",
+    cols: ["Name", "Email", "Roles", "Status"],
+    rows: [["Shop Owner", "owner@demo.local", ["Owner"], 1], ["Priya Nair", "priya@demostore.in", ["Order desk"], 1], ["Rohan Kulkarni", "rohan@demostore.in", ["Catalog editor"], 1], ["Farah Sheikh", "farah@demostore.in", ["Order desk"], 0],
+      ["Anil Verma", "anil@demostore.in", ["Catalog editor", "Order desk"], 1], ["Meera Iyer", "meera@demostore.in", ["Staff"], 1], ["Dev Malhotra", "dev@demostore.in", ["Staff"], 0], ["Kavya Reddy", "kavya@demostore.in", ["Order desk"], 1]]
+      .map(([n, e, r, on]) => [who(n), dim(e), r.map(chip).join(""), s(on ? "Active" : "Blocked")]),
+    main: [
+      { t: "Details", f: [{ l: "Full name", v: "Priya Nair" }, { l: "Email", t: "email", v: "priya@demostore.in" }, { l: "Password", t: "password", onlyNew: 1, help: "At least 8 characters" }] },
+      { t: "Roles", html: (n) => `<div class="checks">${[["Owner", "Everything", 0], ["Catalog editor", "3 permissions", 0], ["Order desk", "3 permissions", 1], ["Staff", "2 permissions", 0]].map(([l, help, v]) => field({ l, t: "check", v, help }, n)).join("")}</div>` },
+      { t: "Access", onlyEdit: 1, html: () => `<div class="checks">${field({ l: "Blocked", t: "check", v: 0, help: "Blocked staff can't log in" })}</div>` },
+    ],
+  },
+  roles: {
+    title: "Roles", sub: "What each group of staff can see and change", noun: "role", name: "Catalog editor",
+    cols: ["Role", "Permissions"],
+    rows: [[b("Owner") + ` <span class="chip dim" style="margin-left:8px">Locked</span>`, dim("Everything")], [b("Catalog editor"), dim("Products: manage, Categories: view, Orders: view")], [b("Order desk"), dim("Customers: view, Orders: manage")], [b("Staff"), dim("Products: view, Orders: view")]],
+    main: [{ f: [{ l: "Name", v: "Catalog editor" }] }, { t: "Permissions", note: "Manage includes view", html: matrix }],
+    del: "Delete role", delHelp: "Staff with only this role lose their access",
+  },
+};
+
+// ---------- generic renderers ----------
+let uid = 0;
+function field(f, isNew) {
+  if (f.onlyNew && !isNew) return "";
+  const id = "f" + uid++, v = isNew ? "" : f.v ?? "", help = f.help ? `<p class="help">${f.help}</p>` : "";
+  if (f.t === "note") return `<p class="help full" style="margin-top:-8px">${f.help}</p>`;
+  if (f.t === "check") return `<label class="check"><input type="checkbox" ${(isNew ? f.on : f.v) ? "checked" : ""}><span>${f.l}${f.help ? `<small>${f.help}</small>` : ""}</span></label>`;
+  const tool = (cmd, icon, label) => `<button type="button" data-cmd="${cmd}" title="${label}" aria-label="${label}"><i data-lucide="${icon}"></i></button>`;
+  const ctl = f.t === "rich" ? `<div class="rich"><div class="bar">${tool("bold", "bold", "Bold")}${tool("italic", "italic", "Italic")}${tool("formatBlock:h3", "heading", "Heading")}<span></span>${tool("insertUnorderedList", "list", "Bulleted list")}${tool("insertOrderedList", "list-ordered", "Numbered list")}<span></span>${tool("createLink", "link", "Link")}${tool("removeFormat", "remove-formatting", "Clear formatting")}</div><div id="${id}" class="doc" contenteditable="true" role="textbox" aria-multiline="true" aria-label="${f.l}">${v}</div></div>`
+    : f.t === "area" ? `<textarea id="${id}" class="input" rows="${String(v).split("\n").length + 1}">${v}</textarea>`
+    : f.t === "select" ? `<select id="${id}" class="input">${f.o.map((o) => `<option ${o === v ? "selected" : ""}>${o}</option>`).join("")}</select>`
+    : f.t === "money" ? `<span class="affix"><span>₹</span><input id="${id}" class="input num" inputmode="decimal" value="${v}"></span>`
+    : `<input id="${id}" class="input" type="${f.t || "text"}" value="${v}">`;
+  return `<div class="field ${f.half ? "" : "full"}"><label for="${id}">${f.l}</label>${ctl}${help}</div>`;
+}
+function card(c, isNew) {
+  if (c.onlyEdit && isNew) return "";
+  if (c.bareCard) return c.html(isNew);
+  const note = typeof c.note === "function" ? c.note(isNew) : c.note;
+  const head = c.t ? `<header><h2>${c.t}</h2>${note ? `<span class="help">${note}</span>` : ""}</header>` : "";
+  return `<section class="card">${head}${c.html ? c.html(isNew) : `<div class="fields">${c.f.map((f) => field(f, isNew)).join("")}</div>`}</section>`;
+}
+function list(key, x) {
+  const R = (i) => (x.right?.includes(i) ? "r" : "");
+  const tools = x.tabs || x.search ? `<div class="tools">${x.tabs ? `<div class="tabs">${x.tabs.map((t, i) => `<button aria-pressed="${!i}">${t}</button>`).join("")}</div>` : "<span></span>"}${x.search ? `<label class="search"><i data-lucide="search"></i><input class="input" placeholder="${x.search}" aria-label="${x.search}"></label>` : ""}</div>` : "";
+  return `<div class="page"><div class="head"><div><h1>${x.title}</h1><p class="sub">${x.sub}</p></div>${x.noNew ? "" : `<a class="btn primary" href="#${key}/new"><i data-lucide="plus"></i>New ${x.noun}</a>`}</div>
+    <section class="card">${tools}<table><thead><tr>${x.cols.map((c, i) => `<th class="${R(i)}">${c}</th>`).join("")}</tr></thead>
+    <tbody>${x.rows.map((r, n) => `<tr onclick="location.hash='${x.hrefs ? x.hrefs[n] : key + "/edit"}'">${r.map((c, i) => `<td class="${R(i)}">${c}</td>`).join("")}</tr>`).join("")}</tbody></table>
+    <footer><span class="num">1–${x.rows.length} of ${x.rows.length}</span><span class="pager"><button class="btn sm" disabled>Previous</button><button class="btn sm" disabled>Next</button></span></footer></section></div>`;
+}
+function form(key, x, isNew, tab) {
+  const slug = (t) => (t || "").toLowerCase();
+  const views = [{ t: x.first, main: x.main, side: x.side }, ...(isNew ? [] : x.more || [])];
+  const v = views.find((w) => slug(w.t) === tab) || views[0], first = v === views[0];
+  const tabs = views.length > 1 ? `<div class="dtabs">${views.map((w, i) => `<a href="#${key}/edit${i ? "/" + slug(w.t) : ""}" ${w === v ? 'aria-current="page"' : ""}>${w.t}</a>`).join("")}</div>` : "";
+  const done = isNew ? x.noun[0].toUpperCase() + x.noun.slice(1) + " created" : "Changes saved";
+  const [home, homeTitle] = x.back || [key, x.title];
+  const acts = x.actions === false || !first ? "" : `<div class="actions"><a class="btn" href="#${home}">Cancel</a><button class="btn primary" onclick="saved('${home}','${done}')">${isNew ? "Create " + x.noun : "Save changes"}</button></div>`;
+  const side = (v.side || []).map((c) => card(c, isNew)).join("");
+  const zone = !isNew && first && x.del ? `<section class="card zone"><div><h2>${x.del}</h2><p class="help">${x.delHelp}</p></div><button class="btn danger">${x.del}</button></section>` : "";
+  const main = v.bare ? v.main.map((c) => c.html()).join("") : v.main.map((c) => card(c, isNew)).join("");
+  return `<div class="page"><div class="head"><div><a class="crumb" href="#${home}"><i data-lucide="chevron-left"></i>${homeTitle}</a><h1>${isNew ? "New " + x.noun : x.name}</h1>${x.meta && !isNew ? `<p class="sub">${x.meta}</p>` : ""}</div>${acts}</div>${tabs}
+    <div class="${side ? "split" : v.bare || x.wide || views.length > 1 ? "" : "narrow"}"><div class="stack">${main}${zone}</div>${side ? `<div class="stack">${side}</div>` : ""}</div></div>`;
+}
+const dashboard = () => `<div class="page">
+  <div class="head"><div><h1>Dashboard</h1><p class="sub">The last 7 days at Demo Store</p></div></div>
+  <div class="two">
+    <section class="card"><header><h2>Sales</h2></header>
+      <div class="figs num" style="grid-template-columns:repeat(3,1fr)"><div class="fig"><b>${inr(48210)}</b><span>revenue, last 7 days</span></div><div class="fig"><b>${inr(186400)}</b><span>revenue, last 30 days</span></div><div class="fig"><b>31</b><span>orders, last 7 days</span></div></div>
+      <p class="note"><b style="color:var(--warn)">4 orders</b> are waiting to be confirmed</p></section>
+    <section class="card"><header><h2>Low stock</h2><a class="link" href="#products">View products</a></header>
+      ${tbl(["Variant", "Stock"], [["Omega-3 Fish Oil, 90 capsules", `<span style="color:var(--danger)">0</span>`], ["Creatine Monohydrate, 250 g", "6"], ["Whey Protein Isolate, Chocolate 2 kg", "6"]], [1])}</section>
+  </div>
+  <section class="card"><header><h2>Latest orders</h2><a class="link" href="#orders">View all</a></header>
+    <table><tbody>${S.orders.rows.slice(0, 4).map((r) => `<tr onclick="location.hash='orders/edit'">${r.map((c, i) => `<td class="${i === 5 ? "r" : ""}">${c}</td>`).join("")}</tr>`).join("")}</tbody></table></section></div>`;
+
+// ---------- router ----------
+const icons = () => lucide.createIcons({ attrs: { "stroke-width": 1.5 } });
+function show() {
+  const [key, mode, tab] = (location.hash.slice(1) || "dashboard").split("/");
+  const sameRecord = show.last === key + "/" + mode; show.last = key + "/" + mode; // switching tabs shouldn't replay the page entrance
+  login.hidden = key !== "login"; app.hidden = !login.hidden;
+  if (key === "login") return icons();
+  const x = S[key];
+  view.innerHTML = !x ? dashboard() : mode ? (x.custom ? x.custom(tab) : form(key, x, mode === "new", tab)) : list(key, x);
+  if (sameRecord && mode) view.firstElementChild.classList.add("still");
+  icons();
+  const active = [...nav.querySelectorAll(".item")].find((l) => l.hash === "#" + (x ? x.nav || key : "dashboard"));
+  nav.querySelectorAll(".item").forEach((l) => l.toggleAttribute("aria-current", l === active));
+  pill.style.transform = `translateY(${active.offsetTop}px)`;
+  if (!(sameRecord && mode)) scrollTo(0, 0);
+}
+addEventListener("hashchange", show); show();
+document.fonts?.ready.then(show);
+
+view.addEventListener("change", (e) => { // roles: Manage ticks and locks View, as the real editor does
+  const row = e.target.closest(".matrix tr"); if (!row) return;
+  const [see, manage] = row.querySelectorAll("input");
+  if (manage && e.target === manage) { see.checked = manage.checked || see.checked; see.disabled = manage.checked; }
+});
+view.addEventListener("mousedown", (e) => { // rich text toolbar; mousedown so the text selection survives the click
+  const btn = e.target.closest("[data-cmd]"); if (!btn) return;
+  e.preventDefault();
+  const [cmd, arg] = btn.dataset.cmd.split(":");
+  document.execCommand(cmd, false, cmd === "createLink" ? "https://" : arg);
+});
+view.addEventListener("input", (e) => { // email editor: the preview follows what you type
+  if (!e.target.dataset.mail) return;
+  const edits = Object.fromEntries([...view.querySelectorAll("[data-mail]")].map((el) => [el.dataset.mail, el.value]));
+  mailPreview.innerHTML = mailHtml({ ...emailPage.current, ...edits });
+});
+view.addEventListener("click", (e) => { // filter tabs are visual only in the mock
+  const tab = e.target.closest(".tabs button"); if (!tab) return;
+  tab.parentNode.querySelectorAll("button").forEach((t) => t.setAttribute("aria-pressed", t === tab));
+});
+function saved(to, text) { location.hash = to; toastText.textContent = text; toast.classList.add("on"); clearTimeout(saved.t); saved.t = setTimeout(() => toast.classList.remove("on"), 2200); }
+</script>
+</body>
+</html>
