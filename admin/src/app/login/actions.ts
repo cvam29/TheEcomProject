@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { api } from "@/lib/api";
 import { clearSession, setSession, type Session } from "@/lib/session";
-import type { FormState } from "@/components/form";
+import type { FormState } from "@/components/action-form";
 import { firstSection } from "../(admin)/nav";
 
 const INCORRECT = "Email or password is incorrect."; // wrong password and blocked account look the same (API 401)

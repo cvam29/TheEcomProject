@@ -11,7 +11,7 @@ async function submitLogin(page: import("@playwright/test").Page, email: string,
 test("login_redirects_to_dashboard", async ({ page }) => {
   await loginAs(page, "owner@demo.local");
   await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
-  await expect(page.getByText("owner@demo.local")).toBeVisible();
+  await expect(page.getByText("owner@demo.local").filter({ visible: true })).toBeVisible(); // the mobile menu has a hidden copy
 });
 
 test("login_page_shows_store_name", async ({ page }) => {

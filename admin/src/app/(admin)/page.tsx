@@ -1,7 +1,9 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { api } from "@/lib/api";
 import { can, getMe } from "@/lib/auth";
+import { getSettings } from "@/lib/store";
+import { brand } from "@/brand";
+import { PageHeader } from "@/components/ui/page-header";
 import { firstSection } from "./nav";
 
 async function Content() {
@@ -10,22 +12,21 @@ async function Content() {
   if (!can(me, "orders.view")) {
     const section = firstSection(me.permissions);
     if (section) redirect(section.href);
-    return <p>Your account has no sections yet. Ask the store owner to give your role permissions.</p>;
+    return (
+      <PageHeader
+        title="Waiting for access"
+        description="Your account has no sections yet. Ask the store owner to give your role permissions."
+      />
+    );
   }
-  const { data, error } = await api().GET("/store/settings");
-  if (!data) throw new Error(`Could not load store settings: ${JSON.stringify(error)}`);
-  return (
-    <div className="space-y-2">
-      <h1 className="text-2xl font-semibold">Dashboard</h1>
-      <p className="text-muted-foreground">{data.name}</p>
-    </div>
-  );
+  const name = (await getSettings())?.name ?? brand.appName;
+  return <PageHeader title="Dashboard" description={`Orders and sales for ${name} arrive in a later update.`} />;
 }
 
 // Request-time content streams behind its own boundary (Cache Components instant navigation).
 export default function Dashboard() {
   return (
-    <Suspense fallback={<p>Loading...</p>}>
+    <Suspense fallback={null}>
       <Content />
     </Suspense>
   );

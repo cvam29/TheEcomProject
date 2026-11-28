@@ -7,13 +7,19 @@ import type { components } from "./schema";
 
 export type Me = components["schemas"]["MeDto"];
 
-/** The signed-in staff user (once per request). No/expired session -> /login; not staff -> /403. */
-export const getMe = cache(async (): Promise<Me> => {
+/** GET /admin/me once per request, without redirecting (the shell and /403 use it: redirecting there would loop). */
+export const fetchMe = cache(async () => {
   await connection(); // per request, never prerendered
   const { data, response } = await api().GET("/admin/me");
-  if (data) return data;
-  redirect(response.status === 403 ? "/403" : "/login");
+  return { me: data, status: response.status };
 });
+
+/** The signed-in staff user. No/expired session -> /login; not staff -> /403. */
+export async function getMe(): Promise<Me> {
+  const { me, status } = await fetchMe();
+  if (me) return me;
+  redirect(status === 403 ? "/403" : "/login");
+}
 
 /** True if the user has the permission (or any of them). UI hint only; the API enforces. */
 export function can(me: Me, p: string | string[]) {

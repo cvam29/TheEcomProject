@@ -10,9 +10,9 @@ test("owner_creates_role_and_staff_member", async ({ page }) => {
   await page.getByRole("link", { name: "New role" }).click();
   await page.getByRole("main").getByLabel("Name").fill(role);
   await page.getByRole("main").getByLabel("Products: manage").check();
-  await page.getByRole("main").getByRole("button", { name: "Save" }).click();
+  await page.getByRole("main").getByRole("button", { name: "Create role" }).click();
   await expect(page).toHaveURL("/roles");
-  await expect(page.getByRole("row", { name: role })).toContainText("products.manage");
+  await expect(page.getByRole("row", { name: role })).toContainText("Products: manage");
 
   await page.getByRole("navigation").getByRole("link", { name: "Staff" }).click();
   await page.getByRole("link", { name: "New staff member" }).click();
@@ -20,7 +20,7 @@ test("owner_creates_role_and_staff_member", async ({ page }) => {
   await page.getByRole("main").getByLabel("Full name").fill("Ed Itor");
   await page.getByRole("main").getByLabel("Password").fill(DEMO_PASSWORD);
   await page.getByRole("main").getByLabel(role).check();
-  await page.getByRole("main").getByRole("button", { name: "Save" }).click();
+  await page.getByRole("main").getByRole("button", { name: "Create staff member" }).click();
   await expect(page).toHaveURL("/staff");
   await expect(page.getByRole("row", { name: email })).toContainText(role);
 
@@ -48,12 +48,12 @@ test("owner_blocks_staff_member_who_then_cannot_log_in", async ({ page }) => {
   await main.getByLabel("Full name").fill("To Block");
   await main.getByLabel("Password").fill(DEMO_PASSWORD);
   await main.getByLabel("Staff", { exact: true }).check();
-  await main.getByRole("button", { name: "Save" }).click();
+  await main.getByRole("button", { name: "Create staff member" }).click();
   await expect(page).toHaveURL("/staff");
 
-  await main.getByRole("link", { name: email }).click();
+  await main.getByRole("row", { name: email }).getByRole("link").click(); // the row links from the name column
   await main.getByLabel("Blocked").check();
-  await main.getByRole("button", { name: "Save" }).click();
+  await main.getByRole("button", { name: "Save changes" }).click();
   await expect(main.getByRole("row", { name: email })).toContainText("Blocked");
 
   await page.getByRole("button", { name: "Log out" }).click();

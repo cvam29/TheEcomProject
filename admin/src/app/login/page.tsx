@@ -1,21 +1,7 @@
-import { cache } from "react";
 import type { Metadata } from "next";
-import { connection } from "next/server";
-import { api } from "@/lib/api";
-import type { components } from "@/lib/schema";
+import { brand } from "@/brand";
+import { getSettings, type StoreSettings as Settings } from "@/lib/store";
 import { LoginForm } from "./login-form";
-
-type Settings = components["schemas"]["StoreSettingsDto"];
-
-/** The store this admin belongs to, or null if the API can't say (the form still works). */
-const getSettings = cache(async (): Promise<Settings | null> => {
-  await connection();
-  try {
-    return (await api().GET("/store/settings")).data ?? null;
-  } catch {
-    return null;
-  }
-});
 
 export async function generateMetadata(): Promise<Metadata> {
   const s = await getSettings();
@@ -27,10 +13,14 @@ const and = new Intl.ListFormat("en", { type: "conjunction" });
 
 function Panel({ s }: { s: Settings | null }) {
   return (
-    <section className="flex flex-col justify-between gap-6 bg-panel px-4 py-5 text-canvas sm:px-8 lg:min-h-dvh lg:p-12">
-      <p className={s ? "hidden lg:block" : undefined}>Ecom Admin</p>
+    <section className="flex flex-col justify-between gap-6 bg-panel px-4 py-5 text-panel-ink sm:px-8 lg:min-h-dvh lg:p-12">
+      <p className={s ? "hidden lg:block" : undefined}>{brand.appName}</p>
       {s && (
         <div className="lg:space-y-6">
+          {brand.logo && (
+            // eslint-disable-next-line @next/next/no-img-element -- any format (SVG too), sized by height
+            <img src={brand.logo} alt="" className="mb-4 h-10 w-auto lg:mb-0 lg:h-14" />
+          )}
           <p className="text-[2.25rem] leading-none font-extrabold font-stretch-condensed break-words hyphens-auto lg:text-[clamp(3.5rem,6vw,6rem)] lg:leading-[0.95]">
             {s.name}
           </p>

@@ -2,6 +2,9 @@
 
 import { startTransition, type ComponentProps } from "react";
 
+/** What a useActionState form action returns: an error message to show, or nothing (it redirected). */
+export type FormState = { error?: string };
+
 /**
  * A form bound to a useActionState action.
  * Before hydration the browser submits it natively: React renders it as a POST to the server action

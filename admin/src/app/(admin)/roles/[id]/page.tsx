@@ -1,6 +1,8 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { requirePermission } from "@/lib/auth";
+import { Notice } from "@/components/ui/notice";
+import { PageHeader } from "@/components/ui/page-header";
 import { deleteRole, updateRole } from "../actions";
 import { rolesAndPermissions } from "../data";
 import { RoleForm } from "../role-form";
@@ -13,9 +15,13 @@ async function Content({ params }: PageProps<"/roles/[id]">) {
   if (!role) notFound();
   const locked = role.name === "Owner";
   return (
-    <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">Role: {role.name}</h1>
-      {locked && <p className="text-sm text-muted-foreground">The Owner role always has every permission and can&apos;t be changed.</p>}
+    <div className="space-y-6">
+      <PageHeader title={role.name} />
+      {locked && (
+        <div className="max-w-[560px]">
+          <Notice>The Owner role always has every permission and can&apos;t be edited.</Notice>
+        </div>
+      )}
       <RoleForm
         action={updateRole.bind(null, id)}
         onDelete={deleteRole.bind(null, id)}
@@ -30,7 +36,7 @@ async function Content({ params }: PageProps<"/roles/[id]">) {
 // Request-time content streams behind its own boundary (Cache Components instant navigation).
 export default function EditRolePage(props: PageProps<"/roles/[id]">) {
   return (
-    <Suspense fallback={<p>Loading...</p>}>
+    <Suspense fallback={null}>
       <Content {...props} />
     </Suspense>
   );
