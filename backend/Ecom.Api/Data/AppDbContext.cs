@@ -5,7 +5,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Ecom.Api.Data;
 
-public class AppDbContext(DbContextOptions<AppDbContext> options)
+/// <summary>Foundation model. Stores extend it in <c>AppDbContext.Store.cs</c> (<see cref="OnModelCreatingStore"/> runs last).</summary>
+public partial class AppDbContext(DbContextOptions<AppDbContext> options)
     : IdentityDbContext<AppUser, IdentityRole<Guid>, Guid>(options), IDataProtectionKeyContext
 {
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
@@ -15,5 +16,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         base.OnModelCreating(b);
         b.Entity<AppUser>().Property(u => u.FullName).HasMaxLength(200);
         b.Entity<AppUser>().Property(u => u.Phone).HasMaxLength(50);
+        OnModelCreatingStore(b); // last, so a store can also adjust foundation entities
     }
+
+    partial void OnModelCreatingStore(ModelBuilder b);
 }

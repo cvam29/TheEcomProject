@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Ecom.Api.Data;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
@@ -26,12 +27,24 @@ public static class AuthSetup
         var auth = services.AddAuthorizationBuilder()
             .AddPolicy(StaffPolicy, p => p.RequireAuthenticatedUser().RequireClaim(StaffClaim, "true"));
         foreach (var p in Permissions.All)
-            auth.AddPolicy(p, policy => policy.RequireClaim(Permissions.ClaimType, p));
+            auth.AddPolicy(p, policy => policy.RequireClaim(Permissions.ClaimType, Permissions.Satisfying(p)));
+        services.AddSingleton<IAuthorizationPolicyProvider, AnyOfPolicyProvider>();
     }
 
     /// <summary>The /admin group: authenticated staff only. Endpoints add <c>.RequireAuthorization(Permissions.X)</c>.</summary>
     public static RouteGroupBuilder MapAdmin(this WebApplication app) =>
         app.MapGroup("/admin").RequireAuthorization(StaffPolicy);
+}
+
+/// <summary>Registered policies as usual, plus <c>any:a|b</c> names from <see cref="Permissions.AnyOf"/>, built on first use.</summary>
+public class AnyOfPolicyProvider(IOptions<AuthorizationOptions> options) : DefaultAuthorizationPolicyProvider(options)
+{
+    public override async Task<AuthorizationPolicy?> GetPolicyAsync(string name) =>
+        await base.GetPolicyAsync(name) ?? (name.StartsWith(Permissions.AnyOfPrefix)
+            ? new AuthorizationPolicyBuilder()
+                .RequireClaim(Permissions.ClaimType, name[Permissions.AnyOfPrefix.Length..].Split('|').SelectMany(Permissions.Satisfying))
+                .Build()
+            : null);
 }
 
 /// <summary>Adds the is_staff claim; the base factory already adds roles and their permission claims.</summary>

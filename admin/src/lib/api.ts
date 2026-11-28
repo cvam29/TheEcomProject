@@ -1,4 +1,5 @@
 import "server-only";
+import { headers } from "next/headers";
 import createClient, { type Client } from "openapi-fetch";
 import type { paths } from "./schema";
 import { getSession, setSession, type Session } from "./session";
@@ -11,8 +12,19 @@ const client = (f: (req: Request) => Promise<Response> = fetch) =>
     baseUrl: process.env.API_URL,
     headers: { "X-Api-Key": process.env.API_KEY ?? "" },
     cache: "no-store",
-    fetch: f,
+    fetch: async (req) => f(await withClientIp(req)),
   });
+
+/**
+ * Forwards the browser's IP as X-Client-IP (the API trusts it because the request carries the key; spec 7.2).
+ * The first x-forwarded-for entry is the client as Vercel or the nearest proxy saw it; x-real-ip is the fallback.
+ */
+async function withClientIp(req: Request) {
+  const h = await headers();
+  const ip = h.get("x-forwarded-for")?.split(",")[0].trim() || h.get("x-real-ip");
+  if (ip) req.headers.set("X-Client-IP", ip);
+  return req;
+}
 
 /** Adds the session's bearer token; on 401 refreshes once and retries. /auth/* calls go through untouched. */
 async function authedFetch(req: Request): Promise<Response> {

@@ -1,4 +1,11 @@
+import { resolve } from "node:path";
 import { expect, type Page } from "@playwright/test";
+
+// The isolated e2e stack (see playwright.config.ts).
+export const ROOT = resolve(__dirname, "../..");
+export const COMPOSE = ["compose", "-p", "ecom-e2e", "-f", "docker-compose.yml", "-f", "docker-compose.e2e.yml"];
+export const API_URL = process.env.API_URL!;
+const API_KEY = process.env.API_KEY!;
 
 export const uniq = (prefix: string) => `${prefix}-${Date.now()}-${Math.floor(Math.random() * 1e4)}`;
 
@@ -15,17 +22,16 @@ export async function loginAs(page: Page, email: string, landing = "/") {
 }
 
 // Direct API setup (owner token) for tests that only need data, not the UI flow.
-const API = "http://localhost:8080";
 async function ownerApi(path: string, body: unknown) {
-  const login = await fetch(`${API}/auth/login`, {
+  const login = await fetch(`${API_URL}/auth/login`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-Api-Key": "dev-key" },
+    headers: { "Content-Type": "application/json", "X-Api-Key": API_KEY },
     body: JSON.stringify({ email: "owner@demo.local", password: DEMO_PASSWORD }),
   });
   const { accessToken } = await login.json();
-  const res = await fetch(`${API}${path}`, {
+  const res = await fetch(`${API_URL}${path}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-Api-Key": "dev-key", Authorization: `Bearer ${accessToken}` },
+    headers: { "Content-Type": "application/json", "X-Api-Key": API_KEY, Authorization: `Bearer ${accessToken}` },
     body: JSON.stringify(body),
   });
   if (!res.ok) throw new Error(`${path}: ${res.status} ${await res.text()}`);

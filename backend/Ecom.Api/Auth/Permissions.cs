@@ -24,6 +24,24 @@ public static class Permissions
         CustomersView, CustomersManage, OrdersView, OrdersManage, StaffManage, SettingsManage,
     ];
 
+    /// <summary>The permissions that satisfy <paramref name="permission"/>: <c>x.manage</c> includes <c>x.view</c>.</summary>
+    public static string[] Satisfying(string permission) =>
+        permission.EndsWith(".view") && All.Contains(permission[..^".view".Length] + ".manage")
+            ? [permission, permission[..^".view".Length] + ".manage"]
+            : [permission];
+
+    public const string AnyOfPrefix = "any:";
+
+    /// <summary>
+    /// A policy met by any one of <paramref name="perms"/> (each with its manage/view rule), for cross-area reads:
+    /// <c>.RequireAuthorization(Permissions.AnyOf(Permissions.ProductsView, Permissions.CategoriesView))</c>.
+    /// Built on demand by <see cref="AnyOfPolicyProvider"/>.
+    /// </summary>
+    public static string AnyOf(params string[] perms) =>
+        perms.Length > 0 && perms.All(All.Contains)
+            ? AnyOfPrefix + string.Join('|', perms)
+            : throw new ArgumentException("Unknown permission in AnyOf: " + string.Join(", ", perms.Except(All)), nameof(perms));
+
     public const string OwnerRole = "Owner";
 
     /// <summary>Seeded roles, per the spec's permission table (§7.2).</summary>

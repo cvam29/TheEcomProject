@@ -28,11 +28,11 @@ public static class RoleEndpoints
         g.MapPost("/", async (RoleRequest req, RoleManager<IdentityRole<Guid>> roles, AppDbContext db) =>
         {
             if (BadPermissions(req) is { } bad) return bad;
-            if (await roles.RoleExistsAsync(req.Name)) return Problems.Conflict("role_exists", "A role with this name already exists");
+            if (await roles.RoleExistsAsync(req.Name)) return RoleExists();
 
             await using var tx = await db.Database.BeginTransactionAsync();
             var role = new IdentityRole<Guid>(req.Name) { Id = Guid.CreateVersion7() };
-            await Check(roles.CreateAsync(role));
+            if (!await Check(roles.CreateAsync(role), allowDuplicateName: true)) return RoleExists(); // lost a race
             foreach (var p in req.Permissions.Distinct())
                 await Check(roles.AddClaimAsync(role, new Claim(Permissions.ClaimType, p)));
             await tx.CommitAsync();
@@ -46,12 +46,11 @@ public static class RoleEndpoints
             var role = await roles.FindByIdAsync(id.ToString());
             if (role is null) return Results.NotFound();
             if (role.Name == Permissions.OwnerRole) return OwnerLocked();
-            if (await roles.FindByNameAsync(req.Name) is { } other && other.Id != id)
-                return Problems.Conflict("role_exists", "A role with this name already exists");
+            if (await roles.FindByNameAsync(req.Name) is { } other && other.Id != id) return RoleExists();
 
             await using var tx = await db.Database.BeginTransactionAsync();
             await Check(roles.SetRoleNameAsync(role, req.Name));
-            await Check(roles.UpdateAsync(role));
+            if (!await Check(roles.UpdateAsync(role), allowDuplicateName: true)) return RoleExists();
             var have = (await roles.GetClaimsAsync(role)).Where(c => c.Type == Permissions.ClaimType).ToList();
             var drop = have.Where(c => !req.Permissions.Contains(c.Value)).ToList();
             var grant = req.Permissions.Distinct().Except(have.Select(c => c.Value)).ToList();
@@ -85,9 +84,14 @@ public static class RoleEndpoints
             ? Problems.Invalid("permissions", "Unknown permissions: " + string.Join(", ", unknown))
             : null;
 
-    internal static async Task Check(Task<IdentityResult> op)
+    private static IResult RoleExists() => Problems.Conflict("role_exists", "A role with this name already exists");
+
+    /// <summary>Throws on failure; with <paramref name="allowDuplicateName"/>, a duplicate role name returns false instead.</summary>
+    internal static async Task<bool> Check(Task<IdentityResult> op, bool allowDuplicateName = false)
     {
         var r = await op;
-        if (!r.Succeeded) throw new InvalidOperationException(string.Join("; ", r.Errors.Select(e => e.Description)));
+        if (r.Succeeded) return true;
+        if (allowDuplicateName && r.Errors.All(e => e.Code == nameof(IdentityErrorDescriber.DuplicateRoleName))) return false;
+        throw new InvalidOperationException(string.Join("; ", r.Errors.Select(e => e.Description)));
     }
 }
