@@ -11,3 +11,6 @@ export const NAV: { href: string; label: string; perms: string[] }[] = [
   { href: "/staff", label: "Staff", perms: ["staff.manage"] },
   { href: "/roles", label: "Roles", perms: ["staff.manage"] },
 ];
+
+/** Where a user lands: the first nav item they can access ("/" if they can see the Dashboard). */
+export const firstSection = (permissions: string[]) => NAV.find((i) => i.perms.some((p) => permissions.includes(p)))?.href;

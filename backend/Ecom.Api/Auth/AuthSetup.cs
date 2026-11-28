@@ -14,7 +14,8 @@ public static class AuthSetup
 
     public static void AddAuth(this IServiceCollection services)
     {
-        services.AddDataProtection().PersistKeysToDbContext<AppDbContext>();
+        // A fixed app name so `dotnet run` and the container (sharing one DB key ring) accept each other's tokens.
+        services.AddDataProtection().SetApplicationName("Ecom.Api").PersistKeysToDbContext<AppDbContext>();
 
         services.AddIdentityApiEndpoints<AppUser>(o => o.User.RequireUniqueEmail = true)
             .AddRoles<IdentityRole<Guid>>()

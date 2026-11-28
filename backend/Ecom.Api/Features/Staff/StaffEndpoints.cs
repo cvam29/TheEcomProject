@@ -28,8 +28,8 @@ public static class StaffEndpoints
         g.MapGet("/", async (int? page, int? pageSize, AppDbContext db) =>
         {
             var (p, size) = Paging.Clamp(page, pageSize);
-            var q = db.Users.Where(u => u.IsStaff);
-            var items = await Project(q.OrderBy(u => u.Email).Skip((p - 1) * size).Take(size), db).ToListAsync();
+            var q = db.Users.Where(u => u.IsStaff); // newest first, so someone just added is on page 1
+            var items = await Project(q.OrderByDescending(u => u.CreatedAt).ThenBy(u => u.Email).Skip((p - 1) * size).Take(size), db).ToListAsync();
             return new Paged<StaffDto>(items, await q.CountAsync(), p, size);
         });
 
@@ -37,9 +37,10 @@ public static class StaffEndpoints
             await Project(db.Users.Where(u => u.Id == id && u.IsStaff), db).SingleOrDefaultAsync() is { } dto
                 ? Results.Ok(dto) : Results.NotFound()).Produces<StaffDto>();
 
-        g.MapPost("/", async (CreateStaffRequest req, UserManager<AppUser> users, AppDbContext db) =>
+        g.MapPost("/", async (CreateStaffRequest req, ClaimsPrincipal me, UserManager<AppUser> users, AppDbContext db) =>
         {
             if (await UnknownRoles(req.Roles, db) is { } bad) return bad;
+            if (req.Roles.Contains(Permissions.OwnerRole) && !IsOwner(me)) return OwnerOnly();
             if (await users.FindByEmailAsync(req.Email) is not null)
                 return Problems.Conflict("email_taken", "A user with this email already exists");
 
@@ -62,11 +63,14 @@ public static class StaffEndpoints
 
             var current = await users.GetRolesAsync(user);
             var remove = current.Except(req.Roles).ToArray();
+            var add = req.Roles.Distinct().Except(current).ToArray();
             if (users.GetUserId(me) == id.ToString() && (req.IsBlocked || remove.Contains(Permissions.OwnerRole)))
                 return Problems.Conflict("self_lockout", "You can't block yourself or remove your own Owner role");
+            var touchesOwner = add.Contains(Permissions.OwnerRole) || remove.Contains(Permissions.OwnerRole)
+                || (req.IsBlocked && !user.IsBlocked && current.Contains(Permissions.OwnerRole));
+            if (touchesOwner && !IsOwner(me)) return OwnerOnly();
 
             await using var tx = await db.Database.BeginTransactionAsync();
-            var add = req.Roles.Distinct().Except(current).ToArray();
             if (remove.Length > 0) await Check(users.RemoveFromRolesAsync(user, remove));
             if (add.Length > 0) await Check(users.AddToRolesAsync(user, add));
             var accessChanged = remove.Length > 0 || add.Length > 0 || user.IsBlocked != req.IsBlocked;
@@ -79,6 +83,12 @@ public static class StaffEndpoints
             return Results.Ok(await Project(db.Users.Where(u => u.Id == id), db).SingleAsync());
         }).Produces<StaffDto>();
     }
+
+    private static bool IsOwner(ClaimsPrincipal me) => me.HasClaim(ClaimTypes.Role, Permissions.OwnerRole);
+
+    /// <summary>Only an Owner may grant or remove the Owner role, or block an Owner.</summary>
+    private static IResult OwnerOnly() =>
+        Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Only an Owner can grant, remove or block the Owner role");
 
     private static IQueryable<StaffDto> Project(IQueryable<AppUser> q, AppDbContext db) =>
         q.Select(u => new StaffDto(u.Id, u.Email!, u.FullName,

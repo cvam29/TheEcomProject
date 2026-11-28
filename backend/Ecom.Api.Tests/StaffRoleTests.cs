@@ -79,12 +79,56 @@ public class StaffRoleTests(ApiFactory f)
         var owner = await f.ClientAs("owner@demo.local");
         var id = await UserId(owner, email);
 
-        var put = await owner.PutAsJsonAsync($"/admin/staff/{id}", new { fullName = "Blocked", roles = Array.Empty<string>(), isBlocked = true });
+        // Keep the current roles so only isBlocked changes (a role change would rotate the stamp on its own).
+        var current = await owner.GetFromJsonAsync<JsonElement>($"/admin/staff/{id}");
+        var put = await owner.PutAsJsonAsync($"/admin/staff/{id}",
+            new { fullName = "Ed Itor", roles = Strings(current.GetProperty("roles")), isBlocked = true });
         Assert.Equal(HttpStatusCode.OK, put.StatusCode);
 
         var refresh = await f.Anonymous().PostAsJsonAsync("/auth/refresh", new { refreshToken = tokens.Refresh });
         Assert.Equal(HttpStatusCode.Unauthorized, refresh.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await f.LoginAsync(email)).StatusCode);
+    }
+
+    [Fact]
+    public async Task RenameRole_DoesNotForceReLogin()
+    {
+        var (email, roleId) = await CreateCatalogEditor();
+        var tokens = await Login(email);
+        var owner = await f.ClientAs("owner@demo.local");
+
+        var put = await owner.PutAsJsonAsync($"/admin/roles/{roleId}", new { name = Uniq("Renamed"), permissions = new[] { "products.manage" } });
+        Assert.Equal(HttpStatusCode.OK, put.StatusCode);
+
+        var refresh = await f.Anonymous().PostAsJsonAsync("/auth/refresh", new { refreshToken = tokens.Refresh });
+        Assert.Equal(HttpStatusCode.OK, refresh.StatusCode);
+    }
+
+    [Fact]
+    public async Task NonOwner_StaffManager_CannotGrantOwner_403()
+    {
+        var admin = await StaffAdmin();
+        var (email, _) = await CreateCatalogEditor();
+        var id = await UserId(admin, email);
+        var ownerId = await UserId(admin, "owner@demo.local");
+
+        var grant = await admin.PutAsJsonAsync($"/admin/staff/{id}", new { fullName = "Ed Itor", roles = new[] { "Owner" }, isBlocked = false });
+        Assert.Equal(HttpStatusCode.Forbidden, grant.StatusCode);
+        var create = await admin.PostAsJsonAsync("/admin/staff",
+            new { email = $"o-{Guid.NewGuid():N}@demo.local", fullName = "Wannabe", password = ApiFactory.DemoPassword, roles = new[] { "Owner" } });
+        Assert.Equal(HttpStatusCode.Forbidden, create.StatusCode);
+        var demote = await admin.PutAsJsonAsync($"/admin/staff/{ownerId}", new { fullName = "Demo Owner", roles = Array.Empty<string>(), isBlocked = false });
+        Assert.Equal(HttpStatusCode.Forbidden, demote.StatusCode);
+    }
+
+    [Fact]
+    public async Task NonOwner_CannotBlockOwner_403()
+    {
+        var admin = await StaffAdmin();
+        var ownerId = await UserId(admin, "owner@demo.local");
+        var res = await admin.PutAsJsonAsync($"/admin/staff/{ownerId}", new { fullName = "Demo Owner", roles = new[] { "Owner" }, isBlocked = true });
+        Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await f.LoginAsync("owner@demo.local")).StatusCode);
     }
 
     [Fact]
@@ -174,6 +218,19 @@ public class StaffRoleTests(ApiFactory f)
             new { email, fullName = "Ed Itor", password = ApiFactory.DemoPassword, roles = new[] { roleName } });
         Assert.Equal(HttpStatusCode.Created, userRes.StatusCode);
         return (email, role.GetProperty("id").GetString()!);
+    }
+
+    /// <summary>A non-owner holding staff.manage (via a custom role), logged in.</summary>
+    private async Task<HttpClient> StaffAdmin()
+    {
+        var owner = await f.ClientAs("owner@demo.local");
+        var roleName = Uniq("Staff Admin");
+        Assert.Equal(HttpStatusCode.Created,
+            (await owner.PostAsJsonAsync("/admin/roles", new { name = roleName, permissions = new[] { "staff.manage" } })).StatusCode);
+        var email = $"sa-{Guid.NewGuid():N}@demo.local";
+        Assert.Equal(HttpStatusCode.Created, (await owner.PostAsJsonAsync("/admin/staff",
+            new { email, fullName = "Staff Admin", password = ApiFactory.DemoPassword, roles = new[] { roleName } })).StatusCode);
+        return await f.ClientAs(email);
     }
 
     private static async Task<string> UserId(HttpClient owner, string email)
