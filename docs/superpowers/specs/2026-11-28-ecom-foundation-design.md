@@ -24,7 +24,8 @@ The first three stores are **Supplements**, **Pre-owned Cars** and **Kitchen Cro
 - **Storefront code in the foundation.** Each store builds its own.
 - **Multi-tenancy, cross-store admin, or shared infrastructure** between stores.
 - **Shared packages** (no NuGet or npm publishing) and **plugin or extension systems.**
-- **Third-party commerce platforms**, payment providers (payment is recorded on the order, provider later), carrier shipping, tax engines, multi-currency, multi-warehouse, reviews, wishlists, server-side carts.
+- **Third-party commerce platforms**, payment providers (payment is recorded on the order, provider later), carrier shipping, multi-currency, multi-warehouse, reviews, wishlists, server-side carts.
+- **External tax engines.** GST is calculated in-house (§7.7). Credit notes, e-invoicing (IRN) and the used-car margin scheme are deferred.
 
 ## 4. Anti-goals (failure even if it works)
 - Layers that make simple changes hard: Clean Architecture project sprawl, MediatR, repository wrappers over EF, generic CRUD frameworks.
@@ -145,7 +146,7 @@ CHANGELOG.md
 
 **Rules:**
 - **Variants:** every product has at least one variant. Carts and orders always reference a variant.
-- **Money:** `numeric(12,2)`, one currency per store, prices include tax.
+- **Money:** `numeric(12,2)`, one currency per store, prices include GST. Tax is calculated back from the price (§7.7).
 - **Pricing:** the server always reprices. Storefronts never send prices.
 - **Shipping:** a flat rate plus a free-shipping threshold, both from config.
 
@@ -203,7 +204,9 @@ me          current staff user + permissions
 **Config (env vars):**
 - `ConnectionStrings__Db`
 - `Api__Key`
-- `Store__Name`, `Store__Currency`, `Store__FlatShipping`, `Store__FreeShippingOver`, `Store__PaymentMethods`
+- `Store__Name`, `Store__Currency`, `Store__FlatShipping`, `Store__FreeShippingOver`, `Store__PaymentMethods` (`COD`, `BankTransfer`, `UPI`)
+- `Store__UpiId`, `Store__UpiPayee` (when `UPI` is enabled)
+- `Store__LegalName`, `Store__Address`, `Store__Gstin`, `Store__StateCode`, `Tax__GstRates` (default `0,5,18,40`), `Tax__InvoicePrefix` (default `INV`)
 - `Blob__ConnectionString`, `Blob__Container`
 - `Seed__Preset`, `Seed__AdminEmail`, `Seed__AdminPassword`
 
@@ -254,12 +257,49 @@ It authenticates with Azure OIDC federated credentials.
 
 **Vercel:** each store has its own admin project (root `/admin` of its backend fork) and its own storefront project (its storefront repo).
 
+### 7.7 GST and tax invoices (India) — user decision 2026-11-28
+
+**Who this applies to:** the stores are in India and need GST tax invoices. A store with no `Store:Gstin` issues plain receipts and charges no tax lines, so the foundation still works without GST.
+
+**Product tax data:** `Product.HsnCode` (4–8 digits) and `Product.GstRate`.
+- Allowed rates come from config `Tax:GstRates`, so a change in the law is a config change.
+- Both fields are required when the store has a GSTIN.
+
+**Calculating tax:**
+- Prices include GST. Each order line's taxable value is calculated back from its total (after its share of the order discount).
+- Intra-state supply (shipping state == store state) splits the tax into CGST + SGST. Inter-state supply uses IGST.
+- Shipping is a separate taxed line (SAC 9965) at the order's highest line rate.
+- The full tax breakdown is saved on each order line and the order when the order is placed, so later rate changes never alter past orders.
+
+**Addresses:** shipping addresses carry a GST state code. Checkout accepts an optional buyer GSTIN (B2B), which is printed on the invoice.
+
+**When the invoice is issued:** automatically when the order moves to Shipped, i.e. when the goods leave.
+- Numbers are gapless per financial year (Apr–Mar), formatted `{prefix}{yy-yy}-{000000}` (e.g. `INV26-27-000123`, max 16 characters).
+- There is exactly one invoice per order. No order can be cancelled after shipping, so v1 needs no credit notes.
+
+**The PDF** (QuestPDF, Community licence) contains:
+- supplier legal name, address, GSTIN and state;
+- invoice number and date;
+- recipient and place of supply;
+- per line: HSN, quantity, taxable value, rate, and CGST/SGST or IGST;
+- totals, and the total in words in Indian numbering.
+
+It can be downloaded from the admin, from the guest order link and from the customer's account.
+
+**Deferred:** credit notes (refunds after delivery), e-invoicing/IRN (only above the turnover threshold), the GST margin scheme for used cars (decided in the cars fork).
+
+**UPI payment method:**
+- The order page shows a `upi://pay` link and QR code for the amount due, with the order number as the payment note.
+- Staff confirm receipt in their bank app and record the payment in the admin. There is no automatic verification.
+- The idea comes from YouPI-PG, but no code is reused, because that repo has no licence.
+
 ## 8. Build order
 1. **Skeleton:** compose, `/health`, OpenAPI, API key check, CI builds the image.
 2. **Auth and RBAC:** seeded Owner, permission policies, staff and roles endpoints, tests for 401 and 403.
 3. **Catalog and inventory API:** CRUD, inventory movements and adjustments, uploads, public catalog with jsonb filters, presets and seeding.
 4. **Orders, discounts and customers API:** quote, place order with stock decrement, status and payment recording, guest lookup, discount rules.
-5. **Admin panel:** every screen in 7.3.
+5. **Admin panel:** every screen in 7.3. Order management adds UPI links and QR codes.
+5b. **GST tax invoices** (§7.7): issued on shipping, with PDF download.
 6. **Deploy and release:** Bicep, CI, Vercel admin. Write `STOREFRONT.md` and `FORKING.md`, then tag `v1.0.0`.
 7. **First store:** fork to `supplements-backend`, deploy it, and build `supplements-storefront` against the contract. This also validates the contract.
 8. **Cars and kitchen:** fork, deploy and build their storefronts. Cars decides deposit vs enquiry in its own `Store/` folder.

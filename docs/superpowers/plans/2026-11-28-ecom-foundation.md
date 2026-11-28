@@ -297,7 +297,12 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
 - Consumes: Category, AttributeDefinition.
 - Produces:
   - `enum ProductStatus { Draft, Active, Archived }`.
-  - `Product { Guid Id; Guid CategoryId; string Name; string Slug; string? Description; ProductStatus Status; JsonObject Attributes; List<string> Images; DateTimeOffset CreatedAt, UpdatedAt; List<ProductVariant> Variants }`. `Attributes` is `jsonb` with a GIN index.
+  - `Product { Guid Id; Guid CategoryId; string Name; string Slug; string? Description; ProductStatus Status; JsonObject Attributes; List<string> Images; string? HsnCode; decimal GstRate; DateTimeOffset CreatedAt, UpdatedAt; List<ProductVariant> Variants }`. `Attributes` is `jsonb` with a GIN index.
+  - GST fields (spec §7.7):
+    - `HsnCode` must be 4–8 digits.
+    - `GstRate` must be one of `TaxOptions.GstRates` (config `Tax:GstRates`, default `0,5,18,40`).
+    - Both are **required when `Store:Gstin` is set**. When the store has no GSTIN they are optional, and `GstRate` defaults to 0.
+    - `class TaxOptions { decimal[] GstRates }` is bound from section `Tax` and split from CSV, like `PaymentMethods`.
   - `ProductVariant { Guid Id; Guid ProductId; string Sku; string Name; JsonObject Options; decimal Price; decimal? CompareAtPrice; int Stock; bool TrackInventory = true; int LowStockThreshold = 5; uint Version }`. `Version` maps to `xmin` with `IsRowVersion()`.
   - `static IReadOnlyList<string> AttributeValidator.Validate(JsonObject attrs, IReadOnlyList<AttributeDefinition> defs)` returns error messages. Unknown key, wrong type, or a Select value not in `Options` is an error.
   - Products:
@@ -317,6 +322,9 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
   - `CreateProduct_DuplicateSku_400`
   - `CreateProduct_UnknownAttribute_400` (with `make` on the supplements preset)
   - `CreateProduct_SelectValueNotInOptions_400`
+  - `CreateProduct_GstStore_MissingHsn_400`
+  - `CreateProduct_GstRateNotAllowed_400` (rate 12 with default `0,5,18,40`)
+  - `CreateProduct_NoGstinStore_HsnOptional_201`
   - `UpdateProduct_IgnoresStockOnExistingVariant`
   - `UpdateProduct_RemovesOmittedVariant`
   - `BulkArchive_SetsStatus`
@@ -519,8 +527,20 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
 - Consumes: `InventoryService.Apply`, `DiscountRules.Evaluate`, `StoreOptions`, `Availability`.
 - Produces:
   - Enums: `OrderStatus { Pending, Confirmed, Shipped, Delivered, Cancelled }`, `PaymentStatus { Unpaid, PartiallyPaid, Paid, Refunded }`.
-  - `Order`: fields per spec §7.2. `Number` is unique and human-readable (format is the builder's call). `AccessToken` is 32 random bytes, base64url. `ShippingAddress` is `jsonb` `{name, phone, line1, line2?, city, state, postalCode, country}`.
-  - `OrderLine`: snapshot fields per spec.
+  - `Order`: fields per spec §7.2 plus GST fields (§7.7): `BuyerGstin?`, `PlaceOfSupply` (2-digit GST state code), `TaxableTotal`, `CgstTotal`, `SgstTotal`, `IgstTotal`.
+    - `Number` is unique and human-readable (format is the builder's call).
+    - `AccessToken` is 32 random bytes, base64url.
+    - `ShippingAddress` is `jsonb` `{name, phone, line1, line2?, city, stateCode, postalCode, country}`. `stateCode` must be a valid GST state code from `Data/IndianStates.cs`, a static list of 2-digit code + name (400 otherwise).
+  - `OrderLine`: snapshot fields per spec, plus `HsnCode?`, `GstRate`, `TaxableValue`, `Cgst`, `Sgst`, `Igst`.
+  - `static LineTax GstCalculator.ForLine(decimal lineTotalInclTax, decimal rate, bool intraState)` (algorithm below) → `record LineTax(decimal Taxable, decimal Cgst, decimal Sgst, decimal Igst)`:
+    - `Taxable = round(line / (1 + rate/100), 2, AwayFromZero)` and `Tax = line - Taxable`.
+    - Intra-state: `Cgst = round(Tax/2, 2, AwayFromZero)` and `Sgst = Tax - Cgst`.
+    - Inter-state: `Igst = Tax`.
+    - Intra-state means `PlaceOfSupply == Store:StateCode`.
+    - The order-level discount is spread across lines in proportion to line totals **before** tax is computed. Rounding remainders go to the last line, so line totals sum exactly to `Subtotal - DiscountTotal`.
+    - Shipping is taxed at the highest line rate as its own `Shipping` line with SAC `9965`.
+    - When `Store:Gstin` is empty, all tax fields are 0 and `Taxable = line`.
+  - `POST /store/orders` and `POST /store/checkout/quote` accept an optional `buyerGstin` (15-char GSTIN format check, 400 if invalid). The quote returns the tax breakdown (`taxableTotal, cgstTotal, sgstTotal, igstTotal`) once an address `stateCode` is supplied.
   - `record QuoteLine(Guid VariantId, int Qty)`.
   - `record QuoteRequest(List<QuoteLine> Lines, string? DiscountCode)`.
   - `record Quote(List<QuotedLine> Lines, decimal Subtotal, string? DiscountCode, decimal DiscountTotal, string? DiscountError, decimal ShippingTotal, decimal Total, List<LineError> Errors)`:
@@ -553,6 +573,17 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
   - `PlaceOrder_GuestWithExistingCustomerEmail_NotLinkedToAccount`
   - `PlaceOrder_Authenticated_LinksUser`
   - `PlaceOrder_UnknownPaymentMethod_400`
+  - `GstCalculator_Theory`:
+    - `(1180, 18, intra) → taxable 1000.00, cgst 90.00, sgst 90.00`
+    - `(1180, 18, inter) → igst 180.00`
+    - `(999.99, 5, intra) → taxable 952.37, cgst 23.81, sgst 23.81`
+    - `(100, 0, intra) → taxable 100, tax 0`
+  - `PlaceOrder_IntraState_CgstSgst_Snapshotted` (address stateCode == Store:StateCode)
+  - `PlaceOrder_InterState_Igst_Snapshotted`
+  - `PlaceOrder_DiscountSpreadAcrossLines_TotalsReconcile` (sum of line taxable + tax == Total - Shipping portion; no 0.01 drift)
+  - `PlaceOrder_InvalidStateCode_400`
+  - `PlaceOrder_InvalidBuyerGstin_400`
+  - `PlaceOrder_NoGstinStore_ZeroTax`
   - `PlaceOrder_OutOfStock_409_NoPartialWrites` (stock and movements unchanged)
   - `PlaceOrder_LastUnit_Concurrent_OneWins`: stock 1, 2 parallel orders → one 201, one 409, final stock 0.
   - `PlaceOrder_DiscountAtMaxUses_Concurrent`: `MaxUses=1`, 2 parallel orders with the code → exactly one succeeds with the discount, and `UsedCount==1`.
@@ -602,6 +633,12 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
       - `PaymentStatus` = `Paid` if `amountPaid >= Total`, `PartiallyPaid` if `> 0`, else `Unpaid`;
       - `amountPaid < 0` or `> Total` → 400.
     - `POST /admin/orders/{number}/refund {note}`: requires PaymentStatus `Paid|PartiallyPaid` → `Refunded` (no restock; cancel separately).
+  - **UPI payment method** (user-approved idea from YouPI-PG; **no YouPI code**, since that repo has no licence):
+    - `UPI` is a valid entry in `Store:PaymentMethods` and needs config `Store:UpiId` (VPA) and `Store:UpiPayee`.
+    - `static string UpiLink.For(Order o, StoreOptions s)` returns `upi://pay?pa={UpiId}&pn={UrlEncode(UpiPayee)}&am={amountDue:0.00}&cu=INR&tn={UrlEncode("Order " + Number)}`, where `amountDue = Total - AmountPaid`.
+    - It is exposed as `upiLink` on the guest/me order detail and the admin order detail, only while the order uses UPI and `amountDue > 0`.
+    - Staff still record the payment manually (bank app confirmation → `POST …/payment`). There is no automatic verification.
+    - The admin order page renders the link as a QR code using a server-side QR library (e.g. `QRCoder` NuGet, MIT) so a customer at the counter can scan it.
     - `POST /admin/orders/{number}/notes {text}`: appends a timestamped line with the staff email to `Notes`.
   - Customers (non-staff users):
     - `GET /admin/customers?q=&page=` (`customers.view`) → `Paged<{id, email, fullName, phone, orderCount, totalSpent, isBlocked, createdAt}>`;
@@ -626,6 +663,8 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
   - `BlockCustomer_LoginFails`
   - `Staff_CannotBlockCustomer_403`
   - `Dashboard_CountsAndLowStock`
+  - `UpiLink_Format` (exact string for a known order, amount due after partial payment, payee URL-encoded)
+  - `OrderDetail_UpiLink_OnlyWhenUpiAndDue`
 - [ ] **2. Run.** Expected: FAIL.
 - [ ] **3. Implement.**
 - [ ] **4. Run** `dotnet test backend`. Expected: all pass.
@@ -649,6 +688,75 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
 
   Run `test:e2e`. Expected: all pass.
 - [ ] **7. Write the handover** `M8-order-management.md`, then commit `feat(m8): order management, customers, dashboard` and tag `m8`.
+
+---
+
+### Task M8.5: GST tax invoices (PDF)
+
+**Spec:** §7.7.
+
+**Files:**
+- Create (backend): `Data/Invoice.cs`, `Data/InvoiceSequence.cs`, `Features/Invoices/InvoiceNumbering.cs`, `Features/Invoices/InvoicePdf.cs`, `Features/Invoices/InvoiceEndpoints.cs`
+- Modify: `Features/Orders/AdminOrderEndpoints.cs` (the `→Shipped` transition issues the invoice in the same transaction)
+- Migration: `Invoices`
+- Tests: `InvoiceNumberingTests.cs`, `InvoiceTests.cs`
+- Create (admin): "Download invoice" action on the order detail page; test `e2e/invoice.spec.ts`
+
+**Interfaces:**
+- Consumes: Order and OrderLine GST snapshot (M7), `OrderTransitions` (M8), `StoreOptions`.
+- Produces:
+  - `Invoice { Guid Id; Guid OrderId (unique); string Number (unique); DateOnly InvoiceDate; string FinancialYear; string Kind ("TaxInvoice"|"Receipt") }`. `Kind` is `Receipt` when `Store:Gstin` is empty.
+  - `InvoiceSequence { string FinancialYear (PK); int Next }`.
+  - `static Task<string> InvoiceNumbering.NextAsync(AppDbContext db, DateOnly date, string prefix)`:
+    - FY runs 1 Apr–31 Mar, written `yy-yy` (e.g. `26-27`).
+    - Format is `{prefix}{fy}-{seq:D6}`; prefix defaults to config `Tax:InvoicePrefix = "INV"` (giving `INV26-27-000123`).
+    - Must be ≤ 16 characters (startup validation fails otherwise).
+    - Gapless: it locks the FY row with `SELECT … FOR UPDATE` inside the caller's transaction, and a rollback consumes no number.
+  - Issuing:
+    - The `→Shipped` transition creates the invoice, dated when the shipment happens.
+    - Exactly one invoice per order. A second Shipped attempt is already a 409 from the transition table.
+    - Cancel is not possible after Shipped (M8 table), so no credit notes are needed in v1.
+  - `static byte[] InvoicePdf.Render(Invoice inv, Order o, StoreOptions s)` uses **QuestPDF** (Community licence; set `QuestPDF.Settings.License = LicenseType.Community`). It lays out:
+    - title "Tax invoice" or "Receipt";
+    - supplier legal name, address, GSTIN and state;
+    - invoice number and date;
+    - recipient name and address, `BuyerGstin` if any, and place of supply (state name + code);
+    - a line table: description, HSN, qty, unit price, taxable value, GST rate, then CGST/SGST **or** IGST columns;
+    - a shipping line (SAC 9965);
+    - totals: taxable, each tax, grand total, and grand total in words (Indian numbering, rupees and paise);
+    - payment method, amount paid and balance;
+    - footer "This is a computer-generated invoice."
+  - Endpoints (each returns 404 if no invoice exists yet):
+    - `GET /admin/orders/{number}/invoice.pdf` (`orders.view`)
+    - `GET /store/orders/{number}/invoice.pdf?token=` (guest)
+    - `GET /store/me/orders/{number}/invoice.pdf` (owner customer only)
+  - All return `application/pdf` with `Content-Disposition: attachment; filename="{InvoiceNumber}.pdf"`.
+  - New config: `Store:LegalName`, `Store:Address`, `Store:Gstin`, `Store:StateCode`, `Tax:InvoicePrefix`. Startup fails fast if `Store:Gstin` is set but its first two digits ≠ `Store:StateCode`.
+
+**Steps:**
+- [ ] **1. Write failing API tests:**
+  - `Numbering_FyBoundary` (31 Mar 2027 → `INV26-27-…`, 1 Apr 2027 → `INV27-28-000001`)
+  - `Numbering_Sequential_NoGaps`
+  - `Numbering_Concurrent_20Parallel_UniqueAndContiguous`
+  - `Numbering_RolledBackTransaction_DoesNotConsume`
+  - `Ship_IssuesInvoice_Once`
+  - `Invoice_NotShipped_404`
+  - `AdminInvoicePdf_ReturnsPdf` (starts with `%PDF`, filename header = invoice number)
+  - `GuestInvoicePdf_WrongToken_404`
+  - `MeInvoicePdf_OtherCustomer_404`
+  - `InvoicePdf_IntraState_ContainsCgstSgst` and `InvoicePdf_InterState_ContainsIgst` (extract text with a PDF text reader such as `UglyToad.PdfPig`, test-only dependency, and assert GSTINs, HSN, rate and totals appear)
+  - `NoGstinStore_IssuesReceipt`
+  - `AmountInWords_Theory` (`1180.50 → "One thousand one hundred eighty rupees and fifty paise only"`, `1500000 → "Fifteen lakh rupees only"`)
+- [ ] **2. Run.** Expected: FAIL.
+- [ ] **3. Implement** the numbering, PDF renderer, endpoints, issuing hook and migration.
+- [ ] **4. Run** `dotnet test backend`. Expected: all pass.
+- [ ] **5. Write a failing UI test.** `invoice.spec.ts` › `ship_order_then_download_invoice`:
+  1. Place an order via the API.
+  2. Confirm and ship it in the UI.
+  3. The "Download invoice" button appears, and the download's filename matches `INV\d{2}-\d{2}-\d{6}\.pdf`.
+  4. Before shipping, the button is absent.
+- [ ] **6. Implement** the admin download button: a server route proxying the PDF, with no API key in the browser. Run `test:e2e`. Expected: all pass.
+- [ ] **7. Write the handover** `M8.5-gst-invoices.md` (with a sample PDF in `docs/screens/m8.5/`), then commit `feat(m8.5): GST tax invoices` and tag `m8.5`.
 
 ---
 
@@ -715,4 +823,5 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
 ## After this plan
 
 1. **First store and storefront:** fork `supplements-backend` and write a separate plan for `supplements-storefront`, built against `docs/STOREFRONT.md` with its own API and Playwright tests.
-2. **Cars and kitchen:** fork and deploy them, each with its own storefront plan. The cars plan decides deposit vs enquiry (spec §10).
+2. **Cars and kitchen:** fork and deploy them, each with its own storefront plan. The cars plan decides deposit vs enquiry, and whether it needs the GST margin scheme for used cars (spec §10).
+3. **Later (foundation):** credit notes for post-delivery refunds, and e-invoicing (IRN) once a store crosses the turnover threshold.
