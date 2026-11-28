@@ -23,7 +23,7 @@ export async function login(_: LoginState, form: FormData): Promise<LoginState> 
     const me = await api().GET("/admin/me", { headers: { Authorization: `Bearer ${auth.data.accessToken}` } });
     if (!me.data) return { email, error: me.response.status >= 500 ? UNREACHABLE : NO_ACCESS };
     session = { accessToken: auth.data.accessToken, refreshToken: auth.data.refreshToken };
-    landing = firstSection(me.data.permissions) ?? "/"; // "/" tells a user with no sections so
+    landing = firstSection(me.data.permissions)?.href ?? "/"; // "/" tells a user with no sections so
   } catch {
     return { email, error: UNREACHABLE }; // network error: API down
   }

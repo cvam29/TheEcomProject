@@ -8,8 +8,8 @@ async function Content() {
   // The Dashboard needs orders.view; anyone else goes to their first section, or is told they have none.
   const me = await getMe();
   if (!can(me, "orders.view")) {
-    const href = firstSection(me.permissions);
-    if (href) redirect(href);
+    const section = firstSection(me.permissions);
+    if (section) redirect(section.href);
     return <p>Your account has no sections yet. Ask the store owner to give your role permissions.</p>;
   }
   const { data, error } = await api().GET("/store/settings");

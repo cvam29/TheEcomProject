@@ -25,7 +25,12 @@ test("wrong_password_shows_error", async ({ page }) => {
   await submitLogin(page, "owner@demo.local", "wrong-password");
   await expect(page.getByRole("alert").filter({ hasText: "Email or password is incorrect." })).toBeVisible();
   await expect(page).toHaveURL("/login");
-  await expect(page.getByRole("main").getByLabel("Email")).toHaveValue("owner@demo.local");
+  const main = page.getByRole("main");
+  await expect(main.getByLabel("Email")).toHaveValue("owner@demo.local");
+  for (const field of [main.getByLabel("Email"), main.getByLabel("Password")]) {
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+    await expect(field).toHaveAttribute("aria-describedby", "login-error");
+  }
 });
 
 test("customer_account_sees_no_admin_access_message", async ({ page }) => {
@@ -57,6 +62,8 @@ test.describe("without JavaScript", () => {
   test("login_works_without_javascript", async ({ page }) => {
     const requests: { method: string; url: string }[] = [];
     page.on("request", (r) => requests.push({ method: r.method(), url: r.url() }));
+    await page.goto("/login");
+    await expect(page.getByRole("heading", { name: "Log in to Demo Store" })).toBeVisible(); // server-rendered, no JS
     await submitLogin(page, "owner@demo.local", DEMO_PASSWORD);
     await expect(page).toHaveURL("/");
     expect(requests.some((r) => r.url.includes("password="))).toBe(false);

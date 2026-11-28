@@ -87,3 +87,12 @@ test("editor_visiting_dashboard_goes_to_products", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveURL("/products");
 });
+
+test("editor_403_back_link_goes_to_products", async ({ page }) => {
+  const email = await createStaffWith(["products.manage"]);
+  await loginAs(page, email, "/products");
+  await page.goto("/roles");
+  await expect(page).toHaveURL("/403");
+  await page.getByRole("link", { name: "Back to Products" }).click();
+  await expect(page).toHaveURL("/products");
+});

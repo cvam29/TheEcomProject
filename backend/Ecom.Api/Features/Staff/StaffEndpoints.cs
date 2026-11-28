@@ -67,7 +67,7 @@ public static class StaffEndpoints
             if (users.GetUserId(me) == id.ToString() && (req.IsBlocked || remove.Contains(Permissions.OwnerRole)))
                 return Problems.Conflict("self_lockout", "You can't block yourself or remove your own Owner role");
             var touchesOwner = add.Contains(Permissions.OwnerRole) || remove.Contains(Permissions.OwnerRole)
-                || (req.IsBlocked && !user.IsBlocked && current.Contains(Permissions.OwnerRole));
+                || (req.IsBlocked != user.IsBlocked && current.Contains(Permissions.OwnerRole));
             if (touchesOwner && !IsOwner(me)) return OwnerOnly();
 
             await using var tx = await db.Database.BeginTransactionAsync();
@@ -86,9 +86,9 @@ public static class StaffEndpoints
 
     private static bool IsOwner(ClaimsPrincipal me) => me.HasClaim(ClaimTypes.Role, Permissions.OwnerRole);
 
-    /// <summary>Only an Owner may grant or remove the Owner role, or block an Owner.</summary>
+    /// <summary>Only an Owner may grant or remove the Owner role, or block/unblock an Owner.</summary>
     private static IResult OwnerOnly() =>
-        Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Only an Owner can grant, remove or block the Owner role");
+        Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Only an Owner can grant or remove the Owner role, or block or unblock an Owner");
 
     private static IQueryable<StaffDto> Project(IQueryable<AppUser> q, AppDbContext db) =>
         q.Select(u => new StaffDto(u.Id, u.Email!, u.FullName,

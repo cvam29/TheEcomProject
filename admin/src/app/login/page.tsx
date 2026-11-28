@@ -1,4 +1,4 @@
-import { cache, Suspense } from "react";
+import { cache } from "react";
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { api } from "@/lib/api";
@@ -45,28 +45,19 @@ function Panel({ s }: { s: Settings | null }) {
   );
 }
 
-async function StorePanel() {
-  return <Panel s={await getSettings()} />;
-}
+// Render the whole page per request, store details included, so they are in the first HTML (no JS needed).
+// `instant = false` opts this route out of the static-shell requirement that would force them behind <Suspense>.
+export const instant = false;
 
-async function Heading() {
+export default async function LoginPage() {
   const s = await getSettings();
-  return <>{s ? `Log in to ${s.name}` : "Log in"}</>;
-}
-
-// Store details stream in; the form itself is static, so it renders (and submits) before anything else loads.
-export default function LoginPage() {
   return (
     <main className="grid flex-1 grid-rows-[auto_1fr] bg-canvas text-ink lg:grid-cols-[2fr_3fr] lg:grid-rows-none">
-      <Suspense fallback={<Panel s={null} />}>
-        <StorePanel />
-      </Suspense>
+      <Panel s={s} />
       <div className="flex items-start px-4 py-10 sm:px-8 lg:items-center lg:px-16 xl:px-24">
         <div className="w-full max-w-[360px]">
           <h1 className="text-[1.75rem] leading-tight font-bold">
-            <Suspense fallback="Log in">
-              <Heading />
-            </Suspense>
+            {s ? `Log in to ${s.name}` : "Log in"}
           </h1>
           <LoginForm />
           <p className="mt-6 text-sm text-ink-muted">Forgot your password? Ask a store owner to reset it.</p>
