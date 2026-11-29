@@ -20,7 +20,7 @@
 
 **Visual reference:** `docs/mockups/admin-redesign.html`. Open it in a browser and navigate by hash: `#products/edit`, `#orders/edit/payments` and so on. Every admin screen in this plan matches its mock-up screen except where the spec says otherwise (e.g. no rounding row on the invoice, no CDN scripts).
 
-**Out of scope for this plan:** storefronts (separate repos and plans), store forks, payment provider.
+**Out of scope for this plan:** the storefront (now `/storefront` in this repo, with its own plan: `docs/superpowers/plans/2026-11-29-storefront.md`), store forks, payment provider.
 
 ## Status
 
