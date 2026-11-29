@@ -62,20 +62,70 @@ export async function createProduct(name = uniq("Prod"), stock = 10, status: "Dr
   return { id: p.id, slug: p.slug, name };
 }
 
-/** An order placed as a storefront would (the e2e stack's API key, no login); returns its number. */
-export async function placeGuestOrder(variantId: string, email: string) {
+/** An order placed as a storefront would (the e2e stack's API key, no login, or a customer's `token`); returns its number. */
+export async function placeGuestOrder(
+  variantId: string,
+  email: string,
+  o: { qty?: number; paymentMethod?: string; discountCode?: string; token?: string; addressId?: string } = {},
+) {
   const res = await fetch(`${API_URL}/store/orders`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-Api-Key": API_KEY },
+    headers: { "Content-Type": "application/json", "X-Api-Key": API_KEY, ...(o.token && { Authorization: `Bearer ${o.token}` }) },
     body: JSON.stringify({
-      lines: [{ variantId, qty: 1 }],
+      lines: [{ variantId, qty: o.qty ?? 1 }],
       email,
-      address: { fullName: "Guest Buyer", phone: "9820014471", line1: "14 Lake View Road", city: "Bengaluru", stateCode: "29", pincode: "560038" },
-      paymentMethod: "COD",
+      ...(o.addressId
+        ? { addressId: o.addressId }
+        : { address: { fullName: "Guest Buyer", phone: "9820014471", line1: "14 Lake View Road", city: "Bengaluru", stateCode: "29", pincode: "560038" } }),
+      paymentMethod: o.paymentMethod ?? "COD",
+      discountCode: o.discountCode,
     }),
   });
   if (res.status !== 201) throw new Error(`place order: ${res.status} ${await res.text()}`);
   return (await res.json()) as { number: string; total: number };
+}
+
+/** An Active product with one variant of this stock, and a fresh guest order for `qty` of it. */
+export async function productAndOrder(stock = 10, qty = 1, paymentMethod = "COD") {
+  const p = await createProduct(uniq("Ordered"), stock, "Active");
+  const variantId = await firstVariant(p.id);
+  const order = await placeGuestOrder(variantId, `${uniq("buyer")}@example.com`, { qty, paymentMethod });
+  return { product: p, variantId, ...order };
+}
+
+export const firstVariant = async (productId: string) =>
+  (await ownerApi<{ variants: { id: string }[] }>(`/admin/products/${productId}`)).variants[0].id;
+
+/** A freshly registered shopper (not staff), logged in through the store API. */
+export async function newCustomer() {
+  const email = `${uniq("shopper")}@example.com`;
+  const headers = { "Content-Type": "application/json", "X-Api-Key": API_KEY };
+  const reg = await fetch(`${API_URL}/auth/register`, { method: "POST", headers, body: JSON.stringify({ email, password: DEMO_PASSWORD }) });
+  if (!reg.ok) throw new Error(`register: ${reg.status} ${await reg.text()}`);
+  const login = await fetch(`${API_URL}/auth/login`, { method: "POST", headers, body: JSON.stringify({ email, password: DEMO_PASSWORD }) });
+  const { accessToken } = await login.json();
+  return { email, token: accessToken as string };
+}
+
+/** The store API as a signed-in shopper. */
+export async function customerApi<T = unknown>(token: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(`${API_URL}${path}`, {
+    method: body === undefined ? "GET" : "POST",
+    headers: { "Content-Type": "application/json", "X-Api-Key": API_KEY, Authorization: `Bearer ${token}` },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`${path}: ${res.status} ${await res.text()}`);
+  return (await res.json()) as T;
+}
+
+/** Status of a store login attempt (401 once blocked). */
+export async function loginStatus(email: string) {
+  const res = await fetch(`${API_URL}/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Api-Key": API_KEY },
+    body: JSON.stringify({ email, password: DEMO_PASSWORD }),
+  });
+  return res.status;
 }
 
 /** Creates a role with the given permissions and a staff member holding only it; returns the email. */

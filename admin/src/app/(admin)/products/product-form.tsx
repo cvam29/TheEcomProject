@@ -65,6 +65,7 @@ export function ProductForm({ action, onDelete, manage, title, initial, type: in
     <div className="grid grid-cols-1 gap-6">
       <ActionForm action={formAction} onData={(f) => {
         setIntent(String(f.get("intent") ?? "save"));
+        setFileError(""); // a refused pick's message is about the last pick, not this post
         setFileKey((k) => k + 1); // the chosen files went with this post (or were refused): start the input empty
       }}>
         <input type="hidden" name="drawnForType" value={d.productTypeId} />
