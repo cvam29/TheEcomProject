@@ -507,7 +507,7 @@ The user asked for a Carts API and order APIs a storefront can use. M8.6 (return
 
 **Cart model.**
 - `Cart { Id (v7), UserId?, TokenHash? (SHA-256 of the guest token), Status (Active | Converted | Merged), DiscountCode?, StateCode?, OrderNumber?, CreatedAt, UpdatedAt, Version (xmin) }`.
-- `CartLine { CartId, VariantId, Qty }`, keyed by (CartId, VariantId).
+- `CartLine { CartId, VariantId, Qty, AddedAt }`, keyed by (CartId, VariantId). `AddedAt` keeps lines in the order they were added.
 - A cart never stores prices. Every response reprices it with the same code as `/store/checkout/quote` (`Checkout`), so it shows the live lines, availability, line errors, discount (and its error), shipping and, when `StateCode` is set, the GST split.
 - No stock is reserved while items sit in a cart.
 
@@ -518,7 +518,7 @@ The user asked for a Carts API and order APIs a storefront can use. M8.6 (return
 
 **Customer cart.**
 - `/store/me/cart`: one Active cart per customer, created on first use.
-- `POST /store/me/cart/merge {cartId, token}` adds the guest cart's quantities to the customer's cart, capped at the per-line maximum, and marks the guest cart Merged.
+- `POST /store/me/cart/merge {cartId, token}` adds the guest cart's quantities to the customer's cart, capped at the per-line maximum, and marks the guest cart Merged. Merging a Converted or Merged guest cart returns 409 `cart_closed`; a wrong id or token is 404.
 
 **Operations** (the same for `/store/carts/{id}` and `/store/me/cart`):
 - `GET`;

@@ -2,7 +2,6 @@ using System.Security.Claims;
 using Ecom.Api.Auth;
 using Ecom.Api.Common;
 using Ecom.Api.Data;
-using Ecom.Api.Features.Catalog;
 using Ecom.Api.Features.Customers;
 using Ecom.Api.Features.Invoices;
 using Microsoft.AspNetCore.Authorization;
@@ -210,9 +209,7 @@ public static class AdminOrderEndpoints
             if (errors.Count > 0) return Results.ValidationProblem(errors);
             await AddRefundAsync(db, o, held, method, reference, note, me.UserId());
         }
-        var ids = o.Lines.Select(l => l.VariantId).ToList();
-        var variants = await db.ProductVariants.Where(v => ids.Contains(v.Id)).ToDictionaryAsync(v => v.Id);
-        foreach (var l in o.Lines) StockRules.Apply(variants[l.VariantId], +l.Quantity);
+        await StockTaker.RestockAsync(db, o);
         OrderEvents.Add(db, o, OrderEventKind.Status, StatusText(o.Status, OrderStatus.Cancelled, note), me.UserId());
         o.Status = OrderStatus.Cancelled;
         return await SaveAsync(db, o, store, StatusCodes.Status200OK);

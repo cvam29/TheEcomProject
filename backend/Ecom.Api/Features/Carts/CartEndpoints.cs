@@ -33,7 +33,8 @@ public record CartMergeRequest(Guid? CartId, string? Token);
 /// <summary>
 /// Spec §7.8 server-side carts. The same operations serve a guest cart (<c>/store/carts/{id}</c> + <c>X-Cart-Token</c>) and the
 /// customer's cart (<c>/store/me/cart</c>). A cart never stores prices: every response reprices it through <see cref="Checkout"/>.
-/// Every change writes the cart row under its xmin, so a change racing a checkout or merge gets 409 (cart_closed when it lost to one).
+/// Every change writes the cart row under its xmin, so a change racing a checkout or merge gets 409 (cart_closed when it lost to one), and
+/// checkout claims the cart under the xmin it read, so a change that lands mid-checkout makes the checkout 409 concurrency instead.
 /// </summary>
 public static class CartEndpoints
 {
@@ -125,18 +126,28 @@ public static class CartEndpoints
         g.MapDelete("/state", (HttpContext http, AppDbContext db, IOptions<StoreOptions> store) =>
             ChangeAsync(http, db, load, store.Value, cart => { cart.StateCode = null; return Task.FromResult<IResult?>(null); })).Produces<CartView>();
 
-        // The place-order path itself, with the cart's lines and discount; it converts the cart in the order's transaction. The
-        // conditional UPDATE (Status = Active) blocks on a concurrent checkout's row lock and then matches nothing, so one cart makes one order.
+        // The place-order path itself, with the cart's lines and discount. Before taking stock it converts the cart in the order's
+        // transaction, guarded by Status = Active AND the xmin read with the lines: a concurrent checkout (blocks on the row lock, then
+        // matches nothing: 409 cart_closed) or an edit that committed since the cart was read (409 concurrency) both refuse, and the
+        // refusal rolls everything back. So one cart makes one order, and the order is exactly the cart that was converted.
         g.MapPost("/checkout", async (CartCheckoutRequest req, HttpContext http, AppDbContext db, IOptions<StoreOptions> store) =>
         {
             if (await load(http, db) is not { } cart) return Results.NotFound();
             if (cart.Status != CartStatus.Active) return CartClosed();
+            var (id, version) = (cart.Id, cart.Version);
             var lines = cart.Lines.OrderBy(l => l.AddedAt).ThenBy(l => l.VariantId).Select(l => new QuoteLine(l.VariantId, l.Qty)).ToList();
             var order = new PlaceOrderRequest(lines, req.Email, req.Address, req.AddressId, req.PaymentMethod, cart.DiscountCode, req.BuyerGstin);
-            return await StoreOrderEndpoints.PlaceAsync(order, http.User, db, store.Value, async number =>
-                await db.Carts.Where(c => c.Id == cart.Id && c.Status == CartStatus.Active).ExecuteUpdateAsync(s => s
-                    .SetProperty(c => c.Status, CartStatus.Converted).SetProperty(c => c.OrderNumber, number).SetProperty(c => c.UpdatedAt, DateTimeOffset.UtcNow)) == 1
-                    ? null : CartClosed());
+            return await StoreOrderEndpoints.PlaceAsync(order, http.User, db, store.Value,
+                claim: async () =>
+                {
+                    if (await db.Carts.Where(c => c.Id == id && c.Status == CartStatus.Active && c.Version == version).ExecuteUpdateAsync(s => s
+                            .SetProperty(c => c.Status, CartStatus.Converted).SetProperty(c => c.UpdatedAt, DateTimeOffset.UtcNow)) == 1)
+                        return null;
+                    return await db.Carts.AnyAsync(c => c.Id == id && c.Status != CartStatus.Active)
+                        ? CartClosed()
+                        : Problems.Conflict("concurrency", "Your cart changed while you were checking out. Review it and try again.");
+                },
+                numbered: number => db.Carts.Where(c => c.Id == id).ExecuteUpdateAsync(s => s.SetProperty(c => c.OrderNumber, number)));
         }).Produces<PlacedOrder>(StatusCodes.Status201Created);
     }
 
