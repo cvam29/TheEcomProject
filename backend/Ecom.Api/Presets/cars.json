@@ -1,0 +1,24 @@
+{
+  "productTypes": [
+    {
+      "name": "Car",
+      "attributes": [
+        { "key": "make", "label": "Make", "kind": "Text", "isFilterable": true },
+        { "key": "model", "label": "Model", "kind": "Text", "isFilterable": true },
+        { "key": "year", "label": "Year", "kind": "Number", "isFilterable": true },
+        { "key": "km_driven", "label": "Km driven", "kind": "Number", "isFilterable": true },
+        { "key": "fuel", "label": "Fuel", "kind": "Select", "options": ["Petrol", "Diesel", "CNG", "Electric", "Hybrid"], "isFilterable": true },
+        { "key": "transmission", "label": "Transmission", "kind": "Select", "options": ["Manual", "Automatic"] },
+        { "key": "owners", "label": "Owners", "kind": "Number" },
+        { "key": "registration_state", "label": "Registration state", "kind": "Text" },
+        { "key": "vin", "label": "VIN", "kind": "Text", "isPublic": false }
+      ]
+    }
+  ],
+  "categories": [
+    { "name": "Hatchback", "slug": "hatchback" },
+    { "name": "Sedan", "slug": "sedan" },
+    { "name": "SUV", "slug": "suv" }
+  ],
+  "products": []
+}

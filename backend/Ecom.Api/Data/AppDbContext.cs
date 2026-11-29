@@ -16,6 +16,7 @@ public partial class AppDbContext(DbContextOptions<AppDbContext> options)
         base.OnModelCreating(b);
         b.Entity<AppUser>().Property(u => u.FullName).HasMaxLength(200);
         b.Entity<AppUser>().Property(u => u.Phone).HasMaxLength(50);
+        OnModelCreatingCatalog(b);
         OnModelCreatingStore(b); // last, so a store can also adjust foundation entities
     }
 

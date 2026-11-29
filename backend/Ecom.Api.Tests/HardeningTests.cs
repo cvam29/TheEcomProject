@@ -59,10 +59,14 @@ public class HardeningTests(ApiFactory f)
 
     [Theory]
     [InlineData("IX_Products_Slug", "slug")]
+    [InlineData("IX_ProductTypes_Name", "name")]
+    [InlineData("IX_AttributeDefinitions_ProductTypeId_Key", "key")]
     [InlineData("IX_ProductVariants_Sku", "sku")]
     [InlineData("RoleNameIndex", "name")]
     [InlineData("UserNameIndex", "email")]
-    public void DuplicateKey_FieldFromConstraint(string constraint, string field) =>
+    [InlineData("PK_Categories", null)]
+    [InlineData("SomethingCustom", null)]
+    public void DuplicateKey_FieldFromConstraint(string constraint, string? field) =>
         Assert.Equal(field, DuplicateKey.Field(constraint));
 
     [Fact]

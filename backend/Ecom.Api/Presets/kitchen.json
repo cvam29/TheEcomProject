@@ -1,0 +1,20 @@
+{
+  "productTypes": [
+    {
+      "name": "Crockery",
+      "attributes": [
+        { "key": "material", "label": "Material", "kind": "Select", "options": ["Ceramic", "Porcelain", "Stoneware", "Glass", "Melamine"], "isFilterable": true },
+        { "key": "piece_count", "label": "Piece count", "kind": "Number" },
+        { "key": "dishwasher_safe", "label": "Dishwasher safe", "kind": "Bool" },
+        { "key": "microwave_safe", "label": "Microwave safe", "kind": "Bool" },
+        { "key": "color", "label": "Color", "kind": "Text" }
+      ]
+    }
+  ],
+  "categories": [
+    { "name": "Dinner Sets", "slug": "dinner-sets" },
+    { "name": "Plates and Bowls", "slug": "plates-and-bowls" },
+    { "name": "Mugs and Cups", "slug": "mugs-and-cups" }
+  ],
+  "products": []
+}
