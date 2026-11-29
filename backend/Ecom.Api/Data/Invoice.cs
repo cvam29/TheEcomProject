@@ -24,7 +24,7 @@ public class Invoice
     public decimal SgstTotal { get; set; }
     public decimal IgstTotal { get; set; }
     public decimal Total { get; set; }
-    /// <summary>The supplier as it was at issue (Store:LegalName/Name, Address, Gstin, StateCode): an issued document never changes.</summary>
+    /// <summary>The supplier as it was at issue (Store:LegalName/Name, Address, Gstin, StateCode): an issued document never changes (only its dated "Payment status on" line is live).</summary>
     public string SupplierLegalName { get; set; } = "";
     public string? SupplierAddress { get; set; }
     public string? SupplierGstin { get; set; }

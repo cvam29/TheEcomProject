@@ -8,7 +8,8 @@ namespace Ecom.Api.Data.Seed;
 
 /// <summary>
 /// Seeds a vertical preset (<c>Seed:Preset</c> = supplements|cars|kitchen) from an embedded JSON resource.
-/// Idempotent: keyed by type name, attribute key (within the type) and category slug; existing rows are left alone.
+/// Startup runs it on first boot only (see <see cref="Seeder"/>). Within a run it is idempotent: keyed by type name,
+/// attribute key (within the type), category slug and product slug/SKU; existing rows are left alone.
 /// </summary>
 public static class PresetSeeder
 {

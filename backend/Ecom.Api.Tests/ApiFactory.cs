@@ -67,6 +67,10 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         return new ApiFactory(_pg, _blob, settings, ownsContainers: false);
     }
 
+    /// <summary>A connection string to a new, empty database on the same Postgres container (migrated on first start).</summary>
+    public string FreshDb() =>
+        new Npgsql.NpgsqlConnectionStringBuilder(_pg.GetConnectionString()) { Database = $"t_{Guid.NewGuid():N}" }.ConnectionString;
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Test"); // migrates + seeds on startup, like Development

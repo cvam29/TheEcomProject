@@ -262,6 +262,22 @@ public class OrderManagementTests(ApiFactory f)
     }
 
     [Fact]
+    public async Task CancelWithRefund_StaleExpectedHeld_409_NothingChanges()
+    {
+        var (n, _, v) = await Mgmt.NewOrder(f, price: 1_000m, stock: 1);
+        var c = await Mgmt.Owner(f);
+        await Mgmt.Is(await Mgmt.Pay(c, n, 200m), HttpStatusCode.Created);
+        // the page showed 200 held; a second payment lands before the staff member confirms
+        await Mgmt.Is(await Mgmt.Pay(c, n, 300m), HttpStatusCode.Created);
+        await AssertConflict(await Mgmt.Cancel(c, n, refund: new { method = "BankTransfer", expectedHeld = 200m }), "concurrency");
+        var d = await Mgmt.Detail(c, n);
+        Assert.NotEqual("Cancelled", d.Str("status"));
+        Assert.Equal(500m, d.Dec("held"));
+        Assert.Equal(0, await Stock(f, v));
+        await Mgmt.Is(await Mgmt.Cancel(c, n, refund: new { method = "BankTransfer", expectedHeld = 500m }), HttpStatusCode.OK);
+    }
+
+    [Fact]
     public async Task Cancel_Twice_409_RestocksOnce()
     {
         var (n, _, v) = await Mgmt.NewOrder(f, qty: 2, stock: 5);

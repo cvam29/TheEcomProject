@@ -1,10 +1,12 @@
 using System.Security.Claims;
 using Ecom.Api.Auth;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 
 namespace Ecom.Api.Data.Seed;
 
-/// <summary>Idempotent startup seed: default roles, the Owner from Seed:AdminEmail/AdminPassword, demo users if Seed:DemoUsers.</summary>
+/// <summary>Idempotent startup seed: default roles, the Owner from Seed:AdminEmail/AdminPassword, demo users if Seed:DemoUsers,
+/// and the Seed:Preset catalog on first boot only (no product types yet).</summary>
 public static class Seeder
 {
     public const string DemoPassword = "Passw0rd!";
@@ -42,10 +44,11 @@ public static class Seeder
             await EnsureUser(users, "customer@demo.local", "Demo Customer", DemoPassword, role: null);
         }
 
-        if (config["Seed:Preset"] is { Length: > 0 } preset)
-        {
-            await PresetSeeder.RunAsync(sp.GetRequiredService<AppDbContext>(), preset, sp.GetRequiredService<ILoggerFactory>().CreateLogger("PresetSeeder"));
-        }
+        // The preset is first-boot only: once the store has any product type, it is the owner's catalog, and a
+        // deleted demo product, category or attribute must stay deleted across restarts (and ACA cold starts).
+        var db = sp.GetRequiredService<AppDbContext>();
+        if (config["Seed:Preset"] is { Length: > 0 } preset && !await db.ProductTypes.AnyAsync())
+            await PresetSeeder.RunAsync(db, preset, sp.GetRequiredService<ILoggerFactory>().CreateLogger("PresetSeeder"));
     }
 
     private static async Task EnsureUser(UserManager<AppUser> users, string email, string fullName, string password, string? role)

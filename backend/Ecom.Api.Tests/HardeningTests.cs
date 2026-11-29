@@ -8,6 +8,7 @@ using Ecom.Api.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace Ecom.Api.Tests;
 
@@ -135,5 +136,35 @@ public class HardeningTests(ApiFactory f)
         using var scope = f.Services.CreateScope();
         var auth = scope.ServiceProvider.GetRequiredService<IAuthorizationService>();
         return (await auth.AuthorizeAsync(user, policy)).Succeeded;
+    }
+
+    [Fact]
+    public async Task BadBody_Is400_InDevelopmentToo()
+    {
+        await using var dev = f.Variant(new Dictionary<string, string?> { ["environment"] = "Development" });
+        Assert.True(dev.Services.GetRequiredService<IHostEnvironment>().IsDevelopment());
+        var owner = await dev.ClientAs("owner@demo.local");
+        var integerEnum = await owner.PatchAsJsonAsync("/admin/orders/X/status", new { status = 1 });
+        Assert.Equal(HttpStatusCode.BadRequest, integerEnum.StatusCode);
+        Assert.Equal("application/problem+json", integerEnum.Content.Headers.ContentType?.MediaType);
+        var malformed = await owner.PatchAsync("/admin/orders/X/status", new StringContent("{\"status\":", System.Text.Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.BadRequest, malformed.StatusCode);
+    }
+
+    /// <summary>Every /admin endpoint names a permission (or an AnyOf of them), not just the staff group policy.
+    /// /admin/me is the one exception: any staff member reads their own profile.</summary>
+    [Fact]
+    public void AdminEndpoints_AllRequireAPermission()
+    {
+        var admin = f.Services.GetRequiredService<Microsoft.AspNetCore.Routing.EndpointDataSource>().Endpoints
+            .OfType<Microsoft.AspNetCore.Routing.RouteEndpoint>()
+            .Where(e => e.RoutePattern.RawText is { } p && p.StartsWith("/admin") && p != "/admin/me")
+            .ToList();
+        Assert.True(admin.Count > 30, $"only {admin.Count} /admin routes found");
+        var missing = admin.Where(e => !e.Metadata.GetOrderedMetadata<IAuthorizeData>().Any(a =>
+                a.Policy is { } pol && (Permissions.All.Contains(pol) || pol.StartsWith(Permissions.AnyOfPrefix))))
+            .Select(e => e.DisplayName)
+            .ToList();
+        Assert.Empty(missing);
     }
 }

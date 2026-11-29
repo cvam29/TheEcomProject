@@ -68,7 +68,9 @@ public static class InvoicePdf
                 col.Item().Element(e => Lines(e, d, gst));
                 col.Item().AlignRight().Width(220).Element(e => Totals(e, d, gst));
                 col.Item().Text(t => { t.Span("Amount in words: ").Bold(); t.Span(d.AmountInWords); });
-                col.Item().Text($"Payment: {d.Payment.Method}. Paid {IndianMoney.Format(d.Payment.Paid)}, balance due {IndianMoney.Format(d.Payment.BalanceDue)}.");
+                // Payment is live, not part of the issued document, so it says which day it describes.
+                col.Item().Text($"Payment status on {IndiaTime.Today(DateTimeOffset.UtcNow).ToString("dd MMM yyyy", CultureInfo.InvariantCulture)}: {d.Payment.Method}. " +
+                    $"Paid {IndianMoney.Format(d.Payment.Paid)}, balance due {IndianMoney.Format(d.Payment.BalanceDue)}.");
             });
 
             page.Footer().AlignCenter().Text(t =>

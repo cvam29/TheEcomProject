@@ -24,6 +24,7 @@ public static class AuthSetup
             .AddRoles<IdentityRole<Guid>>()
             .AddEntityFrameworkStores<AppDbContext>()
             .AddClaimsPrincipalFactory<AppClaimsFactory>()
+            .AddErrorDescriber<ConflictWatch>()
             .AddSignInManager<AppSignInManager>();
 
         var auth = services.AddAuthorizationBuilder()
@@ -76,24 +77,42 @@ public class AppClaimsFactory(UserManager<AppUser> users, RoleManager<IdentityRo
 public class AppSignInManager(
     UserManager<AppUser> users, IHttpContextAccessor ctx, IUserClaimsPrincipalFactory<AppUser> factory,
     IOptions<IdentityOptions> options, ILogger<SignInManager<AppUser>> logger, IAuthenticationSchemeProvider schemes,
-    IUserConfirmation<AppUser> confirmation, AppDbContext db)
+    IUserConfirmation<AppUser> confirmation, AppDbContext db, IdentityErrorDescriber errors)
     : SignInManager<AppUser>(users, ctx, factory, options, logger, schemes, confirmation)
 {
     public override async Task<bool> CanSignInAsync(AppUser user) => !user.IsBlocked && await base.CanSignInAsync(user);
 
     /// <summary>
-    /// Password checks for one user run one at a time, on the latest row. Each attempt writes the user row
-    /// (failed count up, or reset to 0) under Identity's concurrency stamp. Without the row lock, a correct password
-    /// whose reset collides with a concurrent wrong attempt is refused (Identity returns Failed on that conflict),
-    /// and colliding wrong attempts go uncounted.
+    /// Each password check writes the user row (failed count up, or reset to 0) under Identity's concurrency stamp.
+    /// When that write loses to a concurrent attempt, Identity returns Failed (even for a correct password) and the
+    /// failure goes uncounted. So on a stamp conflict we reload the user and run the check once more.
+    /// Trade-off: no row lock or transaction, so the PBKDF2 hash runs without holding a pooled connection; the cost is
+    /// a second hash on conflict, and an attempt that loses twice in a row (3+ concurrent logins for one account) still
+    /// fails, as Identity intends, rather than queueing.
     /// </summary>
     public override async Task<SignInResult> CheckPasswordSignInAsync(AppUser user, string password, bool lockoutOnFailure)
     {
-        await using var tx = await db.Database.BeginTransactionAsync();
-        await db.Database.ExecuteSqlAsync($"""SELECT 1 FROM "AspNetUsers" WHERE "Id" = {user.Id} FOR UPDATE""");
-        await db.Entry(user).ReloadAsync();
+        var watch = (ConflictWatch)errors;
+        watch.Conflicted = false;
         var result = await base.CheckPasswordSignInAsync(user, password, lockoutOnFailure);
-        await tx.CommitAsync();
-        return result;
+        if (!watch.Conflicted) return result;
+        await db.Entry(user).ReloadAsync();
+        return await base.CheckPasswordSignInAsync(user, password, lockoutOnFailure);
+    }
+}
+
+/// <summary>
+/// Scoped, so the user store and the sign-in manager of one request share it. The EF user store reports a lost
+/// concurrency-stamp update (DbUpdateConcurrencyException) as this error; the flag lets the sign-in manager see it,
+/// since <c>CheckPasswordSignInAsync</c> folds it into a plain Failed.
+/// </summary>
+public class ConflictWatch : IdentityErrorDescriber
+{
+    public bool Conflicted { get; set; }
+
+    public override IdentityError ConcurrencyFailure()
+    {
+        Conflicted = true;
+        return base.ConcurrencyFailure();
     }
 }
