@@ -27,12 +27,12 @@ public static class DiscountEndpoints
 
         g.MapGet("/", async (AppDbContext db) =>
             (await db.Discounts.AsNoTracking().OrderBy(d => d.Code).ToListAsync()).Select(d => ToItem(d, DateTimeOffset.UtcNow)).ToList())
-            .RequireAuthorization(view);
+            .Produces<List<DiscountItem>>().RequireAuthorization(view);
 
         g.MapGet("/{id:guid}", async (Guid id, AppDbContext db) =>
             await db.Discounts.AsNoTracking().FirstOrDefaultAsync(d => d.Id == id) is { } d
                 ? Results.Ok(ToItem(d, DateTimeOffset.UtcNow)) : Results.NotFound())
-            .RequireAuthorization(view);
+            .Produces<DiscountItem>().RequireAuthorization(view);
 
         g.MapPost("/", async (DiscountRequest req, AppDbContext db) =>
         {
@@ -42,7 +42,7 @@ public static class DiscountEndpoints
             db.Discounts.Add(d);
             await db.SaveChangesAsync();
             return Results.Created($"/admin/discounts/{d.Id}", ToItem(d, DateTimeOffset.UtcNow));
-        }).RequireAuthorization(manage);
+        }).Produces<DiscountItem>(StatusCodes.Status201Created).RequireAuthorization(manage);
 
         g.MapPut("/{id:guid}", async (Guid id, DiscountRequest req, AppDbContext db) =>
         {
@@ -53,7 +53,7 @@ public static class DiscountEndpoints
             try { await db.SaveChangesAsync(); }
             catch (DbUpdateConcurrencyException) { return Problems.Conflict("concurrency", "This discount was changed by someone else. Reload and try again."); }
             return Results.Ok(ToItem(d, DateTimeOffset.UtcNow));
-        }).RequireAuthorization(manage);
+        }).Produces<DiscountItem>().RequireAuthorization(manage);
 
         // Redeemed discounts stay (orders reference the code); deactivate them instead.
         g.MapDelete("/{id:guid}", async (Guid id, AppDbContext db) =>
