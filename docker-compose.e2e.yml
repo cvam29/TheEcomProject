@@ -33,5 +33,8 @@ services:
       Store__PaymentMethods: COD,BankTransfer,UPI
       Store__UpiId: demostore@okhdfcbank
       Store__UpiPayee: Demo Store
+      # The dev stack charges shipping; the e2e stack matches ApiFactory.Defaults (free shipping)
+      Store__FlatShipping: "0"
+      Store__FreeShippingOver: "0"
 
 volumes: !reset {}

@@ -1,3 +1,5 @@
+using System.Text.Json.Nodes;
+
 namespace Ecom.Api.Data;
 
 public class OrderLine
@@ -8,6 +10,12 @@ public class OrderLine
     public string ProductName { get; set; } = "";
     public string VariantName { get; set; } = "";
     public string Sku { get; set; } = "";
+    /// <summary>Snapshot of the product's slug when the order was placed ("" on orders placed before SF0).</summary>
+    public string ProductSlug { get; set; } = "";
+    /// <summary>Snapshot of the product's first image URL when the order was placed.</summary>
+    public string? Image { get; set; }
+    /// <summary>Snapshot of the variant's options when the order was placed ({} on orders placed before SF0).</summary>
+    public JsonObject Options { get; set; } = new();
     public decimal UnitPrice { get; set; }
     public int Quantity { get; set; }
     /// <summary>UnitPrice × Quantity, before the discount.</summary>

@@ -9,11 +9,14 @@ namespace Ecom.Api.Data.Seed;
 /// <summary>
 /// Seeds a vertical preset (<c>Seed:Preset</c> = supplements|cars|kitchen) from an embedded JSON resource.
 /// Startup runs it on first boot only (see <see cref="Seeder"/>). Within a run it is idempotent: keyed by type name,
-/// attribute key (within the type), category slug and product slug/SKU; existing rows are left alone.
+/// attribute key (within the type), category slug, product slug/SKU and collection slug; existing rows are left alone.
+/// Collections are added Active, their products in the listed order.
 /// </summary>
 public static class PresetSeeder
 {
-    private record PresetFile(List<PresetType>? ProductTypes, List<PresetCategory>? Categories, List<PresetProduct>? Products);
+    private record PresetFile(List<PresetType>? ProductTypes, List<PresetCategory>? Categories, List<PresetProduct>? Products,
+        List<PresetCollection>? Collections);
+    private record PresetCollection(string Name, string Slug, string? Description, List<string>? Products);
     private record PresetType(string Name, List<AttributeDefinition>? Attributes);
     private record PresetVariant(string Sku, string Name, JsonObject? Options, decimal Price, decimal? CompareAtPrice, int Stock);
     private record PresetProduct(string Type, string Category, string Name, string Slug, string? Description, string? HsnCode, decimal GstRate,
@@ -27,7 +30,7 @@ public static class PresetSeeder
         var resource = $"Presets.{preset}.json";
         await using var stream = typeof(PresetSeeder).Assembly.GetManifestResourceStream(resource)
             ?? throw new InvalidOperationException($"Unknown Seed:Preset '{preset}' (expected supplements, cars or kitchen)");
-        var file = await JsonSerializer.DeserializeAsync<PresetFile>(stream, Json) ?? new(null, null, null);
+        var file = await JsonSerializer.DeserializeAsync<PresetFile>(stream, Json) ?? new(null, null, null, null);
 
         foreach (var t in file.ProductTypes ?? [])
         {
@@ -64,6 +67,20 @@ public static class PresetSeeder
                 }).ToList(),
             };
             db.Products.Add(product);
+            await db.SaveChangesAsync();
+        }
+        foreach (var c in file.Collections ?? [])
+        {
+            if (await db.Collections.AnyAsync(x => x.Slug == c.Slug)) continue; // idempotent by slug
+            var slugs = (c.Products ?? []).Distinct().ToList();
+            var ids = await db.Products.Where(p => slugs.Contains(p.Slug)).ToDictionaryAsync(p => p.Slug, p => p.Id);
+            foreach (var missing in slugs.Where(s => !ids.ContainsKey(s)))
+                log?.LogWarning("Preset collection {Collection}: product {Slug} not found, skipped", c.Slug, missing);
+            db.Collections.Add(new Collection
+            {
+                Name = c.Name, Slug = c.Slug, Description = c.Description, IsActive = true,
+                Products = slugs.Where(ids.ContainsKey).Select((s, i) => new CollectionProduct { ProductId = ids[s], SortOrder = i }).ToList(),
+            });
             await db.SaveChangesAsync();
         }
     }

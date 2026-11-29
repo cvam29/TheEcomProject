@@ -55,7 +55,64 @@ public class PresetTests(ApiFactory f)
     }
 
     [Fact]
-    public Task Preset_Supplements_SeedsDemoProducts() => AssertDemoProducts("supplements", "Supplement", "2106", 3);
+    public Task Preset_Supplements_SeedsDemoProducts() => AssertDemoProducts("supplements", "Supplement", "2106", 8);
+
+    [Fact]
+    public async Task Preset_Supplements_SeedsBestsellersCollection_InOrder()
+    {
+        await using var v = Fresh("supplements");
+        var c = v.Anonymous();
+        var collections = await c.GetFromJsonAsync<JsonElement>("/store/collections");
+        Assert.Contains(collections.EnumerateArray(), x => x.GetProperty("name").GetString() == "Bestsellers" && x.GetProperty("slug").GetString() == "bestsellers");
+        var list = await c.GetFromJsonAsync<JsonElement>("/store/products?collection=bestsellers");
+        Assert.Equal(["whey-protein-isolate", "creatine-monohydrate", "daily-multivitamin", "pre-workout-energy"],
+            list.GetProperty("items").EnumerateArray().Select(p => p.GetProperty("slug").GetString()!).ToArray());
+    }
+
+    [Fact]
+    public async Task Preset_Supplements_VariantsHaveOptions_AndOneIsOutOfStock()
+    {
+        await using var v = Fresh("supplements");
+        using var scope = v.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var products = await db.Products.AsNoTracking().Include(p => p.Variants).ToListAsync();
+        Assert.Equal(8, products.Count);
+        Assert.All(products, p => Assert.Equal(ProductStatus.Active, p.Status));
+        Assert.All(products.SelectMany(p => p.Variants), x =>
+        {
+            Assert.NotEmpty(x.Options);
+            Assert.Equal(string.Join(" ", x.Options.Select(o => o.Value!.GetValue<string>())), x.Name);
+        });
+
+        var c = v.Anonymous();
+        async Task<Dictionary<string, string>> Availability(string slug) =>
+            (await c.GetFromJsonAsync<JsonElement>($"/store/products/{slug}")).GetProperty("variants").EnumerateArray()
+                .ToDictionary(x => x.GetProperty("name").GetString()!, x => x.GetProperty("availability").GetString()!);
+        var wpi = await Availability("whey-protein-isolate");
+        Assert.Equal(5, wpi.Count);
+        Assert.Equal("OutOfStock", wpi["2 kg Mango"]);
+        Assert.Equal("Low", wpi["1 kg Kesar pista"]);
+        Assert.Equal("Low", (await Availability("pre-workout-energy"))["250 g Citrus"]);
+
+        var items = (await c.GetFromJsonAsync<JsonElement>("/store/products?pageSize=50")).GetProperty("items").EnumerateArray()
+            .ToDictionary(x => x.GetProperty("slug").GetString()!);
+        Assert.Equal("OutOfStock", items["bcaa-recovery"].GetProperty("availability").GetString());
+        Assert.Equal(5, items["whey-protein-isolate"].GetProperty("variantCount").GetInt32());
+    }
+
+    [Fact]
+    public async Task Preset_Collections_RunTwice_NoDuplicates()
+    {
+        await using var v = Fresh("supplements"); // seeded at boot
+        using var scope = v.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await PresetSeeder.RunAsync(db, "supplements"); // the per-key pass (Seeder.RunAsync would skip: types exist)
+        await PresetSeeder.RunAsync(db, "supplements");
+        var coll = await db.Collections.AsNoTracking().SingleAsync(c => c.Slug == "bestsellers");
+        var orders = await db.CollectionProducts.Where(cp => cp.CollectionId == coll.Id).OrderBy(cp => cp.SortOrder).Select(cp => cp.SortOrder).ToListAsync();
+        Assert.Equal([0, 1, 2, 3], orders);
+        Assert.Equal(8, await db.Products.CountAsync());
+    }
 
     [Theory]
     [InlineData("kitchen", "Crockery", "6911", 2)]

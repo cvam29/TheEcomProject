@@ -8,7 +8,7 @@ namespace Ecom.Api.Features.Catalog;
 public record StoreCategory(Guid Id, string Name, string Slug, string? Description, string? ImageUrl, List<StoreCategory> Children);
 public record StoreCollection(string Name, string Slug, string? Description, string? ImageUrl);
 public record StoreAttributeDef(string Key, string Label, AttributeKind Kind, string[] Options);
-public record StoreProductItem(Guid Id, string Slug, string Name, string? Image, decimal? PriceFrom, decimal? CompareAtPrice, string Availability, JsonObject Attributes);
+public record StoreProductItem(Guid Id, string Slug, string Name, string? Image, decimal? PriceFrom, decimal? CompareAtPrice, string Availability, JsonObject Attributes, int VariantCount);
 public record StoreAttributeValue(string Key, string Label, JsonNode? Value);
 public record StoreVariant(Guid Id, string Name, JsonObject Options, decimal Price, decimal? CompareAtPrice, string Availability);
 public record StoreCategoryRef(string Name, string Slug);
@@ -106,9 +106,9 @@ public static class StoreCatalogEndpoints
             {
                 var cheapest = p.Variants.OrderBy(v => v.Price).FirstOrDefault();
                 return new StoreProductItem(p.Id, p.Slug, p.Name, p.Images.FirstOrDefault(), cheapest?.Price, cheapest?.CompareAtPrice,
-                    Availability(p.Variants), PublicOnly(p, publicKeys));
+                    Availability(p.Variants), PublicOnly(p, publicKeys), p.Variants.Count);
             }).ToList(), total, pg, size));
-        });
+        }).Produces<Paged<StoreProductItem>>();
 
         g.MapGet("/products/{slug}", async (string slug, AppDbContext db) =>
         {

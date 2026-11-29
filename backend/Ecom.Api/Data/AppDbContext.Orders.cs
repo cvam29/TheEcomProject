@@ -49,6 +49,9 @@ public partial class AppDbContext
             e.Property(x => x.ProductName).HasMaxLength(200);
             e.Property(x => x.VariantName).HasMaxLength(200);
             e.Property(x => x.Sku).HasMaxLength(100);
+            e.Property(x => x.ProductSlug).HasMaxLength(200);
+            e.Property(x => x.Image).HasMaxLength(2000);
+            Json(e.Property(x => x.Options));
             e.Property(x => x.HsnCode).HasMaxLength(8);
             e.Property(x => x.GstRate).HasColumnType("numeric(5,2)");
             foreach (var p in new[] { nameof(OrderLine.UnitPrice), nameof(OrderLine.LineTotal), nameof(OrderLine.LineDiscount),

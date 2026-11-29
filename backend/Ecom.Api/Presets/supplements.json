@@ -12,9 +12,9 @@
     }
   ],
   "categories": [
-    { "name": "Protein", "slug": "protein", "children": [ { "name": "Whey Protein", "slug": "whey-protein" }, { "name": "Plant Protein", "slug": "plant-protein" } ] },
+    { "name": "Protein", "slug": "protein", "children": [ { "name": "Whey protein", "slug": "whey-protein" }, { "name": "Plant protein", "slug": "plant-protein" } ] },
     { "name": "Vitamins", "slug": "vitamins" },
-    { "name": "Pre and Post Workout", "slug": "pre-post-workout" }
+    { "name": "Pre and post workout", "slug": "pre-post-workout" }
   ],
   "products": [
     {
@@ -22,37 +22,57 @@
       "category": "whey-protein",
       "name": "Whey Protein Isolate",
       "slug": "whey-protein-isolate",
-      "description": "<p>Fast-absorbing <strong>whey isolate</strong> for recovery.</p>",
+      "description": "<p>Fast-absorbing <strong>whey isolate</strong> for recovery, with 27 g of protein in each 33 g scoop.</p><p>Mix one scoop with 200 ml of cold water or milk, within an hour of training.</p>",
       "hsnCode": "2106",
       "gstRate": 18,
-      "attributes": {
-        "brand": "Demo Nutrition",
-        "goal": "Muscle gain",
-        "diet": "Veg",
-        "servings": 30
-      },
+      "attributes": { "brand": "Demo Labs", "goal": "Muscle gain", "diet": "Veg", "servings": 30, "expiry": "08/2028" },
       "variants": [
-        {
-          "sku": "WPI-1KG-CHOC",
-          "name": "1 kg Chocolate",
-          "options": {
-            "Size": "1 kg",
-            "Flavour": "Chocolate"
-          },
-          "price": 3499,
-          "stock": 25,
-          "compareAtPrice": 3999
-        },
-        {
-          "sku": "WPI-2KG-CHOC",
-          "name": "2 kg Chocolate",
-          "options": {
-            "Size": "2 kg",
-            "Flavour": "Chocolate"
-          },
-          "price": 6499,
-          "stock": 12
-        }
+        { "sku": "WPI-1KG-CHOC", "name": "1 kg Chocolate", "options": { "Size": "1 kg", "Flavour": "Chocolate" }, "price": 3499, "compareAtPrice": 3999, "stock": 25 },
+        { "sku": "WPI-1KG-MANGO", "name": "1 kg Mango", "options": { "Size": "1 kg", "Flavour": "Mango" }, "price": 3499, "compareAtPrice": 3999, "stock": 30 },
+        { "sku": "WPI-1KG-KP", "name": "1 kg Kesar pista", "options": { "Size": "1 kg", "Flavour": "Kesar pista" }, "price": 3499, "compareAtPrice": 3999, "stock": 5 },
+        { "sku": "WPI-2KG-CHOC", "name": "2 kg Chocolate", "options": { "Size": "2 kg", "Flavour": "Chocolate" }, "price": 6499, "stock": 20 },
+        { "sku": "WPI-2KG-MANGO", "name": "2 kg Mango", "options": { "Size": "2 kg", "Flavour": "Mango" }, "price": 6499, "stock": 0 }
+      ]
+    },
+    {
+      "type": "Supplement",
+      "category": "whey-protein",
+      "name": "Whey Protein Concentrate",
+      "slug": "whey-protein-concentrate",
+      "description": "<p>Everyday whey with 24 g of protein a scoop.</p>",
+      "hsnCode": "2106",
+      "gstRate": 18,
+      "attributes": { "brand": "Demo Nutrition", "goal": "Muscle gain", "diet": "Veg", "servings": 30, "expiry": "05/2028" },
+      "variants": [
+        { "sku": "WPC-1KG-VAN", "name": "1 kg Vanilla", "options": { "Size": "1 kg", "Flavour": "Vanilla" }, "price": 2499, "stock": 40 },
+        { "sku": "WPC-1KG-CHOC", "name": "1 kg Chocolate", "options": { "Size": "1 kg", "Flavour": "Chocolate" }, "price": 2499, "stock": 35 }
+      ]
+    },
+    {
+      "type": "Supplement",
+      "category": "plant-protein",
+      "name": "Pea and Rice Protein",
+      "slug": "plant-protein",
+      "description": "<p>A dairy-free blend of pea and brown rice protein.</p>",
+      "hsnCode": "2106",
+      "gstRate": 18,
+      "attributes": { "brand": "Demo Labs", "goal": "Muscle gain", "diet": "Veg", "servings": 28, "expiry": "02/2028" },
+      "variants": [
+        { "sku": "PP-1KG-COFFEE", "name": "1 kg Coffee", "options": { "Size": "1 kg", "Flavour": "Coffee" }, "price": 2799, "compareAtPrice": 3199, "stock": 20 },
+        { "sku": "PP-1KG-CHOC", "name": "1 kg Chocolate", "options": { "Size": "1 kg", "Flavour": "Chocolate" }, "price": 2799, "compareAtPrice": 3199, "stock": 24 }
+      ]
+    },
+    {
+      "type": "Supplement",
+      "category": "pre-post-workout",
+      "name": "Creatine Monohydrate",
+      "slug": "creatine-monohydrate",
+      "description": "<p>Plain micronised creatine. Take 3 g a day with water.</p>",
+      "hsnCode": "2106",
+      "gstRate": 18,
+      "attributes": { "brand": "Demo Labs", "goal": "Muscle gain", "diet": "Veg", "servings": 83, "expiry": "11/2028" },
+      "variants": [
+        { "sku": "CRE-250", "name": "250 g", "options": { "Size": "250 g" }, "price": 849, "stock": 60 }
       ]
     },
     {
@@ -63,22 +83,22 @@
       "description": "<p>One tablet a day for <em>general health</em>.</p>",
       "hsnCode": "2106",
       "gstRate": 18,
-      "attributes": {
-        "brand": "Demo Nutrition",
-        "goal": "General health",
-        "diet": "Veg",
-        "servings": 60
-      },
+      "attributes": { "brand": "Demo Nutrition", "goal": "General health", "diet": "Veg", "servings": 60, "expiry": "01/2028" },
       "variants": [
-        {
-          "sku": "MV-60",
-          "name": "60 tablets",
-          "options": {
-            "Pack": "60"
-          },
-          "price": 599,
-          "stock": 100
-        }
+        { "sku": "MV-60", "name": "60 tablets", "options": { "Pack": "60 tablets" }, "price": 599, "stock": 100 }
+      ]
+    },
+    {
+      "type": "Supplement",
+      "category": "vitamins",
+      "name": "Fish Oil Omega-3",
+      "slug": "fish-oil-omega-3",
+      "description": "<p>1,000 mg fish oil softgels. The capsule shell is gelatin.</p>",
+      "hsnCode": "2106",
+      "gstRate": 18,
+      "attributes": { "brand": "Demo Nutrition", "goal": "General health", "diet": "Non-veg", "servings": 90, "expiry": "09/2027" },
+      "variants": [
+        { "sku": "FO-90", "name": "90 softgels", "options": { "Pack": "90 softgels" }, "price": 899, "compareAtPrice": 1099, "stock": 45 }
       ]
     },
     {
@@ -86,26 +106,30 @@
       "category": "pre-post-workout",
       "name": "Pre-Workout Energy",
       "slug": "pre-workout-energy",
-      "description": "<p>Clean energy before training.</p>",
+      "description": "<p>Clean energy before training, with 200 mg of caffeine a serving.</p>",
       "hsnCode": "2106",
       "gstRate": 18,
-      "attributes": {
-        "brand": "Demo Nutrition",
-        "goal": "Energy",
-        "diet": "Veg",
-        "servings": 25
-      },
+      "attributes": { "brand": "Demo Labs", "goal": "Energy", "diet": "Veg", "servings": 25, "expiry": "06/2028" },
       "variants": [
-        {
-          "sku": "PRE-250",
-          "name": "250 g Citrus",
-          "options": {
-            "Size": "250 g"
-          },
-          "price": 1299,
-          "stock": 3
-        }
+        { "sku": "PRE-250-CITRUS", "name": "250 g Citrus", "options": { "Size": "250 g", "Flavour": "Citrus" }, "price": 1299, "stock": 5 },
+        { "sku": "PRE-250-BERRY", "name": "250 g Berry", "options": { "Size": "250 g", "Flavour": "Berry" }, "price": 1299, "stock": 30 }
+      ]
+    },
+    {
+      "type": "Supplement",
+      "category": "pre-post-workout",
+      "name": "BCAA Recovery",
+      "slug": "bcaa-recovery",
+      "description": "<p>Amino acids to sip during or after training.</p>",
+      "hsnCode": "2106",
+      "gstRate": 18,
+      "attributes": { "brand": "Demo Nutrition", "goal": "Recovery", "diet": "Veg", "servings": 30, "expiry": "03/2028" },
+      "variants": [
+        { "sku": "BCAA-300-MANGO", "name": "300 g Mango", "options": { "Size": "300 g", "Flavour": "Mango" }, "price": 1199, "stock": 0 }
       ]
     }
+  ],
+  "collections": [
+    { "name": "Bestsellers", "slug": "bestsellers", "products": ["whey-protein-isolate", "creatine-monohydrate", "daily-multivitamin", "pre-workout-energy"] }
   ]
 }
