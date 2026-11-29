@@ -1,0 +1,20 @@
+{
+  "productTypes": [
+    {
+      "name": "Supplement",
+      "attributes": [
+        { "key": "brand", "label": "Brand", "kind": "Text", "isFilterable": true },
+        { "key": "goal", "label": "Goal", "kind": "Select", "options": ["Muscle gain", "Weight loss", "Energy", "Recovery", "General health"], "isFilterable": true },
+        { "key": "diet", "label": "Diet", "kind": "Select", "options": ["Veg", "Non-veg"], "isFilterable": true },
+        { "key": "servings", "label": "Servings", "kind": "Number" },
+        { "key": "expiry", "label": "Expiry", "kind": "Text" }
+      ]
+    }
+  ],
+  "categories": [
+    { "name": "Protein", "slug": "protein", "children": [ { "name": "Whey Protein", "slug": "whey-protein" }, { "name": "Plant Protein", "slug": "plant-protein" } ] },
+    { "name": "Vitamins", "slug": "vitamins" },
+    { "name": "Pre and Post Workout", "slug": "pre-post-workout" }
+  ],
+  "products": []
+}
