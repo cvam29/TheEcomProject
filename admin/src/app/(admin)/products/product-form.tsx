@@ -107,7 +107,7 @@ export function ProductForm({ action, onDelete, manage, title, initial, type: in
                       defaultValue={d.productTypeId}
                       help="Decides which attributes this product has"
                       error={err("productTypeId")}
-                      onChange={(e) => e.currentTarget.form?.requestSubmit(changeType.current)}
+                      onChange={() => changeType.current?.click()} // a click, so engines without SubmitEvent.submitter still send the intent
                     >
                       {!d.productTypeId && <option value="">Choose a type</option>}
                       {types.map((t) => (
@@ -239,7 +239,7 @@ export function ProductForm({ action, onDelete, manage, title, initial, type: in
                       const bad = files.length > MAX_FILES_PER_POST ? `Add up to ${MAX_FILES_PER_POST} images at a time.` : files.map((f) => (!IMAGE_TYPES.includes(f.type) ? `${f.name} isn't a JPEG, PNG or WebP image.` : f.size > MAX_IMAGE_BYTES ? `${f.name} is over 5 MB.` : "")).find(Boolean);
                       setFileError(bad ?? "");
                       if (bad) input.value = ""; // a refused pick must not stay in the form
-                      else input.form?.requestSubmit(upload.current);
+                      else upload.current?.click();
                     }}
                     className="text-[13px] text-ink-muted file:mr-3 file:h-[30px] file:rounded-lg file:border file:border-line-strong file:bg-surface file:px-2.5 file:font-medium file:text-ink"
                   />

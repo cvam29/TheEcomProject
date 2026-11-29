@@ -3121,6 +3121,8 @@ export interface components {
         CancelRefund: {
             method: null | string;
             reference: null | string;
+            /** Format: double */
+            expectedHeld?: null | number | string;
         };
         CancelRequest: {
             note: null | string;

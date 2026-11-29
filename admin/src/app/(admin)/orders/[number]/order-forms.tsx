@@ -35,20 +35,27 @@ const options = (list: typeof METHODS) =>
     </option>
   ));
 
-/** One button per status the API allows next ("Mark as shipped"); the first is the screen's primary action. */
+/**
+ * One button per status the API allows next ("Mark as shipped"); the first is the screen's primary action. Each button
+ * is its own form carrying the status in a hidden input: some engines leave the pressed button's name=value out of
+ * the posted data, and an empty status would be a 400.
+ */
 export function StatusForm({ action, next }: { action: Action; next: string[] }) {
   const { formAction, pending, notice } = useOrderForm(action, []);
   const [pressed, setPressed] = useState("");
   if (next.length === 0) return null;
   return (
-    <ActionForm action={formAction} onData={(f) => setPressed(String(f.get("status")))} className="grid gap-2">
+    <div className="grid gap-2">
       {notice}
       {next.map((s, i) => (
-        <Button key={s} type="submit" name="status" value={s} variant={i === 0 ? "primary" : "secondary"} pending={pending && pressed === s} pendingLabel="Saving…">
-          Mark as {s.toLowerCase()}
-        </Button>
+        <ActionForm key={s} action={formAction} onData={() => setPressed(s)} className="grid">
+          <input type="hidden" name="status" value={s} />
+          <Button type="submit" variant={i === 0 ? "primary" : "secondary"} pending={pending && pressed === s} pendingLabel="Saving…">
+            Mark as {s.toLowerCase()}
+          </Button>
+        </ActionForm>
       ))}
-    </ActionForm>
+    </div>
   );
 }
 
@@ -63,6 +70,7 @@ export function CancelForm({ action, number, held }: { action: Action; number: s
         {held > 0 && (
           <>
             <input type="hidden" name="withRefund" value="1" />
+            <input type="hidden" name="expectedHeld" value={String(held)} />
             <p>This order holds {money(held)}. Cancelling refunds all of it.</p>
             <Field label="Refund amount" defaultValue={String(held)} readOnly help="All of what the order holds" />
             <SelectField label="Refund by" name="method" defaultValue={value("method", "BankTransfer")} error={error("method")}>

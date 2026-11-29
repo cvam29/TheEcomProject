@@ -112,6 +112,28 @@ test("changing_type_warns_before_dropping_values", async ({ page }) => {
   await expect(main.getByLabel("Brand")).toHaveCount(0);
 });
 
+test("type_fetch_failure_on_save_keeps_values_and_saves_nothing", async ({ page }) => {
+  // The Server Action can't load the posted type (here an id that doesn't exist; in the wild a failed GET), so it
+  // must not save: a save without the type's attribute list would wipe the product's attributes.
+  const p = await createProduct(); // Brand = "Test brand"
+  const main = page.getByRole("main");
+  await loginAs(page, "owner@demo.local");
+  await page.goto(`/products/${p.id}`);
+  await hydrated(page);
+  await main.getByLabel("Name", { exact: true }).fill(`${p.name} edited`);
+  await main.getByLabel("Product type").evaluate((el: HTMLSelectElement) => {
+    el.add(new Option("Gone", "00000000-0000-0000-0000-000000000001"));
+    el.value = "00000000-0000-0000-0000-000000000001"; // no change event: no type re-render, straight to Save
+  });
+  await main.getByRole("button", { name: "Save changes" }).click();
+  await expect(main.getByRole("alert")).toContainText("The product type couldn't be loaded, so nothing was saved.");
+  await expect(page).toHaveURL(`/products/${p.id}`);
+  await expect(main.getByLabel("Name", { exact: true })).toHaveValue(`${p.name} edited`);
+  const saved = await ownerApi<{ name: string; attributes: Record<string, unknown> }>(`/admin/products/${p.id}`);
+  expect(saved.name).toBe(p.name);
+  expect(saved.attributes).toEqual({ brand: "Test brand" });
+});
+
 test("stale_stock_edit_shows_conflict_message", async ({ page, context }) => {
   const p = await createProduct(uniq("Stale"), 10);
   await loginAs(page, "owner@demo.local");
