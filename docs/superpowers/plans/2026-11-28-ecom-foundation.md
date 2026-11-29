@@ -835,7 +835,74 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
 
 ---
 
+### Task M7.5: Server-side carts and customer order actions
+
+**Spec:** §7.8 (user decision 2026-11-29), §7.2 "Pricing", "Guest checkout", "Cancelling an order that holds money", §7.4. No admin screens (user decision).
+
+**Files:**
+- Create (backend): `Data/Cart.cs`, `Data/CartLine.cs`, `Features/Carts/CartEndpoints.cs`, `Features/Carts/CartCleanup.cs` (a `BackgroundService`)
+- Modify: `Features/Orders/StoreOrderEndpoints.cs`. Extract the place-order core into one method that both `POST /store/orders` and cart checkout call. Add the customer/guest cancel and the `status` filter on `/store/me/orders`.
+- Migration: `Carts`
+- Tests: `CartTests.cs`, `CartCheckoutTests.cs`, `CustomerCancelTests.cs`
+- Docs: `docs/STOREFRONT.md` (new), handover `docs/handover/M7.5-carts.md`
+
+**Interfaces:**
+- Consumes: `Checkout` (quote and limits), the place-order path, `StockRules.Apply`, `OrderMoney`, `OrderEvents.Add`, `IndianStates`.
+- Produces: the routes and rules in spec §7.8 exactly, plus:
+  - **Cart view** (every cart response): `{id, status, lines[{variantId, qty, productName, variantName, productSlug, image, unitPrice, lineTotal, availability, error?}], discountCode?, discountError?, stateCode?, subtotal, discountTotal, shippingTotal, total, tax? {taxableTotal, cgstTotal, sgstTotal, igstTotal}, errors[]}`. It reuses the quote result shape where it can.
+  - **Errors:**
+    - 409 code `cart_closed`, a new code;
+    - lines beyond the limits → 400;
+    - an unknown variant on `PUT lines` → 400.
+  - **Checkout response:** the same as `POST /store/orders`, 201 `{number, accessToken, total}`. Line errors and a discount error → 409, exactly as place-order.
+  - **Config:** `Carts:GuestTtlDays` (default 30).
+
+**Steps:**
+- [ ] **1. Write failing API tests:**
+  - **Guest cart access and contents:**
+    - `GuestCart_Create_ReturnsIdAndToken_EmptyTotals`
+    - `GuestCart_WrongToken_404_SameAsWrongId`
+    - `GuestCart_TokenStoredHashed` (the token never appears in the Carts table)
+    - `Cart_SetLine_AddsUpdatesAndZeroRemoves`
+    - `Cart_RepricesLive_AfterPriceChange` (change the variant price → the cart total follows)
+    - `Cart_UnknownVariant_400`
+    - `Cart_OverLimits_400`
+    - `Cart_OutOfStockLine_ShowsLineError`
+  - **Discount and state:**
+    - `Cart_Discount_AppliesAndReportsError` (valid code reduces the total; expired code → discountError, no amount)
+    - `Cart_State_AddsGstSplit_UnknownState400`
+  - **Customer cart and merge:**
+    - `MeCart_CreatedOnFirstUse_OnePerCustomer`
+    - `MeCart_StaffToken_403`
+    - `GuestCartRoutes_CannotReachCustomerCart_404`
+    - `Merge_AddsQuantities_CapsAtMax_MarksGuestMerged`
+    - `Merge_WrongToken_404`
+  - **Checkout:**
+    - `Checkout_GuestCart_CreatesOrder_ConvertsCart`
+    - `Checkout_Twice_409_cart_closed`
+    - `Checkout_Concurrent_SameCart_OneOrder`
+    - `Checkout_OutOfStock_409_CartStaysActive`
+    - `Checkout_MeCart_WithAddressId`
+    - `ClosedCart_RejectsChanges_409_cart_closed`
+    - `CartCheckout_MatchesPlaceOrder_Totals` (the same lines through both paths give identical totals and GST)
+  - **Clean-up:**
+    - `Cleanup_DeletesStaleGuestAndClosedCarts_KeepsFreshAndCustomerActive`
+  - **Customer and guest cancel:**
+    - `CustomerCancel_Pending_Unpaid_CancelsAndRestocks`
+    - `CustomerCancel_Confirmed_409_invalid_transition`
+    - `CustomerCancel_MoneyHeld_409_money_held`
+    - `CustomerCancel_OtherCustomersOrder_404`
+    - `GuestCancel_WithToken_Works_WrongToken_404`
+    - `MeOrders_StatusFilter`
+- [ ] **2. Run.** Expected: FAIL. Then implement and add the migration.
+- [ ] **3. Run** `dotnet test backend`. Expected: all pass, and the concurrency tests pass 3 runs out of 3.
+- [ ] **4. Write** `docs/STOREFRONT.md` (spec §7.4 and §7.8, with request and response examples) and the handover. Commit `feat(m7.5): server-side carts and customer order actions` and tag `m7.5`.
+
+---
+
 ### Task M8.6: Returns and GST credit notes
+
+> **Skipped for now (user decision 2026-11-29).**
 
 **Spec:** §7.2 "Returns", "Money on the order"; §7.7 "Credit notes". **Mock-up:** `#orders/edit/returns`.
 
