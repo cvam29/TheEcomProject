@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using Ecom.Api.Auth;
 using Ecom.Api.Common;
 using Ecom.Api.Data;
+using Ecom.Api.Features.Catalog;
 using Ecom.Api.Features.Customers;
 using Ecom.Api.Features.Invoices;
 using Microsoft.EntityFrameworkCore;
@@ -44,7 +45,8 @@ public static partial class StoreOrderEndpoints
             return Results.Ok(priced.Quote);
         });
 
-        app.MapPost("/store/orders", PlaceAsync);
+        app.MapPost("/store/orders", (PlaceOrderRequest req, ClaimsPrincipal user, AppDbContext db, IOptions<StoreOptions> store) =>
+            PlaceAsync(req, user, db, store.Value));
 
         // A wrong number and a wrong token give the same 404.
         app.MapGet("/store/orders/{number}", async (string number, string? token, AppDbContext db, IOptions<StoreOptions> store) =>
@@ -55,12 +57,20 @@ public static partial class StoreOrderEndpoints
                 : Results.NotFound();
         });
 
+        // Spec §7.8: a guest cancels with the order's token; a wrong number and a wrong token give the same 404.
+        app.MapPost("/store/orders/{number}/cancel", async (string number, string? token, AppDbContext db, IOptions<StoreOptions> store) =>
+        {
+            var o = await db.Orders.Include(x => x.Lines).FirstOrDefaultAsync(x => x.Number == number);
+            return o is not null && TokenMatches(o.AccessToken, token) ? await CustomerCancelAsync(db, o, null, store.Value) : Results.NotFound();
+        });
+
         var me = app.MapCustomer();
-        me.MapGet("/orders", async (int? page, int? pageSize, ClaimsPrincipal user, AppDbContext db) =>
+        me.MapGet("/orders", async (OrderStatus? status, int? page, int? pageSize, ClaimsPrincipal user, AppDbContext db) =>
         {
             var uid = user.UserId();
             var (pg, size) = Paging.Clamp(page, pageSize);
             var q = db.Orders.AsNoTracking().Where(o => o.UserId == uid);
+            if (status is { } s) q = q.Where(o => o.Status == s);
             var total = await q.CountAsync();
             var rows = await q.OrderByDescending(o => o.CreatedAt).ThenByDescending(o => o.Id).Skip((pg - 1) * size).Take(size)
                 .Select(o => new { o.Number, o.CreatedAt, o.Status, o.PaymentStatus, o.Total, o.ReturnedTotal, o.AmountPaid, Items = o.Lines.Sum(l => l.Quantity) })
@@ -75,16 +85,48 @@ public static partial class StoreOrderEndpoints
             return o is null ? Results.NotFound()
                 : Results.Ok(Detail(o) with { UpiLink = UpiLink.Of(o, store.Value), Invoice = await InvoiceEndpoints.RefAsync(db, o.Id) });
         });
+        me.MapPost("/orders/{number}/cancel", async (string number, ClaimsPrincipal user, AppDbContext db, IOptions<StoreOptions> store) =>
+        {
+            var uid = user.UserId();
+            var o = await db.Orders.Include(x => x.Lines).FirstOrDefaultAsync(x => x.Number == number && x.UserId == uid);
+            return o is null ? Results.NotFound() : await CustomerCancelAsync(db, o, uid, store.Value);
+        });
     }
 
     /// <summary>
-    /// Validates, then in ONE transaction: reprices (409 on line or discount errors), takes stock line by line with the conditional UPDATE
-    /// (409 out_of_stock), uses the discount (409 discount_invalid), snapshots address, names, prices and the GST split, and adds the
-    /// "Order placed" event. Any early return or exception disposes the transaction uncommitted, so nothing is written.
+    /// Spec §7.8 "Customer order actions": only a Pending order holding no money (409 invalid_transition / money_held; staff handle the
+    /// rest). Restocks through StockRules, adds the "Cancelled by the customer" Status event and saves under the order's xmin in one
+    /// SaveChanges, so a racing staff action or second cancel gets 409 concurrency and nothing is restocked twice.
     /// </summary>
-    private static async Task<IResult> PlaceAsync(PlaceOrderRequest req, ClaimsPrincipal user, AppDbContext db, IOptions<StoreOptions> options)
+    private static async Task<IResult> CustomerCancelAsync(AppDbContext db, Order o, Guid? byUserId, StoreOptions store)
     {
-        var store = options.Value;
+        if (o.Status != OrderStatus.Pending)
+            return Problems.Conflict("invalid_transition", $"A {o.Status} order can't be cancelled online. Contact the store.");
+        if (OrderMoney.Held(o) > 0)
+            return Problems.Conflict("money_held", "A payment has been recorded on this order. Contact the store to cancel it and get a refund.");
+        var ids = o.Lines.Select(l => l.VariantId).ToList();
+        var variants = await db.ProductVariants.Where(v => ids.Contains(v.Id)).ToDictionaryAsync(v => v.Id);
+        foreach (var l in o.Lines) StockRules.Apply(variants[l.VariantId], +l.Quantity);
+        OrderEvents.Add(db, o, OrderEventKind.Status, "Cancelled by the customer", byUserId);
+        o.Status = OrderStatus.Cancelled;
+        try { await db.SaveChangesAsync(); }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Problems.Conflict("concurrency", "This order changed at the same time. Reload it and try again.");
+        }
+        return Results.Ok(Detail(o) with { UpiLink = UpiLink.Of(o, store), Invoice = await InvoiceEndpoints.RefAsync(db, o.Id) });
+    }
+
+    /// <summary>
+    /// The one place-order path (<c>POST /store/orders</c> and cart checkout). Validates, then in ONE transaction: reprices (409 on line or
+    /// discount errors), takes stock line by line with the conditional UPDATE (409 out_of_stock), uses the discount (409 discount_invalid),
+    /// draws the order number, runs <paramref name="claim"/> (cart checkout: converts the cart, or refuses with 409 cart_closed),
+    /// snapshots address, names, prices and the GST split, and adds the "Order placed" event. Any early return or exception disposes the
+    /// transaction uncommitted, so nothing is written.
+    /// </summary>
+    internal static async Task<IResult> PlaceAsync(PlaceOrderRequest req, ClaimsPrincipal user, AppDbContext db, StoreOptions store,
+        Func<string, Task<IResult?>>? claim = null)
+    {
         var authed = user.Identity?.IsAuthenticated == true;
         if (authed && user.IsStaff()) return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Staff accounts can't place store orders");
         var userId = authed ? user.UserId() : null; // the caller, never an account found by email
@@ -134,6 +176,7 @@ public static partial class StoreOrderEndpoints
 
         var tax = priced.Tax!;
         var number = (await db.Database.SqlQueryRaw<long>(NextOrderNumberSql).SingleAsync()).ToString();
+        if (claim is not null && await claim(number) is { } refused) return refused;
         // Line ids are sorted so ORDER BY Id (in SQL or in memory: v7 GUIDs compare the same way) gives the cart order back.
         var lineIds = quote.Lines.Select(_ => Guid.CreateVersion7()).Order().ToArray();
         var order = new Order
@@ -169,7 +212,7 @@ public static partial class StoreOrderEndpoints
     internal static bool TokenMatches(string expected, string? given) =>
         !string.IsNullOrEmpty(given) && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(expected), Encoding.UTF8.GetBytes(given));
 
-    private static string Base64Url(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+    internal static string Base64Url(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
     public static OrderDetail Detail(Order o) => new(o.Number, o.CreatedAt, o.Email, o.Status, o.PaymentStatus, o.PaymentMethod,
         o.Lines.OrderBy(l => l.Id).Select(l => new OrderLineDto(l.VariantId, l.ProductName, l.VariantName, l.Sku, l.UnitPrice, l.Quantity, l.LineTotal,

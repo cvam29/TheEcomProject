@@ -2,6 +2,7 @@ using Ecom.Api.Auth;
 using Ecom.Api.Common;
 using Ecom.Api.Data;
 using Ecom.Api.Data.Seed;
+using Ecom.Api.Features.Carts;
 using Ecom.Api.Features.Catalog;
 using Ecom.Api.Features.Customers;
 using Ecom.Api.Features.Dashboard;
@@ -61,6 +62,7 @@ builder.Services.AddOptions<TaxOptions>().Configure(o =>
 builder.Services.AddSingleton(sp => new BlobServiceClient(sp.GetRequiredService<IConfiguration>()["Blob:ConnectionString"]
     ?? throw new InvalidOperationException("Blob:ConnectionString is not set")));
 builder.Services.AddAuth();
+builder.Services.AddHostedService<CartCleanup>(); // daily: stale guest carts and old closed carts (Carts:GuestTtlDays)
 // Fixed window per client IP on the public surfaces (/store, /auth); the limit is read per request so tests can vary it.
 builder.Services.AddRateLimiter(o =>
 {
@@ -103,6 +105,7 @@ if (app.Environment.IsDevelopment()) app.MapScalarApiReference();
 StoreSettingsEndpoints.Map(app);
 StoreCatalogEndpoints.Map(app);
 StoreOrderEndpoints.Map(app);
+CartEndpoints.Map(app);
 AddressEndpoints.Map(app);
 UpiLink.Map(app);
 app.MapGroup("/auth").MapIdentityApi<AppUser>();
