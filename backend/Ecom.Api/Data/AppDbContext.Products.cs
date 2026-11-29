@@ -22,6 +22,7 @@ public partial class AppDbContext
             e.Property(x => x.GstRate).HasColumnType("numeric(5,2)");
             Json(e.Property(x => x.Attributes));
             e.HasIndex(x => x.Slug).IsUnique();
+            e.HasIndex(x => x.Attributes).HasMethod("gin"); // spec 7.2: attribute filters
             e.HasIndex(x => x.ProductTypeId);
             e.HasIndex(x => x.CategoryId);
             e.HasOne<ProductType>().WithMany().HasForeignKey(x => x.ProductTypeId).OnDelete(DeleteBehavior.Restrict);
