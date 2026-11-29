@@ -13,6 +13,7 @@ public static class AuthSetup
 {
     public const string StaffPolicy = "staff";
     public const string StaffClaim = "is_staff";
+    public const string CustomerPolicy = "customer";
 
     public static void AddAuth(this IServiceCollection services)
     {
@@ -26,7 +27,8 @@ public static class AuthSetup
             .AddSignInManager<AppSignInManager>();
 
         var auth = services.AddAuthorizationBuilder()
-            .AddPolicy(StaffPolicy, p => p.RequireAuthenticatedUser().RequireClaim(StaffClaim, "true"));
+            .AddPolicy(StaffPolicy, p => p.RequireAuthenticatedUser().RequireClaim(StaffClaim, "true"))
+            .AddPolicy(CustomerPolicy, p => p.RequireAuthenticatedUser().RequireAssertion(c => !c.User.IsStaff()));
         foreach (var p in Permissions.All)
             auth.AddPolicy(p, policy => policy.RequireClaim(Permissions.ClaimType, Permissions.Satisfying(p)));
         services.AddSingleton<IAuthorizationPolicyProvider, AnyOfPolicyProvider>();
@@ -35,6 +37,16 @@ public static class AuthSetup
     /// <summary>The /admin group: authenticated staff only. Endpoints add <c>.RequireAuthorization(Permissions.X)</c>.</summary>
     public static RouteGroupBuilder MapAdmin(this WebApplication app) =>
         app.MapGroup("/admin").RequireAuthorization(StaffPolicy);
+
+    /// <summary>The /store/me group: an authenticated customer. Staff are refused (403): their accounts aren't shoppers.</summary>
+    public static RouteGroupBuilder MapCustomer(this WebApplication app) =>
+        app.MapGroup("/store/me").RequireAuthorization(CustomerPolicy);
+
+    public static bool IsStaff(this ClaimsPrincipal user) => user.HasClaim(StaffClaim, "true");
+
+    /// <summary>The signed-in user's id, or null when anonymous.</summary>
+    public static Guid? UserId(this ClaimsPrincipal user) =>
+        Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
 }
 
 /// <summary>Registered policies as usual, plus <c>any:a|b</c> names from <see cref="Permissions.AnyOf"/>, built on first use.</summary>

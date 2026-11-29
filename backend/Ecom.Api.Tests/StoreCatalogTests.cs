@@ -236,6 +236,30 @@ public class StoreCatalogTests(ApiFactory f)
     }
 
     [Fact]
+    public async Task Products_AttrKeysDifferingOnlyByCase_400()
+    {
+        var o = await Owner();
+        var k = Key();
+        await NewType(o, Attr(k, "Text"));
+        var upper = k.ToUpperInvariant();
+        await List($"attr[{k}]=a&attr[{upper}]=b", HttpStatusCode.BadRequest);
+        await List($"attr[{upper}]=a&attr[{k}]=b", HttpStatusCode.BadRequest);
+        await List($"attr[{k}]=a&attr[{k}]=b"); // the same key twice is an OR, still fine
+    }
+
+    [Fact]
+    public async Task Products_NoVariants_PriceFromNull()
+    {
+        var o = await Owner();
+        var type = await NewType(o); var cat = await Cat(o);
+        var id = (await Prod(o, type, cat.Id)).GetProperty("id").GetGuid();
+        await OrderHelpers.Db(f, db => Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ExecuteDeleteAsync(
+            db.ProductVariants.Where(v => v.ProductId == id)));
+        var item = (await List($"category={cat.Slug}")).GetProperty("items")[0];
+        Assert.Equal(JsonValueKind.Null, item.GetProperty("priceFrom").ValueKind);
+    }
+
+    [Fact]
     public async Task Products_PrivateAttr_NotFilterable_NotReturned()
     {
         var o = await Owner();

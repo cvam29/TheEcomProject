@@ -3,12 +3,15 @@ using Ecom.Api.Common;
 using Ecom.Api.Data;
 using Ecom.Api.Data.Seed;
 using Ecom.Api.Features.Catalog;
+using Ecom.Api.Features.Customers;
 using Ecom.Api.Features.Discounts;
+using Ecom.Api.Features.Orders;
 using Ecom.Api.Features.Staff;
 using Ecom.Api.Features.Uploads;
 using Azure.Storage.Blobs;
 using Ecom.Api.Features.StoreSettings;
 using Microsoft.EntityFrameworkCore;
+using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using Scalar.AspNetCore;
@@ -28,7 +31,10 @@ builder.Services.AddOptions<StoreOptions>().Bind(builder.Configuration.GetSectio
     if (!string.IsNullOrWhiteSpace(csv))
         o.PaymentMethods = csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     if (string.IsNullOrWhiteSpace(o.Gstin)) o.Gstin = null;
-});
+}).Validate(o => o.Gstin is null || (o.Gstin.Length >= 2 && o.Gstin[..2] == o.StateCode),
+    "Store:StateCode must equal the first two digits of Store:Gstin").ValidateOnStart();
+// Enums travel as names only: an integer or undefined value is a 400, never a stored out-of-range enum.
+builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false)));
 // Not Bind(): the binder would append a JSON array to the default rates. Env vars give CSV (Tax__GstRates=0,5,18,40),
 // appsettings a JSON array; either replaces the defaults.
 builder.Services.AddOptions<TaxOptions>().Configure(o =>
@@ -83,6 +89,8 @@ app.MapOpenApi();
 if (app.Environment.IsDevelopment()) app.MapScalarApiReference();
 StoreSettingsEndpoints.Map(app);
 StoreCatalogEndpoints.Map(app);
+StoreOrderEndpoints.Map(app);
+AddressEndpoints.Map(app);
 app.MapGroup("/auth").MapIdentityApi<AppUser>();
 
 var admin = app.MapAdmin();
@@ -94,6 +102,7 @@ ProductTypeEndpoints.Map(admin);
 ProductEndpoints.Map(admin);
 CollectionEndpoints.Map(admin);
 DiscountEndpoints.Map(admin);
+OrderEndpoints.Map(admin);
 UploadEndpoints.Map(admin);
 
 app.Run();

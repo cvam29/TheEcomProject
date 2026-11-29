@@ -183,4 +183,15 @@ public class DiscountEndpointTests(ApiFactory f)
         Assert.Equal("UsedUp", Status(usedUp));
         Assert.Equal("Inactive", Status(inactive));
     }
+
+    [Fact]
+    public async Task Create_IntegerOrUndefinedType_400()
+    {
+        var o = await Owner();
+        foreach (var type in new object[] { 7, 0, "7", "Bogus" })
+            Assert.Equal(HttpStatusCode.BadRequest, (await Post(o, new { code = NewCode(), type, value = 10 })).StatusCode);
+        var d = await Created(o, new { code = NewCode(), type = "Fixed", value = 10 });
+        Assert.Equal("Fixed", d.GetProperty("type").GetString()); // still serialised as a name
+        Assert.Equal("Active", d.GetProperty("status").GetString());
+    }
 }

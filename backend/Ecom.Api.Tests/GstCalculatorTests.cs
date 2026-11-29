@@ -105,4 +105,67 @@ public class GstCalculatorTests
         var o = GstCalculator.ForOrder([(0m, 18m)], 0m, 0m, true, true);
         Assert.Equal(0m, o.Total);
     }
+
+    [Fact]
+    public void ForOrder_NearFullDiscount_SevenUnevenLines_NoNegativeLine()
+    {
+        // the last line is free (0.00): plain "round, remainder to last" would give it a -0.01 discount
+        (decimal, decimal)[] lines = [(499.99m, 18m), (1.23m, 5m), (87.50m, 18m), (0.37m, 0m), (650.00m, 40m), (619.99m, 18m), (0.00m, 5m)];
+        AssertWithinLines(lines, lines.Sum(l => l.Item1) - 0.01m);
+    }
+
+    [Theory]
+    [InlineData("496.57,248.83,0.08,0.04,194.53,407.82,8.53", "1356.14")]
+    [InlineData("477.20,227.32,10.99,0.04,214.34,0.04,0.06", "929.88")]
+    [InlineData("9.70,4,8.63,36.13,0.01,2.36,0.08", "60.78")]
+    [InlineData("7.66,434.21,525.93,804.22,5.18,179.86,2.31", "1959.16")]
+    public void ForOrder_NearFullDiscount_LastLineNeverOverDiscounted(string totals, string discount) =>
+        AssertWithinLines(totals.Split(',').Select(t => (decimal.Parse(t), 18m)).ToArray(), decimal.Parse(discount));
+
+    [Fact]
+    public void ForOrder_RandomizedNearFullDiscount_NoLineOutOfRange()
+    {
+        var rnd = new Random(7);
+        for (var i = 0; i < 2000; i++)
+        {
+            var lines = Enumerable.Range(0, rnd.Next(1, 9))
+                .Select(_ => ((decimal)rnd.Next(0, 3) switch { 0 => rnd.Next(0, 10), 1 => rnd.Next(1, 1000), _ => rnd.Next(1, 100000) } / 100m, 18m)).ToArray();
+            var sum = lines.Sum(l => l.Item1);
+            AssertWithinLines(lines, Math.Max(0m, sum - rnd.Next(0, 40) / 100m));
+        }
+    }
+
+    private static void AssertWithinLines((decimal LineTotal, decimal Rate)[] lines, decimal discount)
+    {
+        var o = GstCalculator.ForOrder(lines, discount, 0m, true, true);
+        Assert.Equal(discount, o.Lines.Sum(l => l.LineDiscount));
+        for (var j = 0; j < lines.Length; j++)
+        {
+            Assert.InRange(o.Lines[j].LineDiscount, 0m, lines[j].LineTotal);
+            var t = o.Lines[j].Tax;
+            Assert.Equal(lines[j].LineTotal - o.Lines[j].LineDiscount, t.Taxable + t.Cgst + t.Sgst + t.Igst);
+            Assert.True(t.Taxable >= 0 && t.Cgst >= 0, $"line {j} negative");
+        }
+        Assert.Equal(lines.Sum(l => l.LineTotal) - discount, o.Total);
+    }
+
+    [Theory]
+    [InlineData("-0.01", "18")]
+    [InlineData("100", "-1")]
+    public void ForLine_Negative_Throws(string value, string rate) =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => GstCalculator.ForLine(decimal.Parse(value), decimal.Parse(rate), true));
+
+    [Fact]
+    public void ForOrder_NegativeLineOrRate_Throws()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => GstCalculator.ForOrder([(100m, 18m), (-1m, 18m)], 0m, 0m, true, true));
+        Assert.Throws<ArgumentOutOfRangeException>(() => GstCalculator.ForOrder([(100m, -5m)], 0m, 0m, true, false));
+    }
+
+    [Fact]
+    public void ForOrder_ZeroTotalsSeveralLines_NoDivideByZero()
+    {
+        var o = GstCalculator.ForOrder([(0m, 18m), (0m, 5m)], 0m, 0m, true, true);
+        Assert.All(o.Lines, l => Assert.Equal(0m, l.LineDiscount));
+    }
 }

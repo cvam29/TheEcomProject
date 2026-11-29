@@ -10,7 +10,7 @@ public static class AmountInWords
     /// <summary>Indian numbering (thousand, lakh, crore) with paise, e.g. "Rupees one lakh and eighty only".</summary>
     public static string Rupees(decimal amount)
     {
-        if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount));
+        if (amount is < 0 or > 9_999_999_999.99m) throw new ArgumentOutOfRangeException(nameof(amount), "Amount must be between 0 and 9,999,999,999.99 (numeric(12,2)).");
         var total = (long)Math.Round(amount * 100m, MidpointRounding.AwayFromZero);
         var rupees = total / 100;
         var paise = (int)(total % 100);

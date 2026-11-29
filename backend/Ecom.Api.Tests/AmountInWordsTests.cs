@@ -33,4 +33,12 @@ public class AmountInWordsTests
         Assert.Equal("27-28", IndiaTime.FinancialYear(d));
         Assert.Equal("26-27", IndiaTime.FinancialYear(new DateOnly(2027, 3, 31)));
     }
+
+    [Fact]
+    public void AmountInWords_AboveNumeric12_2_Throws()
+    {
+        Assert.StartsWith("Rupees nine hundred and ninety-nine crore", AmountInWords.Rupees(9_999_999_999.99m));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AmountInWords.Rupees(10_000_000_000m));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AmountInWords.Rupees(decimal.MaxValue));
+    }
 }
