@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { DEMO_PASSWORD, loginAs } from "./helpers";
+import { createStaffWith, DEMO_PASSWORD, loginAs } from "./helpers";
 
 async function submitLogin(page: import("@playwright/test").Page, email: string, password: string) {
   await page.goto("/login");
@@ -22,11 +22,14 @@ test("login_page_shows_store_name", async ({ page }) => {
 });
 
 test("wrong_password_shows_error", async ({ page }) => {
-  await submitLogin(page, "owner@demo.local", "wrong-password");
+  // Its own account: while a failed attempt is being saved, a correct login for the same account can be refused,
+  // and other tests log in as the owner in parallel.
+  const email = await createStaffWith([]);
+  await submitLogin(page, email, "wrong-password");
   await expect(page.getByRole("alert").filter({ hasText: "Email or password is incorrect." })).toBeVisible();
   await expect(page).toHaveURL("/login");
   const main = page.getByRole("main");
-  await expect(main.getByLabel("Email")).toHaveValue("owner@demo.local");
+  await expect(main.getByLabel("Email")).toHaveValue(email);
   for (const field of [main.getByLabel("Email"), main.getByLabel("Password")]) {
     await expect(field).toHaveAttribute("aria-invalid", "true");
     await expect(field).toHaveAttribute("aria-describedby", "login-error");

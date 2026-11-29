@@ -1,4 +1,3 @@
-import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { api } from "@/lib/api";
 import { requirePermission } from "@/lib/auth";
@@ -6,7 +5,8 @@ import { PageHeader } from "@/components/ui/page-header";
 import { updateStaff } from "../actions";
 import { StaffForm } from "../staff-form";
 
-async function Content({ params }: PageProps<"/staff/[id]">) {
+// No <Suspense>: the page is in the first HTML and shows without JavaScript (the layout sets instant = false).
+export default async function EditStaffPage({ params }: PageProps<"/staff/[id]">) {
   await requirePermission("staff.manage");
   const { id } = await params;
   const [{ data: staff }, { data: roles = [] }] = await Promise.all([
@@ -23,14 +23,5 @@ async function Content({ params }: PageProps<"/staff/[id]">) {
         staff={staff}
       />
     </div>
-  );
-}
-
-// Request-time content streams behind its own boundary (Cache Components instant navigation).
-export default function EditStaffPage(props: PageProps<"/staff/[id]">) {
-  return (
-    <Suspense fallback={null}>
-      <Content {...props} />
-    </Suspense>
   );
 }

@@ -21,6 +21,13 @@
   --success: #067647;
   --success-tint: #ecfdf3;
   --focus: var(--brand-accent); /* drawn with a 1px ink edge, see :focus-visible below */
+  /* Quiet chrome (spec 7.3): one neutral ramp from the brand ink and canvas. check-brand.mjs reads the --rail and --mark-tint percentages. */
+  --rail: color-mix(in srgb, var(--brand-ink) 4%, var(--brand-canvas)); /* sidebar and mobile top bar */
+  --line: color-mix(in srgb, var(--brand-ink) 10%, transparent); /* hairlines */
+  --line-strong: color-mix(in srgb, var(--brand-ink) 18%, transparent);
+  --hover: color-mix(in srgb, var(--brand-ink) 5%, transparent);
+  --mark-tint: color-mix(in srgb, var(--brand-panel) 10%, var(--surface)); /* avatar background */
+  --lift: 0 1px 2px color-mix(in srgb, var(--brand-ink) 6%, transparent); /* the one small shadow */
 
   --background: var(--canvas);
   --foreground: var(--ink);
@@ -40,13 +47,13 @@
   --input: var(--ink-muted);
   --ring: var(--focus);
   --radius: 0.5rem;
-  --sidebar: var(--brand-panel);
-  --sidebar-foreground: var(--brand-panel-ink);
+  --sidebar: var(--rail);
+  --sidebar-foreground: var(--ink);
   --sidebar-primary: var(--brand-accent);
   --sidebar-primary-foreground: var(--brand-accent-ink);
-  --sidebar-accent: color-mix(in srgb, var(--brand-panel-ink) 10%, var(--brand-panel));
-  --sidebar-accent-foreground: var(--brand-panel-ink);
-  --sidebar-border: color-mix(in srgb, var(--brand-panel-ink) 20%, var(--brand-panel));
+  --sidebar-accent: var(--hover);
+  --sidebar-accent-foreground: var(--ink);
+  --sidebar-border: var(--line);
   --sidebar-ring: var(--focus);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
@@ -68,6 +75,12 @@
   --color-danger-tint: var(--danger-tint);
   --color-success: var(--success);
   --color-success-tint: var(--success-tint);
+  --color-rail: var(--rail);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-hover: var(--hover);
+  --color-mark-tint: var(--mark-tint);
+  --shadow-lift: var(--lift);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-sidebar-ring: var(--sidebar-ring);
