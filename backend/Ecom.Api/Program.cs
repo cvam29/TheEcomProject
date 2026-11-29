@@ -6,6 +6,7 @@ using Ecom.Api.Features.Catalog;
 using Ecom.Api.Features.Customers;
 using Ecom.Api.Features.Dashboard;
 using Ecom.Api.Features.Discounts;
+using Ecom.Api.Features.Invoices;
 using Ecom.Api.Features.Orders;
 using Ecom.Api.Features.Staff;
 using Ecom.Api.Features.Uploads;
@@ -44,7 +45,11 @@ builder.Services.AddOptions<TaxOptions>().Configure(o =>
     var items = section.GetChildren().Select(c => c.Value).Concat(section.Value?.Split(',') ?? [])
         .Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => decimal.Parse(x!.Trim(), System.Globalization.CultureInfo.InvariantCulture)).ToArray();
     if (items.Length > 0) o.GstRates = items;
-});
+    // Scalars by hand too, since this replaces Bind().
+    if (builder.Configuration["Tax:InvoicePrefix"]?.Trim() is { Length: > 0 } inv) o.InvoicePrefix = inv;
+    if (builder.Configuration["Tax:CreditNotePrefix"]?.Trim() is { Length: > 0 } cn) o.CreditNotePrefix = cn;
+}).Validate(o => o.PrefixesValid(),
+    "Tax:InvoicePrefix and Tax:CreditNotePrefix must differ and be 1-4 letters, digits or '-' (an invoice number is at most 16 characters)").ValidateOnStart();
 // Built on first use, so an API without blob storage still starts.
 builder.Services.AddSingleton(sp => new BlobServiceClient(sp.GetRequiredService<IConfiguration>()["Blob:ConnectionString"]
     ?? throw new InvalidOperationException("Blob:ConnectionString is not set")));
@@ -106,6 +111,7 @@ CollectionEndpoints.Map(admin);
 DiscountEndpoints.Map(admin);
 OrderEndpoints.Map(admin);
 AdminOrderEndpoints.Map(admin);
+InvoiceEndpoints.Map(app, admin);
 CustomerEndpoints.Map(admin);
 DashboardEndpoints.Map(admin);
 UploadEndpoints.Map(admin);

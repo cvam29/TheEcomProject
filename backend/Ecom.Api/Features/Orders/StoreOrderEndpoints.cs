@@ -7,6 +7,7 @@ using Ecom.Api.Auth;
 using Ecom.Api.Common;
 using Ecom.Api.Data;
 using Ecom.Api.Features.Customers;
+using Ecom.Api.Features.Invoices;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -24,7 +25,8 @@ public record OrderTaxDto(decimal TaxableTotal, decimal CgstTotal, decimal SgstT
 public record OrderDetail(string Number, DateTimeOffset CreatedAt, string Email, OrderStatus Status, PaymentStatus PaymentStatus, string PaymentMethod,
     List<OrderLineDto> Lines, decimal Subtotal, string? DiscountCode, decimal DiscountTotal, decimal ShippingTotal, decimal Total,
     decimal AmountPaid, decimal AmountRefunded, decimal ReturnedTotal, decimal BalanceDue,
-    ShippingAddress ShippingAddress, string? BuyerGstin, string PlaceOfSupply, OrderTaxDto Tax, string? UpiLink = null);
+    ShippingAddress ShippingAddress, string? BuyerGstin, string PlaceOfSupply, OrderTaxDto Tax, string? UpiLink = null,
+    InvoiceRef? Invoice = null);
 public record OrderSummary(string Number, DateTimeOffset CreatedAt, OrderStatus Status, PaymentStatus PaymentStatus, decimal Total, decimal BalanceDue, int ItemCount);
 
 /// <summary>Storefront checkout (spec §7.2 "Pricing", "Guest checkout", §7.7): quote, place order, guest lookup and the customer's own orders.</summary>
@@ -48,7 +50,9 @@ public static partial class StoreOrderEndpoints
         app.MapGet("/store/orders/{number}", async (string number, string? token, AppDbContext db, IOptions<StoreOptions> store) =>
         {
             var o = await db.Orders.AsNoTracking().Include(x => x.Lines).FirstOrDefaultAsync(x => x.Number == number);
-            return o is not null && TokenMatches(o.AccessToken, token) ? Results.Ok(Detail(o) with { UpiLink = UpiLink.Of(o, store.Value) }) : Results.NotFound();
+            return o is not null && TokenMatches(o.AccessToken, token)
+                ? Results.Ok(Detail(o) with { UpiLink = UpiLink.Of(o, store.Value), Invoice = await InvoiceEndpoints.RefAsync(db, o.Id) })
+                : Results.NotFound();
         });
 
         var me = app.MapCustomer();
@@ -68,7 +72,8 @@ public static partial class StoreOrderEndpoints
         {
             var uid = user.UserId();
             var o = await db.Orders.AsNoTracking().Include(x => x.Lines).FirstOrDefaultAsync(x => x.Number == number && x.UserId == uid);
-            return o is null ? Results.NotFound() : Results.Ok(Detail(o) with { UpiLink = UpiLink.Of(o, store.Value) });
+            return o is null ? Results.NotFound()
+                : Results.Ok(Detail(o) with { UpiLink = UpiLink.Of(o, store.Value), Invoice = await InvoiceEndpoints.RefAsync(db, o.Id) });
         });
     }
 

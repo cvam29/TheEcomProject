@@ -90,7 +90,8 @@ public static class DiscountEndpoints
         if (r.MaxUses is < 1) return Problems.Invalid("maxUses", "Max uses must be at least 1");
         if (r.StartsAt is { } s && r.EndsAt is { } e && e <= s) return Problems.Invalid("endsAt", "End must be after start");
         d.Code = code; d.Type = type; d.Value = value; d.MinSubtotal = min;
-        d.StartsAt = r.StartsAt; d.EndsAt = r.EndsAt; d.MaxUses = r.MaxUses; d.IsActive = r.IsActive ?? d.IsActive;
+        // Npgsql writes timestamptz only from offset 0; the admin sends IST (+05:30). Same instant either way.
+        d.StartsAt = r.StartsAt?.ToUniversalTime(); d.EndsAt = r.EndsAt?.ToUniversalTime(); d.MaxUses = r.MaxUses; d.IsActive = r.IsActive ?? d.IsActive;
         return null;
     }
 
