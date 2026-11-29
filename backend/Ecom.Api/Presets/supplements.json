@@ -16,5 +16,96 @@
     { "name": "Vitamins", "slug": "vitamins" },
     { "name": "Pre and Post Workout", "slug": "pre-post-workout" }
   ],
-  "products": []
+  "products": [
+    {
+      "type": "Supplement",
+      "category": "whey-protein",
+      "name": "Whey Protein Isolate",
+      "slug": "whey-protein-isolate",
+      "description": "<p>Fast-absorbing <strong>whey isolate</strong> for recovery.</p>",
+      "hsnCode": "2106",
+      "gstRate": 18,
+      "attributes": {
+        "brand": "Demo Nutrition",
+        "goal": "Muscle gain",
+        "diet": "Veg",
+        "servings": 30
+      },
+      "variants": [
+        {
+          "sku": "WPI-1KG-CHOC",
+          "name": "1 kg Chocolate",
+          "options": {
+            "Size": "1 kg",
+            "Flavour": "Chocolate"
+          },
+          "price": 3499,
+          "stock": 25,
+          "compareAtPrice": 3999
+        },
+        {
+          "sku": "WPI-2KG-CHOC",
+          "name": "2 kg Chocolate",
+          "options": {
+            "Size": "2 kg",
+            "Flavour": "Chocolate"
+          },
+          "price": 6499,
+          "stock": 12
+        }
+      ]
+    },
+    {
+      "type": "Supplement",
+      "category": "vitamins",
+      "name": "Daily Multivitamin",
+      "slug": "daily-multivitamin",
+      "description": "<p>One tablet a day for <em>general health</em>.</p>",
+      "hsnCode": "2106",
+      "gstRate": 18,
+      "attributes": {
+        "brand": "Demo Nutrition",
+        "goal": "General health",
+        "diet": "Veg",
+        "servings": 60
+      },
+      "variants": [
+        {
+          "sku": "MV-60",
+          "name": "60 tablets",
+          "options": {
+            "Pack": "60"
+          },
+          "price": 599,
+          "stock": 100
+        }
+      ]
+    },
+    {
+      "type": "Supplement",
+      "category": "pre-post-workout",
+      "name": "Pre-Workout Energy",
+      "slug": "pre-workout-energy",
+      "description": "<p>Clean energy before training.</p>",
+      "hsnCode": "2106",
+      "gstRate": 18,
+      "attributes": {
+        "brand": "Demo Nutrition",
+        "goal": "Energy",
+        "diet": "Veg",
+        "servings": 25
+      },
+      "variants": [
+        {
+          "sku": "PRE-250",
+          "name": "250 g Citrus",
+          "options": {
+            "Size": "250 g"
+          },
+          "price": 1299,
+          "stock": 3
+        }
+      ]
+    }
+  ]
 }

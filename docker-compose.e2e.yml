@@ -22,6 +22,7 @@ services:
       Logging__LogLevel__Microsoft.EntityFrameworkCore: Warning # no SQL in the logs
       Api__Key: e2e-key
       Seed__DemoUsers: "true"
+      Seed__Preset: supplements
       Blob__PublicBaseUrl: http://localhost:20000/devstoreaccount1
       RateLimit__PermitLimit: "100000"
       # Same GST store as ApiFactory.Defaults

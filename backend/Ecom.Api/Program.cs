@@ -4,6 +4,8 @@ using Ecom.Api.Data;
 using Ecom.Api.Data.Seed;
 using Ecom.Api.Features.Catalog;
 using Ecom.Api.Features.Staff;
+using Ecom.Api.Features.Uploads;
+using Azure.Storage.Blobs;
 using Ecom.Api.Features.StoreSettings;
 using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
@@ -24,6 +26,16 @@ builder.Services.AddOptions<StoreOptions>().Bind(builder.Configuration.GetSectio
         o.PaymentMethods = csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     if (string.IsNullOrWhiteSpace(o.Gstin)) o.Gstin = null;
 });
+builder.Services.AddOptions<TaxOptions>().Bind(builder.Configuration.GetSection("Tax")).PostConfigure(o =>
+{
+    var csv = builder.Configuration["Tax:GstRates"]; // Tax__GstRates=0,5,18,40
+    if (!string.IsNullOrWhiteSpace(csv))
+        o.GstRates = csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(x => decimal.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+});
+// Built on first use, so an API without blob storage still starts.
+builder.Services.AddSingleton(sp => new BlobServiceClient(sp.GetRequiredService<IConfiguration>()["Blob:ConnectionString"]
+    ?? throw new InvalidOperationException("Blob:ConnectionString is not set")));
 builder.Services.AddAuth();
 
 var app = builder.Build();
@@ -54,6 +66,8 @@ StaffEndpoints.Map(admin);
 RoleEndpoints.Map(admin);
 CategoryEndpoints.Map(admin);
 ProductTypeEndpoints.Map(admin);
+ProductEndpoints.Map(admin);
+UploadEndpoints.Map(admin);
 
 app.Run();
 

@@ -76,17 +76,18 @@ public static partial class CategoryEndpoints
             var cat = await db.Categories.FindAsync(id);
             if (cat is null) return Results.NotFound();
             if (await db.Categories.AnyAsync(c => c.ParentId == id)) return Problems.Conflict("in_use", "This category has sub-categories");
-            // M3 adds: and not while products use it.
+            if (await db.Products.AnyAsync(p => p.CategoryId == id)) return Problems.Conflict("in_use", "Products use this category");
             db.Categories.Remove(cat);
             await db.SaveChangesAsync();
             return Results.NoContent();
         }).RequireAuthorization(manage);
 
-        // SortOrder = position in ids. ponytail: keeping ids within one parent is the caller's job.
+        // SortOrder = position in ids; all ids must be siblings.
         g.MapPost("/reorder", async (IdsRequest req, AppDbContext db) =>
         {
             var cats = await db.Categories.Where(c => req.Ids.Contains(c.Id)).ToDictionaryAsync(c => c.Id);
             if (cats.Count != req.Ids.Distinct().Count()) return Problems.Invalid("ids", "Unknown category id");
+            if (cats.Values.Select(x => x.ParentId).Distinct().Count() > 1) return Problems.Invalid("ids", "Categories must share the same parent");
             for (var i = 0; i < req.Ids.Length; i++) cats[req.Ids[i]].SortOrder = i;
             await db.SaveChangesAsync();
             return Results.NoContent();
