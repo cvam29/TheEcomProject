@@ -22,6 +22,9 @@ const MESSAGES = {
   "collection-created": "Collection created.",
   "collection-saved": "Collection saved.",
   "collection-deleted": "Collection deleted.",
+  "discount-created": "Discount created.",
+  "discount-saved": "Discount saved.",
+  "discount-deleted": "Discount deleted.",
 };
 
 export type Flash = keyof typeof MESSAGES;
