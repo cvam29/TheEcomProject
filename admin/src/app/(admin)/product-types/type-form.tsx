@@ -3,6 +3,7 @@
 import { useActionState, type ReactNode } from "react";
 import Link from "next/link";
 import { ActionForm, type FormState } from "@/components/action-form";
+import { DeleteCard } from "@/components/delete-card";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
@@ -11,7 +12,7 @@ import { Notice } from "@/components/ui/notice";
 
 type Props = {
   action: (s: FormState, f: FormData) => Promise<FormState>;
-  onDelete?: () => Promise<FormState>;
+  onDelete?: (s: FormState) => Promise<FormState>;
   type?: { name: string; productCount: number };
   /** Rendered between the name form and the delete card (the attributes list has its own forms, so it can't sit inside this one). */
   attributes?: ReactNode;
@@ -19,7 +20,6 @@ type Props = {
 
 export function TypeForm({ action, onDelete, type, attributes }: Props) {
   const [state, formAction, pending] = useActionState(action, {});
-  const [del, deleteAction, deleting] = useActionState(async () => onDelete!(), {});
   return (
     <div className="grid gap-6">
       <ActionForm action={formAction}>
@@ -46,22 +46,7 @@ export function TypeForm({ action, onDelete, type, attributes }: Props) {
         </FormPage>
       </ActionForm>
       {attributes}
-      {onDelete && (
-        <form action={deleteAction}>
-          <Card>
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <h2 className="text-[15px] font-semibold">Delete product type</h2>
-                <p className="text-[13px] text-ink-muted">Move its products to another type first.</p>
-              </div>
-              <Button type="submit" variant="danger" pending={deleting} pendingLabel="Deleting…">
-                Delete product type
-              </Button>
-            </div>
-            {del.error && <Notice tone="danger">{del.error}</Notice>}
-          </Card>
-        </form>
-      )}
+      {onDelete && <DeleteCard action={onDelete} label="Delete product type" help="Move its products to another type first." />}
     </div>
   );
 }

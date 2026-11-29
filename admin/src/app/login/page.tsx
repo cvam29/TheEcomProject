@@ -35,10 +35,6 @@ function Panel({ s }: { s: Settings | null }) {
   );
 }
 
-// Render the whole page per request, store details included, so they are in the first HTML (no JS needed).
-// `instant = false` opts this route out of the static-shell requirement that would force them behind <Suspense>.
-export const instant = false;
-
 export default async function LoginPage() {
   const s = await getSettings();
   return (

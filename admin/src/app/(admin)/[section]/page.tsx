@@ -5,7 +5,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { NAV } from "../nav";
 
 // Placeholder for screens later modules add; a real page at e.g. (admin)/products wins over this route.
-// No <Suspense>: the page is in the first HTML and shows without JavaScript (the layout sets instant = false).
+// No <Suspense>: the page is in the first HTML and shows without JavaScript.
 export default async function Placeholder({ params }: PageProps<"/[section]">) {
   const { section } = await params;
   const item = NAV.find((i) => i.href === `/${section}`);

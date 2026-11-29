@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import Link from "next/link";
 import { ActionForm, type FormState } from "@/components/action-form";
+import { DeleteCard } from "@/components/delete-card";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -12,14 +13,13 @@ import { Notice } from "@/components/ui/notice";
 
 type Props = {
   action: (s: FormState, f: FormData) => Promise<FormState>;
-  onDelete?: () => Promise<FormState>;
+  onDelete?: (s: FormState) => Promise<FormState>;
   parents: { id: string; label: string }[];
   category?: { name: string; slug: string; parentId: string | null; description: string | null; imageUrl: string | null; isActive: boolean };
 };
 
 export function CategoryForm({ action, onDelete, parents, category }: Props) {
   const [state, formAction, pending] = useActionState(action, {});
-  const [del, deleteAction, deleting] = useActionState(async () => onDelete!(), {});
   const fieldError = (name: string) => (state.field === name ? state.error : undefined);
   return (
     <div className="grid max-w-[640px] gap-6">
@@ -65,22 +65,7 @@ export function CategoryForm({ action, onDelete, parents, category }: Props) {
           </Card>
         </FormPage>
       </ActionForm>
-      {onDelete && (
-        <form action={deleteAction}>
-          <Card>
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <h2 className="text-[15px] font-semibold">Delete category</h2>
-                <p className="text-[13px] text-ink-muted">Move its sub-categories elsewhere first.</p>
-              </div>
-              <Button type="submit" variant="danger" pending={deleting} pendingLabel="Deleting…">
-                Delete category
-              </Button>
-            </div>
-            {del.error && <Notice tone="danger">{del.error}</Notice>}
-          </Card>
-        </form>
-      )}
+      {onDelete && <DeleteCard action={onDelete} label="Delete category" help="Move its sub-categories elsewhere first." />}
     </div>
   );
 }

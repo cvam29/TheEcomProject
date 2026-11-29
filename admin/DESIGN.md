@@ -11,7 +11,7 @@ The look is spec 7.3, drawn in `docs/mockups/admin-redesign.html` (open it and n
 - **Forms:** cards per group, a side column for status-like settings, Save and Cancel at the top right of the page (`FormPage`), so a long form never hides them. Forms submit without JavaScript (`ActionForm`).
 - **Motion** (Motion for React, `motion/react`, in client components under `src/components/motion/` only): the nav pill slides between items, menus and the saved toast fade and rise, and a page fades in once when its path changes. Switching tabs (a search param) doesn't replay it. Everything respects reduced motion.
 - **Visible without JavaScript:** every page is rendered on the server and fully visible with JavaScript off. Motion only animates what is already on screen: nothing starts at `opacity: 0` (or hidden, or off-screen) in the server HTML. Animations start from effects, after hydration.
-- **No `<Suspense>` around request-time data** in signed-in pages or the layout. Write a page as `export default async function` that awaits its data. A boundary streams its content as a hidden block that React's inline script reveals, so with JavaScript off it never shows. The layout sets `export const instant = false` so Cache Components doesn't demand a static shell. In `next dev` the overlay flags these pages as "blocking route"; that is expected.
+- **No `<Suspense>` around request-time data** in signed-in pages or the layout. Write a page as `export default async function` that awaits its data. A boundary streams its content as a hidden block that React's inline script reveals, so with JavaScript off it never shows. - **No Cache Components** (`cacheComponents` is off in `next.config.ts`). With it on, every route is partially prerendered, and a form posted without JavaScript is answered by resuming the static shell, which drops the `useActionState` result: the page comes back as if nothing was posted, so errors, the delete card's reason and the product form's "Add variant" never show. Signed-in pages read cookies, so they render per request anyway.
 - **No CDN scripts.** Icons come from `lucide-react`.
 - **Copy:** active verbs ("Create role", "Save changes"), pending labels in -ing form ("Saving…"). Empty states are one sentence that says what to do. No arrows on buttons, no middle-dot strings.
 
@@ -34,7 +34,7 @@ Focus is global: every focusable element gets the accent ring with a 1px ink edg
 ## Layout of a screen
 Signed-in pages render inside the shell (`src/app/(admin)/layout.tsx`), in a 1080px column, wrapped by `template.tsx` (the page fade).
 - **List:** `<div className="grid gap-6">`, then `PageHeader` (title, one-line description, primary "New …" action with a `Plus` icon), `FlashNotice`, `DataTable` with an `EmptyState` and a `footer` (count and pager).
-- **Create/edit:** `FormPage` inside `ActionForm`: back link, title, Cancel and Save top right, then Cards. A danger zone (delete) is its own Card in its own form, after the main form.
+- **Create/edit:** `FormPage` inside `ActionForm`: back link, title, Cancel and Save top right, then Cards. A danger zone (delete) is a `DeleteCard` after the main form.
 - **Detail with sections:** `Tabs` under the header (`FormPage tabs={…}`), one view per `?tab=`.
 
 ## Navigation (`src/app/(admin)/nav.ts`)
@@ -123,6 +123,13 @@ const { tab } = await searchParams;
 **Row actions and `rowHref` (caveat):** the row link's `::after` overlay covers the whole row, so it takes every click in the row, including clicks on buttons, links and inputs in other cells. For a row action (e.g. "Remove" in a collection's product list):
 - preferred: leave out `rowHref` and link the name explicitly in its cell, so nothing overlays the action;
 - or keep `rowHref` and lift the action's cell above the overlay with `className: "relative z-10"` on that column (never on the first column: a positioned first cell would become the overlay's box). The lifted cell, padding included, no longer opens the row.
+
+**DeleteCard** (`src/components/delete-card.tsx`): the danger zone. Pass the **bound Server Action** (`deleteCategory.bind(null, id)`), never a client closure: it goes straight to `useActionState`, so the form is a real POST and deleting (and the API's 409 reason) works without JavaScript.
+```tsx
+{onDelete && <DeleteCard action={onDelete} label="Delete category" help="Move its sub-categories elsewhere first." />}
+```
+
+**Failures of plain form posts** (reorder buttons, bulk status): the action redirects with `withFailure(path, response.status)` (`lib/flash.ts`) and the page shows `failureMessage(searchParams.failed)` in a danger `Notice`. A 403 reads as a permission problem. Form actions pass the status to `formError(error, response.status)` for the same reason.
 
 **EmptyState**: one sentence that says what to do, plus the primary action.
 

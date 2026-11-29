@@ -1,23 +1,24 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { can, requirePermission } from "@/lib/auth";
-import { flashMessage } from "@/lib/flash";
+import { failureMessage, flashMessage } from "@/lib/flash";
 import { buttonVariants } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/data-table";
 import { EmptyState } from "@/components/ui/empty-state";
-import { FlashNotice } from "@/components/ui/notice";
+import { FlashNotice, Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusDot } from "@/components/ui/status-dot";
 import { MoveButtons } from "@/components/move-buttons";
 import { reorderCategories } from "./actions";
 import { categoryRows, type Row } from "./data";
 
-// No <Suspense>: the page is in the first HTML and shows without JavaScript (the layout sets instant = false).
+// No <Suspense>: the page is in the first HTML and shows without JavaScript.
 export default async function CategoriesPage({ searchParams }: PageProps<"/categories">) {
   const me = await requirePermission(["categories.view", "categories.manage"]);
   const manage = can(me, "categories.manage"); // a hint: the API enforces
   const rows = await categoryRows();
-  const { saved } = await searchParams;
+  const { saved, failed } = await searchParams;
+  const failure = failureMessage(failed);
   const newCategory = (
     <Link href="/categories/new" className={buttonVariants({ variant: "primary" })}>
       <Plus aria-hidden strokeWidth={1.5} />
@@ -28,6 +29,7 @@ export default async function CategoriesPage({ searchParams }: PageProps<"/categ
     <div className="grid gap-6">
       <PageHeader title="Categories" description="How products are grouped in the storefront" actions={manage && newCategory} />
       <FlashNotice message={flashMessage(saved)} />
+      {failure && <Notice tone="danger">{failure}</Notice>}
       <DataTable
         rows={rows}
         rowKey={(r) => r.id}

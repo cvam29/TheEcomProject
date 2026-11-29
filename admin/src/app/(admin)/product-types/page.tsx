@@ -9,7 +9,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { FlashNotice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 
-// No <Suspense>: the page is in the first HTML and shows without JavaScript (the layout sets instant = false).
+// No <Suspense>: the page is in the first HTML and shows without JavaScript.
 export default async function ProductTypesPage({ searchParams }: PageProps<"/product-types">) {
   await requirePermission("settings.manage");
   const { data: types = [] } = await api().GET("/admin/product-types");

@@ -5,8 +5,6 @@ const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR ?? ".next",
   // The dev-only "N" badge defaults to bottom-left, on top of the sidebar's Log out button.
   devIndicators: { position: "bottom-right" },
-  cacheComponents: true,
-  partialPrefetching: true,
   turbopack: {
     rules: {
       "*.css": {

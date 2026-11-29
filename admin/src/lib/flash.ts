@@ -24,3 +24,15 @@ export const withFlash = (path: string, flash: Flash) => `${path}?saved=${flash}
 /** Only known codes show anything, so the URL can't inject text. */
 export const flashMessage = (saved: unknown) =>
   typeof saved === "string" && Object.hasOwn(MESSAGES, saved) ? MESSAGES[saved as Flash] : undefined;
+
+// The no-JavaScript-safe failure notice for plain form posts that redirect (reorder, bulk status): `?failed=<code>`,
+// rendered by the page as a danger Notice. Like `saved`, only known codes show text.
+const FAILURES = {
+  forbidden: "You don't have permission to do that.",
+  failed: "That change didn't save. Reload the page and try again.",
+};
+
+export const withFailure = (path: string, status: number) => `${path}${path.includes("?") ? "&" : "?"}failed=${status === 403 ? "forbidden" : "failed"}`;
+
+export const failureMessage = (failed: unknown) =>
+  typeof failed === "string" && Object.hasOwn(FAILURES, failed) ? FAILURES[failed as keyof typeof FAILURES] : undefined;

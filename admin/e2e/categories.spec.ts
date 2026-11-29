@@ -101,3 +101,31 @@ test("staff_sees_categories_read_only", async ({ page }) => {
   await page.goto("/categories/new");
   await expect(page).toHaveURL("/403");
 });
+
+// No JavaScript: the delete card is a real POST to its Server Action, so deleting works and a refusal is shown.
+test("delete_category_without_javascript", async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
+  const page = await context.newPage();
+  const main = page.getByRole("main");
+  const [parent, child, lone] = [uniq("Par"), uniq("Kid"), uniq("Lone")];
+  await loginAs(page, "owner@demo.local");
+  for (const [name, under] of [[parent], [child, parent], [lone]]) {
+    await page.goto("/categories/new");
+    await main.getByLabel("Name").fill(name!);
+    if (under) await main.getByLabel("Parent category").selectOption({ label: under });
+    await main.getByRole("button", { name: "Create category" }).click();
+    await expect(page).toHaveURL(/\/categories(\?|$)/);
+  }
+
+  await main.getByRole("link", { name: parent, exact: true }).click();
+  await main.getByRole("button", { name: "Delete category" }).click();
+  await expect(main.getByRole("alert")).toContainText("sub-categories");
+
+  await page.goto("/categories");
+  await main.getByRole("link", { name: lone, exact: true }).click();
+  await main.getByRole("button", { name: "Delete category" }).click();
+  await expect(page).toHaveURL(/\/categories(\?|$)/);
+  await expect(main.getByRole("status")).toHaveText("Category deleted.");
+  await expect(main.getByRole("row", { name: lone })).toHaveCount(0);
+  await context.close();
+});

@@ -19,7 +19,7 @@ const newStaff = (
   </Link>
 );
 
-// No <Suspense>: the page is in the first HTML and shows without JavaScript (the layout sets instant = false).
+// No <Suspense>: the page is in the first HTML and shows without JavaScript.
 export default async function StaffPage({ searchParams }: PageProps<"/staff">) {
   await requirePermission("staff.manage");
   const sp = await searchParams;

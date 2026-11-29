@@ -13,10 +13,8 @@ import { NavLinks, type NavGroup } from "./nav-links";
 
 // Signed-in shell ("quiet chrome", spec 7.3): a pale rail with a hairline edge from 1024px up,
 // a top bar with a native <details> menu below.
-// No <Suspense> here or in the pages below, and `instant = false` (as on /login) so Cache Components doesn't ask for a
-// static shell: the shell and page are in the first HTML and show with JavaScript off. Content streamed behind a
-// boundary would stay hidden there, because React's inline script is what puts it in place.
-export const instant = false;
+// No <Suspense> here or in the pages below: the shell and page are in the first HTML and show with JavaScript off.
+// Content streamed behind a boundary would stay hidden there, because React's inline script is what puts it in place.
 
 export default function AdminLayout({ children }: LayoutProps<"/">) {
   return (

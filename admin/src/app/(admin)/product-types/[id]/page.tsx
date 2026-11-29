@@ -3,10 +3,10 @@ import { notFound } from "next/navigation";
 import { Plus } from "lucide-react";
 import { api } from "@/lib/api";
 import { requirePermission } from "@/lib/auth";
-import { flashMessage } from "@/lib/flash";
+import { failureMessage, flashMessage } from "@/lib/flash";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { FlashNotice } from "@/components/ui/notice";
+import { FlashNotice, Notice } from "@/components/ui/notice";
 import { MoveButtons } from "@/components/move-buttons";
 import { deleteType, reorderAttributes, updateType } from "../actions";
 import { getType } from "../data";
@@ -15,11 +15,12 @@ import { TypeForm } from "../type-form";
 const head = "border-b border-line bg-tint px-5 py-2.5 text-xs font-medium whitespace-nowrap text-ink-muted";
 const KINDS = { Text: "Text", Number: "Number", Select: "Select", Bool: "Yes or no" } as const;
 
-// No <Suspense>: the page is in the first HTML and shows without JavaScript (the layout sets instant = false).
+// No <Suspense>: the page is in the first HTML and shows without JavaScript.
 export default async function ProductTypePage({ params, searchParams }: PageProps<"/product-types/[id]">) {
   await requirePermission("settings.manage");
   const { id } = await params;
-  const { saved } = await searchParams;
+  const { saved, failed } = await searchParams;
+  const failure = failureMessage(failed);
   const [type, { data: types = [] }] = await Promise.all([getType(id), api().GET("/admin/product-types")]);
   if (!type) notFound();
   const ids = type.attributes.map((a) => a.id);
@@ -45,6 +46,11 @@ export default async function ProductTypePage({ params, searchParams }: PageProp
               </>
             ) : (
               <>
+                {failure && (
+                  <div className="p-3 pb-0">
+                    <Notice tone="danger">{failure}</Notice>
+                  </div>
+                )}
                 <div className="overflow-x-auto">
                   <table className="w-full text-left">
                     <thead>

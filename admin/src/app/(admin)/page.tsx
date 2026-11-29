@@ -8,7 +8,7 @@ import { firstSection } from "./nav";
 
 const Empty = ({ children }: { children: string }) => <p className="py-3 text-center text-ink-muted">{children}</p>;
 
-// No <Suspense>: the page is in the first HTML and shows without JavaScript (the layout sets instant = false).
+// No <Suspense>: the page is in the first HTML and shows without JavaScript.
 export default async function Dashboard() {
   // The Dashboard needs orders.view; anyone else goes to their first section, or is told they have none.
   const me = await getMe();

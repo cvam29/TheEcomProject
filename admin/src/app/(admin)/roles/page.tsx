@@ -10,7 +10,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { rolesAndPermissions } from "./data";
 import { holdsAll, summarize } from "./permissions";
 
-// No <Suspense>: the page is in the first HTML and shows without JavaScript (the layout sets instant = false).
+// No <Suspense>: the page is in the first HTML and shows without JavaScript.
 export default async function RolesPage({ searchParams }: PageProps<"/roles">) {
   await requirePermission("staff.manage");
   const { roles, allPermissions } = await rolesAndPermissions();
