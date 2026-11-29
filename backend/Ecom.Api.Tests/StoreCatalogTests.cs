@@ -344,7 +344,7 @@ public class StoreCatalogTests(ApiFactory f)
         var parent = await Cat(o); var child = await Cat(o, parent.Id); var hidden = await Cat(o, parent.Id, active: false);
         var tree = await (await Store().GetAsync("/store/categories")).Json();
         var node = tree.EnumerateArray().Single(n => n.GetProperty("slug").GetString() == parent.Slug);
-        var kids = node.GetProperty("children").EnumerateArray().Select(c => c.GetProperty("slug").GetString()).ToArray();
+        var kids = node.GetProperty("children").EnumerateArray().Select(c => c.GetProperty("slug").GetString()!).ToArray();
         Assert.Equal([child.Slug], kids);
         Assert.DoesNotContain(hidden.Slug, tree.ToString());
     }

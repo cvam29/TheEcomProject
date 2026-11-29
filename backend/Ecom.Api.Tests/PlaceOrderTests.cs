@@ -378,4 +378,19 @@ public class PlaceOrderTests(ApiFactory f)
         Assert.Equal((1083.90m, 97.55m, 97.55m), (o.TaxableTotal, o.CgstTotal, o.SgstTotal));
         Assert.Equal(1279m, o.Total);
     }
+
+    [Fact]
+    public async Task PlaceOrder_SubtotalAboveMoneyLimit_400()
+    {
+        // Each line and the discounted total fit numeric(12,2), but the subtotal doesn't (M7 review item).
+        var ids = await Product(f, [6_000_000_000m, 6_000_000_000m], stock: 5);
+        var code = await NewDiscount(f, value: 5_000_000_000m);
+        var body = Body([Line(ids[0]), Line(ids[1])], discountCode: code);
+        var quote = await f.Anonymous().PostAsJsonAsync("/store/checkout/quote", body);
+        Assert.Equal(HttpStatusCode.BadRequest, quote.StatusCode);
+        Assert.True((await quote.Json()).GetProperty("errors").TryGetProperty("lines", out _));
+        await AssertInvalid(body, "lines");
+        Assert.Equal(5, await Stock(f, ids[0]));
+        Assert.Equal(0, await UsedCount(f, code));
+    }
 }
