@@ -42,3 +42,29 @@ test("orders_list_pages_through_results", async ({ page }) => {
   await main.getByRole("link", { name: "Previous" }).click();
   await expect(main.getByText("1–20 of 21")).toBeVisible();
 });
+
+test("orders_list_filters_by_payment_and_dates", async ({ page }) => {
+  const p = await createProduct(uniq("Filtered"), 10, "Active");
+  const variantId = await firstVariant(p.id);
+  const tag = uniq("filter").toLowerCase();
+  const paid = await placeGuestOrder(variantId, `${tag}-paid@example.com`);
+  const unpaid = await placeGuestOrder(variantId, `${tag}-unpaid@example.com`);
+  await ownerApi(`/admin/orders/${paid.number}/payments`, { method: "COD", amount: paid.total, result: "Successful" });
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+
+  const main = page.getByRole("main");
+  await loginAs(page, "owner@demo.local");
+  await page.goto(`/orders?q=${tag}`);
+  await expect(main.getByRole("row", { name: `#${unpaid.number}` })).toBeVisible();
+  await main.getByLabel("Payment").selectOption({ label: "Paid" });
+  await main.getByLabel("From").fill(today);
+  await main.getByLabel("To").fill(today);
+  await main.getByRole("button", { name: "Search" }).click();
+  await expect(main.getByRole("row", { name: `#${paid.number}` })).toBeVisible();
+  await expect(main.getByRole("row", { name: `#${unpaid.number}` })).toHaveCount(0);
+  await main.getByRole("link", { name: "Pending" }).click(); // the status tabs keep the other filters
+  await expect(page).toHaveURL(new RegExp(`payment=Paid.*from=${today}|from=${today}.*payment=Paid`));
+
+  await page.goto(`/orders?q=${tag}&from=2020-01-01&to=2020-01-02`);
+  await expect(main.getByText("No orders match")).toBeVisible();
+});
