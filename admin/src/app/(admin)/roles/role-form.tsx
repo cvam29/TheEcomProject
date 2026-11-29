@@ -1,12 +1,14 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useId, useState } from "react";
 import Link from "next/link";
 import { Check as CheckIcon } from "lucide-react";
 import { ActionForm, type FormState } from "@/components/action-form";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Field, FormSection } from "@/components/ui/field";
+import { Field } from "@/components/ui/field";
+import { FormPage } from "@/components/ui/form-page";
 import { Notice } from "@/components/ui/notice";
 import { areaOrder, capitalize as title } from "./permissions";
 
@@ -19,6 +21,7 @@ type Props = {
 };
 
 const LEVELS = ["view", "manage"] as const;
+const cell = "border-b border-line bg-tint px-5 py-2.5 text-xs font-medium text-ink-muted";
 
 /** `manage` implies `view` here: a client-side convenience, the API accepts either set. */
 function withImplied(perms: Iterable<string>) {
@@ -31,6 +34,7 @@ export function RoleForm({ action, onDelete, allPermissions, role, locked }: Pro
   const [state, formAction, pending] = useActionState(action, {});
   const [del, deleteAction, deleting] = useActionState(async () => onDelete!(), {});
   const [checked, setChecked] = useState(() => withImplied(role?.permissions ?? []));
+  const noteId = useId();
   const available = new Set(allPermissions);
   // One row per area ("products.view" -> "products").
   const areas = [...new Set(allPermissions.map((p) => p.split(".")[0]))].sort(areaOrder);
@@ -44,86 +48,112 @@ export function RoleForm({ action, onDelete, allPermissions, role, locked }: Pro
     });
 
   return (
-    <div className="max-w-[560px] space-y-8">
-      <ActionForm action={formAction} className="space-y-8">
-        <fieldset disabled={locked} className="space-y-8">
-          <Field label="Name" name="name" defaultValue={role?.name} required maxLength={100} />
-          <FormSection title="Permissions">
-            <div className="overflow-x-auto rounded-lg border bg-surface">
-              <table className="w-full text-left">
-                <thead>
-                  <tr className="border-b">
-                    <th scope="col" className="h-12 px-4 text-sm font-medium text-ink-muted">
-                      Area
-                    </th>
-                    {LEVELS.map((l) => (
-                      <th key={l} scope="col" className="h-12 w-24 px-4 text-center text-sm font-medium text-ink-muted">
-                        {title(l)}
+    <div className="grid max-w-[640px] gap-6">
+      <ActionForm action={formAction}>
+        <FormPage
+          back={{ href: "/roles", label: "Roles" }}
+          title={role?.name ?? "New role"}
+          actions={
+            !locked && (
+              <>
+                <Link href="/roles" className={buttonVariants({ variant: "secondary" })}>
+                  Cancel
+                </Link>
+                <Button type="submit" variant="primary" pending={pending} pendingLabel={role ? "Saving…" : "Creating…"}>
+                  {role ? "Save changes" : "Create role"}
+                </Button>
+              </>
+            )
+          }
+        >
+          {locked && <Notice>The Owner role always has every permission and can&apos;t be edited.</Notice>}
+          {state.error && <Notice tone="danger">{state.error}</Notice>}
+          <fieldset disabled={locked} className="grid min-w-0 gap-6">
+            <Card>
+              <Field label="Name" name="name" defaultValue={role?.name} required maxLength={100} />
+            </Card>
+            <Card
+              title="Permissions"
+              actions={
+                <p id={noteId} className="text-[13px] text-ink-muted">
+                  Manage includes view.
+                </p>
+              }
+              flush
+            >
+              <div className="overflow-x-auto">
+                <table className="w-full text-left">
+                  <thead>
+                    <tr>
+                      <th scope="col" className={cell}>
+                        Area
                       </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {areas.map((area) => (
-                    <tr key={area} className="h-12 border-b last:border-b-0">
-                      <th scope="row" className="px-4 font-normal">
-                        {title(area)}
-                      </th>
-                      {LEVELS.map((level) => {
-                        const p = `${area}.${level}`;
-                        if (!available.has(p)) return <td key={level} />;
-                        // Read-only (Owner): plain marks, since disabled checkboxes render too faint to read.
-                        if (locked)
+                      {LEVELS.map((l) => (
+                        <th key={l} scope="col" className={`${cell} w-24 text-center`}>
+                          {title(l)}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {areas.map((area) => (
+                      <tr key={area} className="h-11 border-b border-line last:border-b-0">
+                        <th scope="row" className="px-5 font-medium">
+                          {title(area)}
+                        </th>
+                        {LEVELS.map((level) => {
+                          const p = `${area}.${level}`;
+                          if (!available.has(p)) return <td key={level} />;
+                          // Read-only (Owner): plain marks, since disabled checkboxes render too faint to read.
+                          if (locked)
+                            return (
+                              <td key={level} className="px-5 text-center">
+                                {checked.has(p) && (
+                                  <CheckIcon role="img" aria-label={`${title(area)}: ${level}`} strokeWidth={1.5} className="inline size-4 text-panel" />
+                                )}
+                              </td>
+                            );
+                          // View is held on while Manage is ticked: aria-disabled (not disabled), so it keeps its colour,
+                          // is still submitted, and the note says why.
+                          const implied = level === "view" && checked.has(`${area}.manage`);
                           return (
-                            <td key={level} className="px-4 text-center">
-                              {checked.has(p) && (
-                                <CheckIcon role="img" aria-label={`${title(area)}: ${level}`} className="inline size-5" />
-                              )}
+                            <td key={level} className="px-5 text-center">
+                              <Checkbox
+                                aria-label={`${title(area)}: ${level}`}
+                                aria-disabled={implied || undefined}
+                                aria-describedby={implied ? noteId : undefined}
+                                name="permissions"
+                                value={p}
+                                checked={checked.has(p)}
+                                onChange={(e) => !implied && toggle(p, e.target.checked)}
+                                className="align-middle"
+                              />
                             </td>
                           );
-                        // View is held on (and still submitted, via the hidden input) while Manage is ticked.
-                        const implied = level === "view" && checked.has(`${area}.manage`);
-                        return (
-                          <td key={level} className="px-4 text-center">
-                            <Checkbox
-                              aria-label={`${title(area)}: ${level}`}
-                              name="permissions"
-                              value={p}
-                              checked={checked.has(p)}
-                              disabled={implied || undefined}
-                              onChange={(e) => toggle(p, e.target.checked)}
-                              className="align-middle"
-                            />
-                            {implied && <input type="hidden" name="permissions" value={p} />}
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {!locked && <p className="text-sm text-ink-muted">Manage includes view.</p>}
-          </FormSection>
-          {state.error && <Notice tone="danger">{state.error}</Notice>}
-          {!locked && (
-            <div className="flex flex-wrap gap-3">
-              <Button type="submit" variant="primary" pending={pending} pendingLabel={role ? "Saving…" : "Creating…"}>
-                {role ? "Save changes" : "Create role"}
-              </Button>
-              <Link href="/roles" className={buttonVariants({ variant: "secondary" })}>
-                Cancel
-              </Link>
-            </div>
-          )}
-        </fieldset>
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+          </fieldset>
+        </FormPage>
       </ActionForm>
       {onDelete && !locked && (
-        <form action={deleteAction} className="space-y-3">
-          {del.error && <Notice tone="danger">{del.error}</Notice>}
-          <Button type="submit" variant="danger" pending={deleting} pendingLabel="Deleting…">
-            Delete role
-          </Button>
+        <form action={deleteAction}>
+          <Card>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 className="text-[15px] font-semibold">Delete role</h2>
+                <p className="text-[13px] text-ink-muted">Staff with only this role lose their access.</p>
+              </div>
+              <Button type="submit" variant="danger" pending={deleting} pendingLabel="Deleting…">
+                Delete role
+              </Button>
+            </div>
+            {del.error && <Notice tone="danger">{del.error}</Notice>}
+          </Card>
         </form>
       )}
     </div>
