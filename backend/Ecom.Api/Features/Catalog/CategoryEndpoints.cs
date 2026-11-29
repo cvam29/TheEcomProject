@@ -1,4 +1,6 @@
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 using Ecom.Api.Auth;
 using Ecom.Api.Common;
@@ -8,11 +10,10 @@ using Microsoft.EntityFrameworkCore;
 namespace Ecom.Api.Features.Catalog;
 
 public record CategoryRequest(
-    [Required, StringLength(200, MinimumLength = 1)] string Name, string? Slug, Guid? ParentId,
+    [Required, StringLength(200, MinimumLength = 1)] string Name, [StringLength(200)] string? Slug, Guid? ParentId,
     [StringLength(2000)] string? Description, [StringLength(2000)] string? ImageUrl, bool? IsActive);
 public record CategoryNode(Guid Id, Guid? ParentId, string Name, string Slug, string? Description, string? ImageUrl,
     int SortOrder, bool IsActive, List<CategoryNode> Children);
-public record IdsRequest([Required] Guid[] Ids);
 
 public static partial class CategoryEndpoints
 {
@@ -31,6 +32,7 @@ public static partial class CategoryEndpoints
 
         g.MapPost("/", async (CategoryRequest req, AppDbContext db) =>
         {
+            if (string.IsNullOrWhiteSpace(req.Name)) return Problems.Invalid("name", "Name is required");
             var slug = Slugify(string.IsNullOrWhiteSpace(req.Slug) ? req.Name : req.Slug);
             if (slug.Length == 0) return Problems.Invalid("slug", "Slug needs at least one letter or digit");
             if (req.ParentId is { } p && !await db.Categories.AnyAsync(c => c.Id == p)) return Problems.Invalid("parentId", "Parent category does not exist");
@@ -50,6 +52,7 @@ public static partial class CategoryEndpoints
         {
             var cat = await db.Categories.FindAsync(id);
             if (cat is null) return Results.NotFound();
+            if (string.IsNullOrWhiteSpace(req.Name)) return Problems.Invalid("name", "Name is required");
             var slug = string.IsNullOrWhiteSpace(req.Slug) ? cat.Slug : Slugify(req.Slug);
             if (slug.Length == 0) return Problems.Invalid("slug", "Slug needs at least one letter or digit");
             if (req.ParentId is { } p)
@@ -60,6 +63,8 @@ public static partial class CategoryEndpoints
                     if (cur == id) return Problems.Invalid("parentId", "A category cannot be its own ancestor");
             }
             if (await db.Categories.AnyAsync(c => c.Slug == slug && c.Id != id)) return Problems.Duplicate("slug", "This slug is already in use");
+            if (req.ParentId != cat.ParentId) // moved: go last among the new siblings
+                cat.SortOrder = (await db.Categories.Where(c => c.ParentId == req.ParentId).MaxAsync(c => (int?)c.SortOrder) ?? -1) + 1;
             cat.Name = req.Name.Trim(); cat.Slug = slug; cat.ParentId = req.ParentId;
             cat.Description = req.Description; cat.ImageUrl = req.ImageUrl; cat.IsActive = req.IsActive ?? cat.IsActive;
             await db.SaveChangesAsync();
@@ -91,7 +96,9 @@ public static partial class CategoryEndpoints
     private static CategoryNode Node(Category c) =>
         new(c.Id, c.ParentId, c.Name, c.Slug, c.Description, c.ImageUrl, c.SortOrder, c.IsActive, []);
 
-    public static string Slugify(string s) => NonSlug().Replace(s.ToLowerInvariant(), "-").Trim('-');
+    /// <summary>ASCII slug; diacritics are folded (Crème becomes creme). A name with no ASCII letters or digits needs an explicit slug.</summary>
+    public static string Slugify(string s) => NonSlug().Replace(
+        new string(s.Normalize(NormalizationForm.FormD).Where(ch => CharUnicodeInfo.GetUnicodeCategory(ch) != UnicodeCategory.NonSpacingMark).ToArray()).ToLowerInvariant(), "-").Trim('-');
 
     [GeneratedRegex("[^a-z0-9]+")]
     private static partial Regex NonSlug();
