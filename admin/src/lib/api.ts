@@ -59,3 +59,9 @@ export function problemMessage(error: unknown): string {
   if (p?.errors) return Object.values(p.errors).flat().join(" ");
   return p?.title ?? "Something went wrong";
 }
+
+/** A form-action error: the readable message, plus the field a 409 `duplicate` names (so the form can mark it). */
+export const formError = (error: unknown): { error: string; field?: string } => ({
+  error: problemMessage(error),
+  field: (error as { field?: string } | undefined)?.field,
+});

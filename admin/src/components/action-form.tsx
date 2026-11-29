@@ -3,7 +3,7 @@
 import { startTransition, type ComponentProps } from "react";
 
 /** What a useActionState form action returns: an error message to show, or nothing (it redirected). */
-export type FormState = { error?: string };
+export type FormState = { error?: string; /** The request field a "duplicate" error is about, e.g. "slug". */ field?: string };
 
 /**
  * A form bound to a useActionState action.
