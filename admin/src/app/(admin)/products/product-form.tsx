@@ -14,6 +14,7 @@ import { FormPage } from "@/components/ui/form-page";
 import { Input } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
 import { cn } from "@/lib/utils";
+import { IMAGE_TYPES, MAX_FILES_PER_POST, MAX_IMAGE_BYTES } from "@/lib/upload-limits";
 import { droppedValues, GST_RATES, type Draft, type ProductFormState, type TypeDetail } from "./draft";
 
 type Props = {
@@ -32,7 +33,7 @@ type Props = {
 };
 
 const STATUS_HELP = "Only active products show in the storefront";
-const VARIANT_COLS = ["Name", "SKU", "Price", "Compare-at price", "Stock", "Low stock at"] as const;
+const VARIANT_COLS = ["Name", "SKU", "Price", "Compare-at price", "Track stock", "Stock", "Low stock at"] as const;
 const head = "border-b border-line bg-tint px-2 py-2.5 align-bottom text-xs leading-4 font-medium text-ink-muted first:pl-5";
 
 /**
@@ -43,6 +44,8 @@ const head = "border-b border-line bg-tint px-2 py-2.5 align-bottom text-xs lead
 export function ProductForm({ action, onDelete, manage, title, initial, type: initialType, types, categories, collections, gstRequired }: Props) {
   const [state, formAction, pending] = useActionState(action, {});
   const [intent, setIntent] = useState("save");
+  const [fileKey, setFileKey] = useState(0);
+  const [fileError, setFileError] = useState("");
   const changeType = useRef<HTMLButtonElement>(null);
   const upload = useRef<HTMLButtonElement>(null);
   const d = state.draft ?? initial;
@@ -55,10 +58,16 @@ export function ProductForm({ action, onDelete, manage, title, initial, type: in
   const fieldsFor = new Set(type?.attributes.map((a) => a.key));
   const intentButton = (value: string) => ({ type: "submit" as const, name: "intent", value, formNoValidate: true });
   const isNew = !onDelete;
+  // A product may hold a rate this list lacks (set another way): keep it as an option, so saving never rewrites it.
+  const gstRates = d.gstRate && !GST_RATES.includes(Number(d.gstRate)) ? [...GST_RATES, Number(d.gstRate)].sort((a, b) => a - b) : GST_RATES;
 
   return (
     <div className="grid grid-cols-1 gap-6">
-      <ActionForm action={formAction} onData={(f) => setIntent(String(f.get("intent") ?? "save"))}>
+      <ActionForm action={formAction} onData={(f) => {
+        setIntent(String(f.get("intent") ?? "save"));
+        setFileKey((k) => k + 1); // the chosen files went with this post (or were refused): start the input empty
+      }}>
+        <input type="hidden" name="drawnForType" value={d.productTypeId} />
         <input type="hidden" name="labels" value={JSON.stringify(labels)} />
         {Object.entries(d.attributes)
           .filter(([k, v]) => !fieldsFor.has(k) && v !== "")
@@ -133,7 +142,7 @@ export function ProductForm({ action, onDelete, manage, title, initial, type: in
                     />
                     <SelectField label="GST rate" name="gstRate" defaultValue={d.gstRate} error={err("gstRate")}>
                       {(!gstRequired || !d.gstRate) && <option value="">{gstRequired ? "Choose" : "None"}</option>}
-                      {GST_RATES.map((r) => (
+                      {gstRates.map((r) => (
                         <option key={r} value={r}>
                           {r}%
                         </option>
@@ -215,18 +224,26 @@ export function ProductForm({ action, onDelete, manage, title, initial, type: in
                     Add images
                   </label>
                   <input
-                    key={d.images.join("|")} // cleared once its upload is in the list
+                    key={`${fileKey}:${d.images.join("|")}`} // emptied after every post, so a refused file can't stay and fail later saves
                     id="product-images"
                     type="file"
                     name="file"
                     multiple
                     accept="image/jpeg,image/png,image/webp"
                     aria-describedby="product-images-help"
-                    onChange={(e) => e.currentTarget.files?.length && e.currentTarget.form?.requestSubmit(upload.current)}
+                    onChange={(e) => {
+                      const input = e.currentTarget;
+                      const files = [...(input.files ?? [])];
+                      if (!files.length) return;
+                      const bad = files.length > MAX_FILES_PER_POST ? `Add up to ${MAX_FILES_PER_POST} images at a time.` : files.map((f) => (!IMAGE_TYPES.includes(f.type) ? `${f.name} isn't a JPEG, PNG or WebP image.` : f.size > MAX_IMAGE_BYTES ? `${f.name} is over 5 MB.` : "")).find(Boolean);
+                      setFileError(bad ?? "");
+                      if (bad) input.value = ""; // a refused pick must not stay in the form
+                      else input.form?.requestSubmit(upload.current);
+                    }}
                     className="text-[13px] text-ink-muted file:mr-3 file:h-[30px] file:rounded-lg file:border file:border-line-strong file:bg-surface file:px-2.5 file:font-medium file:text-ink"
                   />
                   <p id="product-images-help" className="text-[13px] text-ink-muted">
-                    JPEG, PNG or WebP, up to 5 MB each.
+                    JPEG, PNG or WebP, up to 5 MB each, five at a time.
                   </p>
                   <noscript>
                     <Button {...intentButton("upload")} size="sm">
@@ -235,9 +252,9 @@ export function ProductForm({ action, onDelete, manage, title, initial, type: in
                   </noscript>
                 </div>
               )}
-              {err("images") && (
+              {(fileError || err("images")) && (
                 <p role="alert" className="text-[13px] text-danger">
-                  {err("images")}
+                  {fileError || err("images")}
                 </p>
               )}
             </Card>
@@ -246,7 +263,7 @@ export function ProductForm({ action, onDelete, manage, title, initial, type: in
               {dropped.length > 0 && (
                 <Notice>
                   Saving drops these values, because the {type?.name ?? "new"} type doesn&apos;t have them:{" "}
-                  {dropped.map((x) => `${x.label} (${x.value})`).join(", ")}. Change the type back to keep them.
+                  {dropped.map((x) => `${x.label} (${x.value})`).join(", ")}. Save to drop them, or change the type back to keep them.
                 </Notice>
               )}
               {err("attributes") && <Notice tone="danger">{err("attributes")}</Notice>}
@@ -276,7 +293,7 @@ export function ProductForm({ action, onDelete, manage, title, initial, type: in
               )}
             </Card>
 
-            <Card title="Variants" actions={<p className="text-[13px] text-ink-muted">Every product has at least one. Stock is counted per variant</p>} flush>
+            <Card title="Variants" actions={<p className="text-[13px] text-ink-muted">Every product has at least one. Untick Track stock for made-to-order items: their stock count is ignored</p>} flush>
               {err("variants") && (
                 <div className="px-5 pt-4">
                   <Notice tone="danger">{err("variants")}</Notice>
@@ -310,16 +327,17 @@ export function ProductForm({ action, onDelete, manage, title, initial, type: in
                             {(["key", "id", "version", "options"] as const).map((f) => (
                               <input key={f} type="hidden" name={`v.${i}.${f}`} value={v[f]} />
                             ))}
-                            <input type="hidden" name={`v.${i}.track`} value={String(v.trackInventory)} />
                             {cell("name", "name", { className: "min-w-28", maxLength: 200 })}
                           </td>
                           <td className="px-2 py-2.5">{cell("sku", "SKU", { className: "min-w-28", required: true, maxLength: 100 })}</td>
                           <td className="px-2 py-2.5">{cell("price", "price", { className: "w-20", inputMode: "decimal", required: true })}</td>
                           <td className="px-2 py-2.5">{cell("compareAtPrice", "compare-at price", { className: "w-20", inputMode: "decimal" })}</td>
-                          <td className="px-2 py-2.5">
-                            {cell("stock", "stock", { className: "w-16", inputMode: "numeric", readOnly: !v.trackInventory })}
-                            {!v.trackInventory && <p className="mt-1 text-xs text-ink-muted">Not tracked</p>}
+                          <td className="px-2 py-2.5 text-center">
+                            <span className="flex h-9 items-center justify-center">
+                              <Checkbox name={`v.${i}.track`} aria-label={`Variant ${n} track stock`} defaultChecked={v.trackInventory} />
+                            </span>
                           </td>
+                          <td className="px-2 py-2.5">{cell("stock", "stock", { className: "w-16", inputMode: "numeric" })}</td>
                           <td className="px-2 py-2.5">{cell("lowStockThreshold", "low stock at", { className: "w-16", inputMode: "numeric" })}</td>
                           {manage && (
                             <td className="py-2.5 pr-5 pl-2">

@@ -5,8 +5,9 @@ import { api, formError, problemMessage } from "@/lib/api";
 import type { FormState } from "@/components/action-form";
 import { withFailure, withFlash } from "@/lib/flash";
 import { chosenFiles, uploadImage } from "@/lib/upload";
+import { MAX_FILES_PER_POST } from "@/lib/upload-limits";
 import type { components } from "@/lib/schema";
-import { blankVariant, type Draft, type ProductFormState, type ProductStatus, type TypeDetail, type VariantDraft } from "./draft";
+import { blankVariant, droppedValues, type Draft, type ProductFormState, type ProductStatus, type TypeDetail, type VariantDraft } from "./draft";
 
 const CONCURRENCY = "Someone else changed this stock since you opened it. Reload to see the latest.";
 
@@ -20,11 +21,14 @@ export async function saveProduct(id: string | null, _: ProductFormState, form: 
   const draft = parse(form);
   const errors: Record<string, string> = {};
 
-  for (const file of chosenFiles(form, "file")) {
-    const up = await uploadImage(file);
-    if (up.url) draft.images.push(up.url);
-    else errors.images = up.error ?? "";
-  }
+  const files = chosenFiles(form, "file");
+  if (files.length > MAX_FILES_PER_POST) errors.images = `Add up to ${MAX_FILES_PER_POST} images at a time.`;
+  else
+    for (const file of files) {
+      const up = await uploadImage(file);
+      if (up.url) draft.images.push(up.url);
+      else errors.images = [errors.images, up.error].filter(Boolean).join(" ");
+    }
 
   const [verb, arg] = intent.split(":");
   if (verb === "add-variant") draft.variants.push(blankVariant());
@@ -33,6 +37,11 @@ export async function saveProduct(id: string | null, _: ProductFormState, form: 
 
   const type = draft.productTypeId ? ((await api().GET("/admin/product-types/{id}", { params: { path: { id: draft.productTypeId } } })).data ?? null) : null;
   const again = { draft, type };
+  // Without JavaScript a new type and Save can arrive together. The form carries the type it was drawn for: if the
+  // choice differs and the new type lacks values the old one had, show the warning first; the next Save confirms.
+  const drawnFor = String(form.get("drawnForType") ?? "");
+  if (verb === "save" && drawnFor && drawnFor !== draft.productTypeId && droppedValues(draft, type).length > 0)
+    return { ...again, errors, error: "The product type changed. Check the values that will be dropped, then save again." };
   if (["add-variant", "remove-variant", "remove-image", "change-type", "upload"].includes(verb) || Object.keys(errors).length)
     return { ...again, errors };
 
@@ -81,7 +90,7 @@ function parse(form: FormData): Draft {
       compareAtPrice: v("compareAtPrice"),
       stock: v("stock"),
       lowStockThreshold: v("lowStockThreshold"),
-      trackInventory: v("track") !== "false",
+      trackInventory: form.has(`v.${i}.track`),
       options: v("options") || "{}",
     };
   });

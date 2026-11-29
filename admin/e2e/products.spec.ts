@@ -202,3 +202,83 @@ test("staff_sees_products_read_only", async ({ page }) => {
   await page.goto("/products/new");
   await expect(page).toHaveURL("/403");
 });
+
+// Files are checked before they are forwarded: with JavaScript a refused pick is cleared at once; without it the server says no.
+test("wrong_type_or_oversize_image_shows_error_and_keeps_typed_values", async ({ page }) => {
+  const name = uniq("Keep");
+  const main = page.getByRole("main");
+  await loginAs(page, "owner@demo.local");
+  await startNewProduct(page, name);
+  const input = main.getByLabel("Add images");
+  await input.setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
+  await expect(main.getByRole("alert").filter({ hasText: "notes.txt isn't a JPEG, PNG or WebP image." })).toBeVisible();
+  await expect(input).toHaveValue(""); // not left in the input to fail every later save
+  await input.setInputFiles({ name: "huge.png", mimeType: "image/png", buffer: Buffer.alloc(5 * 1024 * 1024 + 1) });
+  await expect(main.getByRole("alert").filter({ hasText: "huge.png is over 5 MB." })).toBeVisible();
+  await expect(input).toHaveValue("");
+  await expect(main.getByLabel("Name", { exact: true })).toHaveValue(name);
+
+  await main.getByLabel("Variant 1 SKU").fill(uniq("K"));
+  await main.getByLabel("Variant 1 price").fill("100");
+  await main.getByLabel("HSN code").fill("2106");
+  await main.getByLabel("GST rate").selectOption("18");
+  await main.getByRole("button", { name: "Create product" }).click();
+  await expect(page).toHaveURL("/products"); // the refused files didn't block the save
+});
+
+test("images_without_javascript_check_and_upload", async ({ browser, baseURL }) => {
+  const name = uniq("Plain js");
+  const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
+  const page = await context.newPage();
+  const main = page.getByRole("main");
+  await loginAs(page, "owner@demo.local");
+  await page.goto("/products/new");
+  await main.getByLabel("Name", { exact: true }).fill(name);
+  await main.getByLabel("Add images").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
+  await main.getByRole("button", { name: "Upload" }).click();
+  await expect(main.getByRole("alert").filter({ hasText: "notes.txt isn't a JPEG, PNG or WebP image." })).toBeVisible();
+  await expect(main.getByLabel("Name", { exact: true })).toHaveValue(name);
+
+  await main.getByLabel("Add images").setInputFiles("e2e/fixtures/sample.png");
+  await main.getByRole("button", { name: "Upload" }).click();
+  await expect(main.getByRole("img", { name: "Product image 1" })).toHaveAttribute("src", /^http.*\.png$/);
+  await expect(main.getByLabel("Name", { exact: true })).toHaveValue(name);
+  await context.close();
+});
+
+// Choosing a new type and pressing Save, skipping "Change type", must warn first and only then drop the old values.
+test("changing_type_without_javascript_warns_on_save", async ({ browser, baseURL }) => {
+  const type = uniq("Bare");
+  await ownerApi("/admin/product-types", { name: type });
+  const p = await createProduct(); // Supplement, Brand = "Test brand"
+  const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
+  const page = await context.newPage();
+  const main = page.getByRole("main");
+  await loginAs(page, "owner@demo.local");
+  await page.goto(`/products/${p.id}`);
+  await main.getByLabel("Product type").selectOption({ label: type });
+  await main.getByRole("button", { name: "Save changes" }).click();
+  await expect(main.getByText(/Saving drops these values/)).toContainText("Test brand");
+  await expect(main.getByRole("alert")).toContainText("product type changed");
+  await expect(main.getByLabel("Brand")).toHaveCount(0);
+  expect((await ownerApi<{ attributes: Record<string, string> }>(`/admin/products/${p.id}`)).attributes.brand).toBe("Test brand"); // nothing was saved
+
+  await main.getByRole("button", { name: "Save changes" }).click(); // the second Save confirms
+  await expect(page).toHaveURL(/\/products\?saved=product-saved/);
+  expect((await ownerApi<{ attributes: Record<string, string> }>(`/admin/products/${p.id}`)).attributes.brand).toBeUndefined();
+  await context.close();
+});
+
+// (A GST rate outside the list can't be created: the API only accepts Tax:GstRates, so that option is a safety net.)
+test("untracked_stock_variant_saves", async ({ page }) => {
+  const p = await createProduct();
+  const main = page.getByRole("main");
+  await loginAs(page, "owner@demo.local");
+  await page.goto(`/products/${p.id}`);
+  await hydrated(page);
+  await main.getByLabel("Variant 1 track stock").uncheck();
+  await main.getByRole("button", { name: "Save changes" }).click();
+  await expect(page).toHaveURL("/products");
+  const saved = await ownerApi<{ variants: { trackInventory: boolean }[] }>(`/admin/products/${p.id}`);
+  expect(saved.variants[0].trackInventory).toBe(false);
+});
