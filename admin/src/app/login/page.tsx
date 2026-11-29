@@ -24,7 +24,7 @@ function Panel({ s }: { s: Settings | null }) {
           <p className="text-[2.75rem] leading-[0.95] font-semibold tracking-[-0.01em] font-stretch-condensed break-words hyphens-auto lg:text-[4.5rem]">
             {s.name}
           </p>
-          <p className="mt-5 hidden max-w-[30ch] text-[15px] leading-6 opacity-80 lg:block">
+          <p className="mt-5 hidden max-w-[30ch] text-[15px] leading-6 lg:block">
             Prices in {s.currency}.
             {s.paymentMethods.length > 0 &&
               ` Accepts ${and.format(s.paymentMethods.map((m) => PAYMENT[m] ?? m))}.`}

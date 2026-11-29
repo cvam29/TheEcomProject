@@ -7,6 +7,8 @@ type Props = ComponentProps<typeof PageHeader> & {
   tabs?: ReactNode;
   /** Side column (320px from 1024px up) for status-like settings. Without one the page is a single 640px column. */
   side?: ReactNode;
+  /** Full width instead of the single 640px column, for a form with a wide table. */
+  wide?: boolean;
   /** The main column: Cards. */
   children: ReactNode;
 };
@@ -15,9 +17,9 @@ type Props = ComponentProps<typeof PageHeader> & {
  * A create/edit screen: header with Cancel and Save at the top right (`actions`), so a long form never hides them,
  * then a column of Cards and an optional side column. Render it inside the form (<ActionForm>) so Save submits it.
  */
-export function FormPage({ tabs, side, children, ...header }: Props) {
+export function FormPage({ tabs, side, wide, children, ...header }: Props) {
   return (
-    <div className={cn("grid gap-6", !side && "max-w-[640px]")}>
+    <div className={cn("grid gap-6", !side && !wide && "max-w-[640px]")}>
       <PageHeader {...header} />
       {tabs}
       {side ? (

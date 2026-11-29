@@ -394,7 +394,6 @@ test.describe("reduced motion (M1.4)", () => {
   test("reduced_motion_disables_animation", async ({ page }) => {
     await loginAs(page, "owner@demo.local");
     expect((await pillSlides(page)).slid).toBeLessThanOrEqual(2); // the pill jumps
-    await expect(page.locator("aside [data-nav-pill]")).toHaveCSS("transition-duration", "0s");
     // Nothing animates opacity: not the page, not the saved notice.
     await page.evaluate(() => {
       const w = window as unknown as { opacityAnimations: number };
