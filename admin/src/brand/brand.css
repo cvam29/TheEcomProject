@@ -4,7 +4,7 @@
  * After editing, run `pnpm --dir admin check:brand` (WCAG contrast check).
  */
 :root {
-  --brand-panel: #1f3a5f; /* store mark, selected nav item bar, avatar text; login panel background (warehouse navy) */
+  --brand-panel: #1f3a5f; /* store mark, selected nav item bar, current tab, ticked checkboxes, links, avatar text; login panel background (warehouse navy) */
   --brand-panel-ink: #f5f7fa; /* text on the store mark and the login panel */
   --brand-accent: #f2b33d; /* primary buttons and the focus ring; nowhere else (packing-tape amber) */
   --brand-accent-ink: #1d2433; /* text on the accent */

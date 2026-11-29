@@ -16,15 +16,15 @@ function Panel({ s }: { s: Settings | null }) {
     <section className="flex flex-col justify-between gap-6 bg-panel px-4 py-5 text-panel-ink sm:px-8 lg:min-h-dvh lg:p-12">
       <p className={s ? "hidden lg:block" : undefined}>{brand.appName}</p>
       {s && (
-        <div className="lg:space-y-6">
+        <div>
           {brand.logo && (
             // eslint-disable-next-line @next/next/no-img-element -- any format (SVG too), sized by height
             <img src={brand.logo} alt="" className="mb-4 h-10 w-auto lg:mb-0 lg:h-14" />
           )}
-          <p className="text-[2.25rem] leading-none font-extrabold font-stretch-condensed break-words hyphens-auto lg:text-[clamp(3.5rem,6vw,6rem)] lg:leading-[0.95]">
+          <p className="text-[2.75rem] leading-[0.95] font-semibold tracking-[-0.01em] font-stretch-condensed break-words hyphens-auto lg:text-[4.5rem]">
             {s.name}
           </p>
-          <p className="hidden max-w-xs lg:block">
+          <p className="mt-5 hidden max-w-[30ch] text-[15px] leading-6 lg:block">
             Prices in {s.currency}.
             {s.paymentMethods.length > 0 &&
               ` Accepts ${and.format(s.paymentMethods.map((m) => PAYMENT[m] ?? m))}.`}
@@ -44,13 +44,13 @@ export default async function LoginPage() {
   return (
     <main className="grid flex-1 grid-rows-[auto_1fr] bg-canvas text-ink lg:grid-cols-[2fr_3fr] lg:grid-rows-none">
       <Panel s={s} />
-      <div className="flex items-start px-4 py-10 sm:px-8 lg:items-center lg:px-16 xl:px-24">
+      <div className="flex items-start px-4 py-10 sm:px-8 lg:items-center lg:justify-center lg:p-6">
         <div className="w-full max-w-[360px]">
-          <h1 className="text-[1.75rem] leading-tight font-bold">
+          <h1 className="text-2xl font-semibold tracking-[-0.01em]">
             {s ? `Log in to ${s.name}` : "Log in"}
           </h1>
           <LoginForm />
-          <p className="mt-6 text-sm text-ink-muted">Forgot your password? Ask a store owner to reset it.</p>
+          <p className="mt-4 text-[13px] text-ink-muted">Forgot your password? Ask a store owner to reset it.</p>
         </div>
       </div>
     </main>

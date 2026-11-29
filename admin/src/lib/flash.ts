@@ -6,6 +6,15 @@ const MESSAGES = {
   "role-created": "Role created.",
   "role-saved": "Role saved.",
   "role-deleted": "Role deleted.",
+  "category-created": "Category created.",
+  "category-saved": "Category saved.",
+  "category-deleted": "Category deleted.",
+  "type-created": "Product type created.",
+  "type-saved": "Product type saved.",
+  "type-deleted": "Product type deleted.",
+  "attribute-created": "Attribute created.",
+  "attribute-saved": "Attribute saved.",
+  "attribute-deleted": "Attribute deleted.",
 };
 
 export type Flash = keyof typeof MESSAGES;

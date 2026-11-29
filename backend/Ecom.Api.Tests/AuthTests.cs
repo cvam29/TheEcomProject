@@ -37,5 +37,25 @@ public class AuthTests(ApiFactory f)
         Assert.Equal(Permissions.All.Order(), Strings(me.GetProperty("permissions")).Order());
     }
 
+    // A wrong-password attempt being saved must not make a correct login for the same account fail.
+    [Fact]
+    public async Task Login_Correct_SucceedsWhileWrongPasswordAttemptsRun()
+    {
+        var owner = await f.ClientAs("owner@demo.local");
+        var email = $"race-{Guid.NewGuid():N}@demo.local";
+        Assert.Equal(HttpStatusCode.Created, (await owner.PostAsJsonAsync("/admin/staff",
+            new { email, fullName = "Race Test", password = ApiFactory.DemoPassword, roles = Array.Empty<string>() })).StatusCode);
+
+        var refused = new List<string>();
+        for (var i = 0; i < 20; i++)
+        {
+            var wrong = f.LoginAsync(email, "wrong-password");
+            var right = await f.LoginAsync(email);
+            await wrong;
+            if (right.StatusCode != HttpStatusCode.OK) refused.Add((await right.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString()!);
+        }
+        Assert.Empty(refused);
+    }
+
     internal static string[] Strings(JsonElement arr) => arr.EnumerateArray().Select(x => x.GetString()!).ToArray();
 }

@@ -1,0 +1,35 @@
+import type { ComponentProps, ReactNode } from "react";
+import { cn } from "@/lib/utils";
+import { PageHeader } from "./page-header";
+
+type Props = ComponentProps<typeof PageHeader> & {
+  /** Under the header, e.g. <Tabs>. */
+  tabs?: ReactNode;
+  /** Side column (320px from 1024px up) for status-like settings. Without one the page is a single 640px column. */
+  side?: ReactNode;
+  /** Full width instead of the single 640px column, for a form with a wide table. */
+  wide?: boolean;
+  /** The main column: Cards. */
+  children: ReactNode;
+};
+
+/**
+ * A create/edit screen: header with Cancel and Save at the top right (`actions`), so a long form never hides them,
+ * then a column of Cards and an optional side column. Render it inside the form (<ActionForm>) so Save submits it.
+ */
+export function FormPage({ tabs, side, wide, children, ...header }: Props) {
+  return (
+    <div className={cn("grid gap-6", !side && !wide && "max-w-[640px]")}>
+      <PageHeader {...header} />
+      {tabs}
+      {side ? (
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="grid gap-6">{children}</div>
+          <div className="grid gap-6">{side}</div>
+        </div>
+      ) : (
+        children
+      )}
+    </div>
+  );
+}

@@ -20,6 +20,8 @@
   --danger-tint: #fef3f2;
   --success: #067647;
   --success-tint: #ecfdf3;
+  --success-bright: #6ee7a8; /* the tick on the dark saved toast */
+  --warn: #b54708; /* status dot + text: pending, low stock */
   --focus: var(--brand-accent); /* drawn with a 1px ink edge, see :focus-visible below */
   /* Quiet chrome (spec 7.3): one neutral ramp from the brand ink and canvas. check-brand.mjs reads the --rail and --mark-tint percentages. */
   --rail: color-mix(in srgb, var(--brand-ink) 4%, var(--brand-canvas)); /* sidebar and mobile top bar */
@@ -28,6 +30,9 @@
   --hover: color-mix(in srgb, var(--brand-ink) 5%, transparent);
   --mark-tint: color-mix(in srgb, var(--brand-panel) 10%, var(--surface)); /* avatar background */
   --lift: 0 1px 2px color-mix(in srgb, var(--brand-ink) 6%, transparent); /* the one small shadow */
+  --pop: 0 8px 24px -6px color-mix(in srgb, var(--brand-ink) 18%, transparent), 0 1px 2px color-mix(in srgb, var(--brand-ink) 8%, transparent); /* floating: the saved toast */
+  --tint: color-mix(in srgb, var(--canvas) 60%, var(--surface)); /* table heads */
+  --row-hover: color-mix(in srgb, var(--canvas) 70%, var(--surface));
 
   --background: var(--canvas);
   --foreground: var(--ink);
@@ -75,12 +80,17 @@
   --color-danger-tint: var(--danger-tint);
   --color-success: var(--success);
   --color-success-tint: var(--success-tint);
+  --color-success-bright: var(--success-bright);
+  --color-warn: var(--warn);
+  --color-tint: var(--tint);
+  --color-row-hover: var(--row-hover);
   --color-rail: var(--rail);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
   --color-hover: var(--hover);
   --color-mark-tint: var(--mark-tint);
   --shadow-lift: var(--lift);
+  --shadow-pop: var(--pop);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-sidebar-ring: var(--sidebar-ring);
@@ -123,8 +133,9 @@
   * {
     @apply border-border;
   }
+  /* 14/20 body text, as in the mock-up. Sizes stay in rem, so spacing is unchanged. */
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-sm text-foreground;
   }
   html {
     @apply font-sans;

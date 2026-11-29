@@ -44,7 +44,8 @@ const share = (token) => {
 };
 const rail = mix(ink, canvas, share("rail")), markTint = mix(panel, surface, share("mark-tint"));
 
-// The panel colour is text, links and the selected marker on white and on the rail; panel-ink sits on the store mark.
+// Spec 7.3 pairs. The panel colour is text, links, ticks and the selected marker on white and on the rail; panel-ink
+// sits on the store mark; accent-ink on the one primary button; ink and ink-muted on every surface.
 const checks = [
   ["panel on surface", ratio(panel, surface), 4.5],
   ["panel on rail", ratio(panel, rail), 4.5],
@@ -54,6 +55,7 @@ const checks = [
   ["ink-muted on rail", ratio(inkMuted, rail), 4.5],
   ["accent-ink on accent", ratio(accentInk, accent), 4.5],
   ["ink on canvas", ratio(ink, canvas), 4.5],
+  ["ink on surface", ratio(ink, surface), 4.5],
   ["ink-muted on canvas", ratio(inkMuted, canvas), 4.5],
   ["ink-muted on surface", ratio(inkMuted, surface), 4.5],
 ];

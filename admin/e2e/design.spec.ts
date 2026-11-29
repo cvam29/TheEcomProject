@@ -97,19 +97,36 @@ test("rail_is_pale_with_selected_pill", async ({ page }) => {
   await expect(bar).not.toHaveCSS("background-color", accent);
 });
 
-test("nav_is_grouped", async ({ page }) => {
+test("nav_groups_render_with_icons", async ({ page }) => {
   await loginAs(page, "owner@demo.local");
-  const nav = page.getByRole("navigation");
-  for (const label of ["Catalog", "Sales", "Team"]) await expect(nav.getByText(label, { exact: true })).toBeVisible();
-  await expect(nav.getByText("Settings")).toHaveCount(0);
+  const nav = page.locator("aside").getByRole("navigation", { name: "Main" });
+  for (const label of ["Catalog", "Sales", "Team", "Settings"]) await expect(nav.getByText(label, { exact: true })).toBeVisible();
   const links = nav.getByRole("link");
-  await expect(links).toHaveText(["Dashboard", "Products", "Inventory", "Categories", "Attributes", "Orders", "Customers", "Discounts", "Staff", "Roles"]);
+  await expect(links).toHaveText([
+    "Dashboard",
+    "Products",
+    "Categories",
+    "Collections",
+    "Product types",
+    "Orders",
+    "Customers",
+    "Discounts",
+    "Staff",
+    "Roles",
+    "Email templates",
+  ]);
+  await expect(nav.getByRole("link", { name: "Inventory" })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "Attributes" })).toHaveCount(0);
   for (const link of await links.all()) {
     const icon = link.locator("svg");
     await expect(icon).toHaveCount(1);
     await expect(icon).toHaveCSS("width", "16px");
     await expect(icon).toHaveAttribute("stroke-width", "1.5");
   }
+  // An unbuilt section opens the placeholder page.
+  await nav.getByRole("link", { name: "Email templates" }).click();
+  await expect(page).toHaveURL("/email-templates");
+  await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toHaveText("Email templates");
 });
 
 test("account_row_shows_name_and_logout", async ({ page }) => {
@@ -265,5 +282,134 @@ test.describe("reduced motion", () => {
     expect((await pillSlides(page)).slid).toBeLessThanOrEqual(2); // it jumps: at most a frame of layout correction
     await expect(page.getByRole("main").getByRole("heading", { name: "Roles" })).toBeVisible();
     expect(await fades(page)).toBe(0);
+  });
+});
+
+// --- M1.4: kit and pages (spec 7.3) ---
+
+/** Opens the owner's staff detail page from the staff list. */
+async function openOwnerDetail(page: Page) {
+  await page.goto("/staff");
+  await page.getByRole("main").getByRole("row", { name: "owner@demo.local" }).getByRole("link").click();
+  await expect(page).toHaveURL(/\/staff\/[^/?]+$/);
+}
+
+test("tabs_are_links_and_mark_current", async ({ browser, baseURL }) => {
+  // Without JavaScript: the tabs are plain links and the server marks the current one.
+  const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
+  const page = await context.newPage();
+  await loginAs(page, "owner@demo.local");
+  await openOwnerDetail(page);
+  const main = page.getByRole("main");
+  const tabs = main.getByRole("navigation", { name: "Tabs" });
+  await expect(tabs.getByRole("link", { name: "Details" })).toHaveAttribute("aria-current", "page");
+  await expect(tabs.getByRole("link", { name: "Permissions" })).not.toHaveAttribute("aria-current");
+  await tabs.getByRole("link", { name: "Permissions" }).click();
+  await expect(page).toHaveURL(/\?tab=permissions$/);
+  await expect(tabs.getByRole("link", { name: "Permissions" })).toHaveAttribute("aria-current", "page");
+  await expect(tabs.getByRole("link", { name: "Details" })).not.toHaveAttribute("aria-current");
+  await expect(main.getByRole("row", { name: "Staff Manage" })).toBeVisible(); // the owner holds everything
+  await tabs.getByRole("link", { name: "Details" }).click();
+  await expect(main.getByLabel("Full name")).toBeVisible();
+  await context.close();
+});
+
+test("save_bar_is_top_right_on_form_pages", async ({ page }) => {
+  await loginAs(page, "owner@demo.local");
+  await page.goto("/roles/new");
+  const main = page.getByRole("main");
+  const header = main.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
+  const save = header.getByRole("button", { name: "Create role" });
+  await expect(save).toBeVisible();
+  await expect(header.getByRole("link", { name: "Cancel" })).toBeVisible();
+  const h = (await header.boundingBox())!;
+  const s = (await save.boundingBox())!;
+  expect(h.x + h.width - (s.x + s.width)).toBeLessThanOrEqual(1); // flush right
+  const name = (await main.getByLabel("Name").boundingBox())!;
+  expect(s.y).toBeLessThan(name.y); // above the form's fields
+  // It still submits the form.
+  await main.getByLabel("Name").fill(uniq("Top"));
+  await save.click();
+  await expect(page).toHaveURL("/roles");
+});
+
+test("content_visible_without_js", async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false, baseURL, viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+  await loginAs(page, "owner@demo.local");
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
+  await expect(main.getByRole("heading", { level: 2, name: "Sales" })).toBeVisible();
+  const nav = page.locator("aside").getByRole("navigation", { name: "Main" });
+  await expect(nav).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Dashboard" })).toHaveAttribute("aria-current", "page");
+  await context.close();
+});
+
+test("saved_notice_is_a_toast", async ({ page }) => {
+  await loginAs(page, "owner@demo.local");
+  await page.goto("/roles/new");
+  const main = page.getByRole("main");
+  await main.getByLabel("Name").fill(uniq("Toast"));
+  await main.getByRole("button", { name: "Create role" }).click();
+  const toast = main.getByRole("status");
+  await expect(toast).toHaveText("Role created.");
+  await expect(toast).toHaveCSS("position", "fixed");
+  await expect(toast).toHaveCSS("opacity", "1");
+  await expect(toast).toBeHidden({ timeout: 8000 }); // leaves by itself
+});
+
+test("role_editor_explains_implied_view", async ({ page }) => {
+  await loginAs(page, "owner@demo.local");
+  await page.goto("/roles/new");
+  const main = page.getByRole("main");
+  await main.getByLabel("Products: manage").check();
+  await expect(main.getByLabel("Products: view")).toHaveAccessibleDescription("Manage includes view.");
+  await expect(main.getByText("Manage includes view.")).toBeVisible();
+  await expect(main.getByLabel("Orders: view")).not.toHaveAttribute("aria-describedby");
+});
+
+test.describe("mobile menu", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("mobile_menu_closes_on_escape_and_outside_click", async ({ page }) => {
+    await loginAs(page, "owner@demo.local");
+    const summary = page.locator("summary", { hasText: "Menu" });
+    const roles = page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Roles" });
+    await summary.click();
+    await expect(roles).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(roles).toBeHidden();
+    await expect(summary).toBeFocused();
+    await summary.click();
+    await expect(roles).toBeVisible();
+    await page.mouse.click(200, 800); // below the open menu
+    await expect(roles).toBeHidden();
+  });
+});
+
+test.describe("reduced motion (M1.4)", () => {
+  test.use({ reducedMotion: "reduce" });
+
+  test("reduced_motion_disables_animation", async ({ page }) => {
+    await loginAs(page, "owner@demo.local");
+    expect((await pillSlides(page)).slid).toBeLessThanOrEqual(2); // the pill jumps
+    // Nothing animates opacity: not the page, not the saved notice.
+    await page.evaluate(() => {
+      const w = window as unknown as { opacityAnimations: number };
+      w.opacityAnimations = 0;
+      const original = Element.prototype.animate;
+      Element.prototype.animate = function (keyframes, options) {
+        if (JSON.stringify(keyframes).includes("opacity")) w.opacityAnimations++;
+        return original.call(this, keyframes, options);
+      };
+    });
+    const main = page.getByRole("main");
+    await main.getByRole("link", { name: "New role" }).click();
+    await main.getByLabel("Name").fill(uniq("Still"));
+    await main.getByRole("button", { name: "Create role" }).click();
+    await expect(main.getByRole("status")).toHaveCSS("opacity", "1");
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => (window as unknown as { opacityAnimations: number }).opacityAnimations)).toBe(0);
   });
 });

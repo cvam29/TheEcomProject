@@ -3,9 +3,13 @@ import { ChevronDown, LogOut } from "lucide-react";
 import { brand } from "@/brand";
 import { can, fetchMe } from "@/lib/auth";
 import { getSettings } from "@/lib/store";
+import { initials } from "@/lib/utils";
+import { NavPillFrame } from "@/components/motion/nav-pill";
+import { Avatar } from "@/components/ui/avatar";
 import { logout } from "../login/actions";
-import { NAV, NAV_GROUPS } from "./nav";
-import { NavLinks, Rail, type NavGroup } from "./nav-links";
+import { MobileMenu } from "./mobile-menu";
+import { NAV } from "./nav";
+import { NavLinks, type NavGroup } from "./nav-links";
 
 // Signed-in shell ("quiet chrome", spec 7.3): a pale rail with a hairline edge from 1024px up,
 // a top bar with a native <details> menu below.
@@ -18,36 +22,33 @@ export default function AdminLayout({ children }: LayoutProps<"/">) {
   return (
     <div className="flex flex-1 flex-col bg-canvas text-ink lg:flex-row">
       <aside className="hidden w-[248px] shrink-0 border-r border-line bg-rail lg:block">
-        {/* 247px: the aside's 248px less its hairline. */}
-        <Rail>
+        {/* Fixed, 247px: the aside's 248px less its hairline. */}
+        <NavPillFrame className="fixed inset-y-0 left-0 flex w-[247px] flex-col p-3">
           <Sidebar />
-        </Rail>
+        </NavPillFrame>
       </aside>
       <header className="relative z-10 h-14 border-b border-line bg-rail lg:hidden">
         <TopBar />
       </header>
       <main className="min-w-0 flex-1 p-4 lg:p-8">
-        <div className="mx-auto max-w-[1120px]">{children}</div>
+        <div className="mx-auto max-w-[1080px]">{children}</div>
       </main>
     </div>
   );
 }
 
-/** First letters of the first two words, upper-cased ("Demo Store" -> "DS"). */
-const initials = (name: string) =>
-  name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
-
 /** Store name, the grouped nav items this user may see, and the user. Not getMe(): its 403 redirect would loop on /403. */
 async function shellData() {
   const [{ me, status }, settings] = await Promise.all([fetchMe(), getSettings()]);
   if (!me && status !== 403) redirect("/login");
-  const groups: NavGroup[] = NAV_GROUPS.map((g) => ({
-    label: g.label,
-    items: NAV.filter((i) => g.hrefs.includes(i.href) && me && can(me, i.perms))
-      .sort((a, b) => g.hrefs.indexOf(a.href) - g.hrefs.indexOf(b.href))
-      // Icons cross to the client component as rendered elements, not as component functions.
-      .map(({ href, label, icon: Icon }) => ({ href, label, icon: <Icon size={16} strokeWidth={1.5} aria-hidden /> })),
-  })).filter((g) => g.items.length > 0);
+  // NAV is in sidebar order, so consecutive items of one group form that group. A group with no visible items is left out.
+  const groups: NavGroup[] = [];
+  for (const { href, label, perms, group, icon: Icon } of NAV) {
+    if (!me || !can(me, perms)) continue;
+    if (!groups.length || groups.at(-1)!.label !== group) groups.push({ label: group, items: [] });
+    // Icons cross to the client component as rendered elements, not as component functions.
+    groups.at(-1)!.items.push({ href, label, icon: <Icon size={16} strokeWidth={1.5} aria-hidden /> });
+  }
   return { name: settings?.name ?? brand.appName, groups, me };
 }
 
@@ -85,16 +86,19 @@ async function TopBar() {
   return (
     <div className="flex h-full items-center justify-between gap-4 pl-4 pr-2">
       <Store name={name} />
-      <details className="group">
-        <summary className="flex h-10 cursor-pointer list-none items-center gap-1 rounded-lg px-3 font-medium hover:bg-hover [&::-webkit-details-marker]:hidden">
-          Menu
-          <ChevronDown aria-hidden size={16} strokeWidth={1.5} className="transition-transform group-open:rotate-180 motion-reduce:transition-none" />
-        </summary>
-        <div className="absolute inset-x-0 top-full flex max-h-[calc(100dvh-3.5rem)] flex-col border-b border-line bg-rail p-3 pt-2">
+      <MobileMenu
+        summary={
+          <summary className="flex h-10 cursor-pointer list-none items-center gap-1 rounded-lg px-3 font-medium hover:bg-hover [&::-webkit-details-marker]:hidden">
+            Menu
+            <ChevronDown aria-hidden size={16} strokeWidth={1.5} className="transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+          </summary>
+        }
+      >
+        <div className="absolute inset-x-0 top-full flex max-h-[calc(100dvh-3.5rem)] flex-col border-b border-line bg-rail p-3 pt-2 shadow-pop">
           <NavLinks groups={groups} />
           <Account me={me} />
         </div>
-      </details>
+      </MobileMenu>
     </div>
   );
 }
@@ -106,11 +110,9 @@ function Account({ me }: { me?: { fullName: string; email: string } }) {
       <div className="flex min-w-0 flex-1 items-center gap-2.5 p-2">
         {me && (
           <>
-            <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-mark-tint text-[11px] font-semibold text-panel">
-              {initials(me.fullName || me.email)}
-            </span>
+            <Avatar name={me.fullName || me.email} />
             <div className="min-w-0">
-              <p className="truncate text-sm font-medium">{me.fullName}</p>
+              <p className="truncate font-medium">{me.fullName}</p>
               <p className="truncate text-xs text-ink-muted" title={me.email}>
                 {me.email}
               </p>
