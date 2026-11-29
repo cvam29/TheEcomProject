@@ -16,3 +16,6 @@ test-results/
 !.env.local.example
 *.tsbuildinfo
 next-env.d.ts
+
+# Claude Code worktrees
+.claude/worktrees/
