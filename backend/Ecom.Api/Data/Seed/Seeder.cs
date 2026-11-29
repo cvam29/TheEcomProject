@@ -44,7 +44,7 @@ public static class Seeder
 
         if (config["Seed:Preset"] is { Length: > 0 } preset)
         {
-            await PresetSeeder.RunAsync(sp.GetRequiredService<AppDbContext>(), preset);
+            await PresetSeeder.RunAsync(sp.GetRequiredService<AppDbContext>(), preset, sp.GetRequiredService<ILoggerFactory>().CreateLogger("PresetSeeder"));
         }
     }
 

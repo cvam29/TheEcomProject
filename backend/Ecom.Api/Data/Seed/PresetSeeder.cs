@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Ecom.Api.Features.Catalog;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,18 +12,21 @@ namespace Ecom.Api.Data.Seed;
 /// </summary>
 public static class PresetSeeder
 {
-    private record PresetFile(List<PresetType>? ProductTypes, List<PresetCategory>? Categories);
+    private record PresetFile(List<PresetType>? ProductTypes, List<PresetCategory>? Categories, List<PresetProduct>? Products);
     private record PresetType(string Name, List<AttributeDefinition>? Attributes);
+    private record PresetVariant(string Sku, string Name, JsonObject? Options, decimal Price, decimal? CompareAtPrice, int Stock);
+    private record PresetProduct(string Type, string Category, string Name, string Slug, string? Description, string? HsnCode, decimal GstRate,
+        JsonObject? Attributes, List<PresetVariant> Variants);
     private record PresetCategory(string Name, string? Slug, List<PresetCategory>? Children);
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public static async Task RunAsync(AppDbContext db, string preset)
+    public static async Task RunAsync(AppDbContext db, string preset, ILogger? log = null)
     {
         var resource = $"Presets.{preset}.json";
         await using var stream = typeof(PresetSeeder).Assembly.GetManifestResourceStream(resource)
             ?? throw new InvalidOperationException($"Unknown Seed:Preset '{preset}' (expected supplements, cars or kitchen)");
-        var file = await JsonSerializer.DeserializeAsync<PresetFile>(stream, Json) ?? new(null, null);
+        var file = await JsonSerializer.DeserializeAsync<PresetFile>(stream, Json) ?? new(null, null, null);
 
         foreach (var t in file.ProductTypes ?? [])
         {
@@ -38,6 +42,29 @@ public static class PresetSeeder
         }
         await db.SaveChangesAsync();
         await AddCategories(db, file.Categories ?? [], null);
+        foreach (var x in file.Products ?? [])
+        {
+            if (await db.Products.AnyAsync(p => p.Slug == x.Slug)) continue; // idempotent by slug
+            var skus = x.Variants.Select(v => v.Sku).ToList();
+            if (await db.ProductVariants.AnyAsync(v => skus.Contains(v.Sku)))
+            {
+                log?.LogWarning("Preset product {Slug} skipped: one of its SKUs already exists", x.Slug);
+                continue;
+            }
+            var type = await db.ProductTypes.FirstAsync(t => t.Name == x.Type);
+            var cat = await db.Categories.FirstAsync(c => c.Slug == x.Category);
+            var product = new Product
+            {
+                ProductTypeId = type.Id, CategoryId = cat.Id, Name = x.Name, Slug = x.Slug, Description = x.Description ?? "",
+                Status = ProductStatus.Active, HsnCode = x.HsnCode, GstRate = x.GstRate, Attributes = x.Attributes ?? new JsonObject(),
+                Variants = x.Variants.Select((v, i) => new ProductVariant
+                {
+                    Sku = v.Sku, Name = v.Name, Options = v.Options ?? new JsonObject(), Price = v.Price, CompareAtPrice = v.CompareAtPrice, Stock = v.Stock, SortOrder = i,
+                }).ToList(),
+            };
+            db.Products.Add(product);
+            await db.SaveChangesAsync();
+        }
     }
 
     private static async Task AddCategories(AppDbContext db, List<PresetCategory> cats, Guid? parentId)
