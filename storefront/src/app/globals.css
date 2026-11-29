@@ -86,6 +86,9 @@ section + section { margin-top: 48px; }
 .field label, .lbl { font-weight: 500; font-size: .9375rem; }
 .input { width: 100%; min-height: 48px; padding: 0 12px; border: 1.5px solid var(--line-2); border-radius: 8px; background: var(--paper); font: inherit; color: inherit; }
 .input[aria-invalid="true"] { border-color: var(--danger); }
+.check { display: flex; gap: 12px; align-items: center; min-height: 44px; cursor: pointer; } /* 44px at every width (the mock-up's 36px on desktop is too small) */
+.check input { width: 18px; height: 18px; accent-color: var(--ink); }
+.ico { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .help { font-size: .875rem; color: var(--muted); }
 .err { color: var(--danger); font-size: .875rem; font-weight: 500; }
 .panel { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
@@ -143,6 +146,48 @@ section + section { margin-top: 48px; }
 .price { font-weight: 600; }
 .was { text-decoration: line-through; color: var(--muted); font-weight: 400; margin-left: 8px; }
 .save { display: inline-block; background: var(--haldi); padding: 0 8px; border-radius: 4px; font-size: .8125rem; font-weight: 600; margin-left: 8px; }
+
+/* Listing */
+.listing { display: grid; gap: 24px; }
+@media (min-width: 900px) { .listing { grid-template-columns: 230px 1fr; gap: 40px; } }
+.filters > summary { list-style: none; cursor: pointer; }
+.filters > summary::-webkit-details-marker { display: none; }
+.filters form { display: grid; gap: 20px; padding-top: 16px; }
+.filters fieldset { border: 0; padding: 0; display: grid; gap: 2px; }
+.filters legend { font-weight: 600; padding: 0 0 4px; }
+.filters a.c { text-decoration: none; padding: 8px 0; }
+.filters a.c.sub { padding-left: 16px; }
+.filters a.c[aria-current] { font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+@media (min-width: 900px) {
+  .filters > summary { display: none; }
+  .filters form { padding-top: 0; }
+  /* The sidebar shows the form in a closed <details>, so it needs no JavaScript to open it. */
+  .filters::details-content { content-visibility: visible; display: block; }
+}
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips a { text-decoration: none; background: var(--paper); border: 1px solid var(--line-2); border-radius: 6px; padding: 4px 12px; font-size: .875rem; display: inline-flex; align-items: center; gap: 8px; }
+
+/* Product page */
+.pdp { display: grid; gap: 24px; }
+@media (min-width: 900px) { .pdp { grid-template-columns: 1.05fr 1fr; gap: 56px; align-items: start; } }
+.gallery { aspect-ratio: 1 / 1; display: grid; place-items: center; border-radius: 16px; overflow: hidden; background: color-mix(in srgb, var(--c) 24%, var(--paper)); }
+.gallery > .pimg { display: contents; } /* the tub or photo sits in the tile's grid itself */
+.gallery svg { width: 46%; }
+.opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.opt { min-height: 44px; padding: 0 16px; border: 1.5px solid var(--line-2); border-radius: 8px; background: var(--paper); font: inherit; color: inherit; text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.opt[aria-current] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); font-weight: 600; }
+.opt.na { color: var(--muted); text-decoration: line-through; }
+.opt .sw { flex: none; width: 14px; height: 14px; border-radius: 50%; background: var(--c); border: 1px solid var(--line-2); }
+.qty { display: inline-flex; align-items: center; border: 1.5px solid var(--line-2); border-radius: 8px; background: var(--paper); }
+.qty button { width: 44px; height: 44px; border: 0; border-radius: 6px; background: none; color: inherit; cursor: pointer; display: grid; place-items: center; transition: background-color .15s var(--ease); }
+.qty button:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.qty span { min-width: 32px; text-align: center; font-weight: 600; }
+.buy { display: flex; gap: 12px; position: sticky; bottom: 0; z-index: 3; background: var(--chalk); padding: 12px 0; }
+@media (min-width: 900px) { .buy { position: static; padding: 0; } }
+.buy .btn { flex: 1; }
+.terms { list-style: none; padding: 0; border-top: 1px solid var(--line); font-size: .875rem; }
+.terms li { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.prose { max-width: 38em; display: grid; gap: 12px; }
 
 footer { background: var(--ink); color: var(--paper); padding: 40px 0; font-size: .9375rem; }
 footer .cols { display: grid; gap: 24px; }

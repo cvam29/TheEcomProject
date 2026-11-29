@@ -43,6 +43,46 @@ export type ProductQuery = {
 
 export const PAGE_SIZE = 24;
 
+/** The sorts /store/products takes, with the listing's words for them. */
+export const SORTS = [
+  ["newest", "Newest"],
+  ["price_asc", "Price: low to high"],
+  ["price_desc", "Price: high to low"],
+  ["name", "Name"],
+] as const;
+
+/**
+ * The listing's URL (`?category=…&goal=Muscle gain&minPrice=800`) as a query the API accepts: the first value of each
+ * param, trimmed, empty ones ignored; attributes only for `filterKeys` (those /store/attributes offers), deduped. Anything
+ * else is dropped, because the API answers 400 for an unknown attr key, an empty attr value or a bad sort. No `sort`
+ * unless the URL has one, so a collection keeps its own order.
+ */
+export function parseProductQuery(searchParams: Record<string, string | string[] | undefined>, filterKeys: string[]): ProductQuery {
+  const all = (key: string) => [searchParams[key] ?? []].flat().map((v) => v.trim());
+  const one = (key: string) => all(key)[0] || undefined;
+  // Only plain digits the API can bind (int page, decimal price): no sign, exponent or int32 overflow, which answer 400.
+  // Prices are capped below 1e9 with at most 2 decimals, so String(n) never prints an exponent.
+  const num = (key: string, pattern: RegExp) => {
+    const raw = one(key);
+    return raw && pattern.test(raw) ? Number(raw) : undefined;
+  };
+  const q: ProductQuery = { attrs: {} };
+  for (const key of ["category", "collection", "q"] as const) if (one(key)) q[key] = one(key);
+  const sort = one("sort");
+  if (SORTS.some(([s]) => s === sort)) q.sort = sort;
+  const page = num("page", /^\d{1,10}$/);
+  if (page !== undefined && page >= 2 && page <= 2147483647) q.page = page;
+  for (const key of ["minPrice", "maxPrice"] as const) {
+    const n = num(key, /^\d{1,9}(\.\d{1,2})?$/);
+    if (n !== undefined) q[key] = n;
+  }
+  for (const key of filterKeys) {
+    const values = [...new Set(all(key).filter(Boolean))];
+    if (values.length) q.attrs[key] = values;
+  }
+  return q;
+}
+
 /**
  * Catalog reads are cached for 60 seconds by their arguments (spec §6): Next's function-level data cache, not fetch's,
  * whose key would include X-Client-IP and give every shopper their own cache. The shopper's IP is read outside the
