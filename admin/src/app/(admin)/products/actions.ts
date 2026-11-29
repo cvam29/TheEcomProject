@@ -35,8 +35,13 @@ export async function saveProduct(id: string | null, _: ProductFormState, form: 
   if (verb === "remove-variant" && draft.variants.length > 1) draft.variants.splice(Number(arg), 1);
   if (verb === "remove-image") draft.images.splice(Number(arg), 1);
 
-  const type = draft.productTypeId ? ((await api().GET("/admin/product-types/{id}", { params: { path: { id: draft.productTypeId } } })).data ?? null) : null;
+  const typeRes = draft.productTypeId ? await api().GET("/admin/product-types/{id}", { params: { path: { id: draft.productTypeId } } }) : null;
+  const type = typeRes?.data ?? null;
   const again = { draft, type };
+  // Without the type there is no attribute list to send, and a save would replace the product's attributes with none.
+  // The posted values stay in the draft (as hidden inputs while no type is drawn), so a retry sends them.
+  if (typeRes && !type)
+    return { ...again, errors, error: "The product type couldn't be loaded, so nothing was saved. Your changes are still here: try again." };
   // Without JavaScript a new type and Save can arrive together. The form carries the type it was drawn for: if the
   // choice differs and the new type lacks values the old one had, show the warning first; the next Save confirms.
   const drawnFor = String(form.get("drawnForType") ?? "");

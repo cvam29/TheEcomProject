@@ -43,7 +43,7 @@ const done = (number: string, tab: string | null, flash: Flash): never =>
 
 const path = (number: string) => ({ params: { path: { number } } });
 
-/** The pressed "Mark as …" button names the status. */
+/** Each "Mark as …" button is its own form with a hidden `status`, so the value never depends on the submitter. */
 export async function changeStatus(number: string, _: OrderState, form: FormData): Promise<OrderState> {
   const status = text(form, "status") as components["schemas"]["OrderStatus"];
   const { response, error } = await api().PATCH("/admin/orders/{number}/status", { ...path(number), body: { status, note: null } });
@@ -56,7 +56,8 @@ export async function cancelOrder(number: string, _: OrderState, form: FormData)
   const { response, error } = form.has("withRefund")
     ? await api().POST("/admin/orders/{number}/cancel", {
         ...path(number),
-        body: { note: null, refund: { method: text(form, "method"), reference: orNull(text(form, "reference")) } },
+        // expectedHeld is what the button said ("Cancel and refund ₹X"): if more money landed since, the API refuses (409).
+        body: { note: null, refund: { method: text(form, "method"), reference: orNull(text(form, "reference")), expectedHeld: amount(form, "expectedHeld") } },
       })
     : await api().PATCH("/admin/orders/{number}/status", { ...path(number), body: { status: "Cancelled", note: null } });
   if (!response.ok) return fail(error, response.status, form);

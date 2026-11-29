@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
  */
 export async function GET(_req: Request, ctx: RouteContext<"/orders/[number]/upi-qr">) {
   const { number } = await ctx.params;
+  if (!/^[A-Za-z0-9-]{1,32}$/.test(number)) return new Response(null, { status: 404 }); // same scope as invoice.pdf
   const { data, response } = await api().GET("/admin/orders/{number}/upi-qr.svg", { params: { path: { number } }, parseAs: "text" });
   if (!response.ok || !data) return new Response(null, { status: response.status === 401 || response.status === 403 ? response.status : 404 });
   return new Response(data, {

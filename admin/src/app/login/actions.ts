@@ -9,6 +9,7 @@ import { firstSection } from "../(admin)/nav";
 const INCORRECT = "Email or password is incorrect."; // wrong password and blocked account look the same (API 401)
 const NO_ACCESS = "This account doesn't have admin access. Ask the store owner to add you as staff.";
 const UNREACHABLE = "Can't reach the store's API. Check that it's running, then try again.";
+const TOO_MANY = "Too many attempts. Try again in a minute."; // the API's /auth rate limit (429)
 
 // `email` lets the no-JavaScript re-render keep what was typed (hydrated forms keep it anyway).
 export type LoginState = FormState & { email?: string };
@@ -19,7 +20,10 @@ export async function login(_: LoginState, form: FormData): Promise<LoginState> 
   let session: Session, landing: string;
   try {
     const auth = await api().POST("/auth/login", { body: { email, password } });
-    if (!auth.data) return { email, error: auth.response.status >= 500 ? UNREACHABLE : INCORRECT };
+    if (!auth.data) {
+      const status = auth.response.status;
+      return { email, error: status === 429 ? TOO_MANY : status >= 500 ? UNREACHABLE : INCORRECT };
+    }
     const me = await api().GET("/admin/me", { headers: { Authorization: `Bearer ${auth.data.accessToken}` } });
     if (!me.data) return { email, error: me.response.status >= 500 ? UNREACHABLE : NO_ACCESS };
     session = { accessToken: auth.data.accessToken, refreshToken: auth.data.refreshToken };

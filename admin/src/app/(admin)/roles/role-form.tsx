@@ -4,6 +4,7 @@ import { useActionState, useId, useState } from "react";
 import Link from "next/link";
 import { Check as CheckIcon } from "lucide-react";
 import { ActionForm, type FormState } from "@/components/action-form";
+import { DeleteCard } from "@/components/delete-card";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -14,7 +15,8 @@ import { areaOrder, capitalize as title } from "./permissions";
 
 type Props = {
   action: (s: FormState, f: FormData) => Promise<FormState>;
-  onDelete?: () => Promise<FormState>;
+  /** A bound Server Action (`deleteRole.bind(null, id)`), so deleting works without JavaScript. */
+  onDelete?: (s: FormState) => Promise<FormState>;
   allPermissions: string[];
   role?: { name: string; permissions: string[] };
   locked?: boolean;
@@ -32,7 +34,6 @@ function withImplied(perms: Iterable<string>) {
 
 export function RoleForm({ action, onDelete, allPermissions, role, locked }: Props) {
   const [state, formAction, pending] = useActionState(action, {});
-  const [del, deleteAction, deleting] = useActionState(async () => onDelete!(), {});
   const [checked, setChecked] = useState(() => withImplied(role?.permissions ?? []));
   const noteId = useId();
   const available = new Set(allPermissions);
@@ -140,22 +141,7 @@ export function RoleForm({ action, onDelete, allPermissions, role, locked }: Pro
           </fieldset>
         </FormPage>
       </ActionForm>
-      {onDelete && !locked && (
-        <form action={deleteAction}>
-          <Card>
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <h2 className="text-[15px] font-semibold">Delete role</h2>
-                <p className="text-[13px] text-ink-muted">Staff with only this role lose their access.</p>
-              </div>
-              <Button type="submit" variant="danger" pending={deleting} pendingLabel="Deleting…">
-                Delete role
-              </Button>
-            </div>
-            {del.error && <Notice tone="danger">{del.error}</Notice>}
-          </Card>
-        </form>
-      )}
+      {onDelete && !locked && <DeleteCard action={onDelete} label="Delete role" help="Staff with only this role lose their access." />}
     </div>
   );
 }
