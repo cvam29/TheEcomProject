@@ -15,7 +15,7 @@ const TABS = [
   { id: "permissions", label: "Permissions" },
 ];
 
-// No <Suspense>: the page is in the first HTML and shows without JavaScript (the layout sets instant = false).
+// No <Suspense>: the page is in the first HTML and shows without JavaScript.
 export default async function EditStaffPage({ params, searchParams }: PageProps<"/staff/[id]">) {
   await requirePermission("staff.manage");
   const [{ id }, { tab }] = await Promise.all([params, searchParams]);

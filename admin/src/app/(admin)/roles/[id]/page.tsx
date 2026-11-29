@@ -4,7 +4,7 @@ import { deleteRole, updateRole } from "../actions";
 import { rolesAndPermissions } from "../data";
 import { RoleForm } from "../role-form";
 
-// No <Suspense>: the page is in the first HTML and shows without JavaScript (the layout sets instant = false).
+// No <Suspense>: the page is in the first HTML and shows without JavaScript.
 export default async function EditRolePage({ params }: PageProps<"/roles/[id]">) {
   await requirePermission("staff.manage");
   const { id } = await params;

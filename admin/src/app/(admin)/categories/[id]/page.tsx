@@ -4,7 +4,7 @@ import { deleteCategory, updateCategory } from "../actions";
 import { CategoryForm } from "../category-form";
 import { categoryRows, parentOptions } from "../data";
 
-// No <Suspense>: the page is in the first HTML and shows without JavaScript (the layout sets instant = false).
+// No <Suspense>: the page is in the first HTML and shows without JavaScript.
 export default async function EditCategoryPage({ params }: PageProps<"/categories/[id]">) {
   await requirePermission("categories.manage");
   const { id } = await params;

@@ -4,7 +4,7 @@ import { deleteAttribute, updateAttribute } from "../../../actions";
 import { getType } from "../../../data";
 import { AttributeForm } from "../../../attribute-form";
 
-// No <Suspense>: the page is in the first HTML and shows without JavaScript (the layout sets instant = false).
+// No <Suspense>: the page is in the first HTML and shows without JavaScript.
 export default async function EditAttributePage({ params }: PageProps<"/product-types/[id]/attributes/[attrId]">) {
   await requirePermission("settings.manage");
   const { id, attrId } = await params;

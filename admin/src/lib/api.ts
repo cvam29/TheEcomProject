@@ -60,8 +60,11 @@ export function problemMessage(error: unknown): string {
   return p?.title ?? "Something went wrong";
 }
 
-/** A form-action error: the readable message, plus the field a 409 `duplicate` names (so the form can mark it). */
-export const formError = (error: unknown): { error: string; field?: string } => ({
-  error: problemMessage(error),
-  field: (error as { field?: string } | undefined)?.field,
-});
+/**
+ * A form-action error: the readable message, plus the field a 409 `duplicate` names (so the form can mark it).
+ * Pass the response status so a 403 (no body) reads as a permission problem rather than "Something went wrong".
+ */
+export const formError = (error: unknown, status?: number): { error: string; field?: string } =>
+  status === 403
+    ? { error: "You don't have permission to do that." }
+    : { error: problemMessage(error), field: (error as { field?: string } | undefined)?.field };
