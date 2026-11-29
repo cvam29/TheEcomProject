@@ -136,3 +136,25 @@ export async function createStaffWith(permissions: string[]) {
   await ownerApi("/admin/staff", { email, fullName: "Test User", password: DEMO_PASSWORD, roles: [role] });
   return email;
 }
+
+// The e2e stack's Mailpit (docker-compose.e2e.yml): every email the e2e API sends lands here.
+export const MAILPIT = "http://localhost:18025";
+
+export type Mail = { ID: string; Subject: string; HTML: string; Text: string };
+
+/** The messages sent to `email` (full bodies), newest first. */
+export async function mailTo(email: string): Promise<Mail[]> {
+  const res = await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${email}"`)}`);
+  if (!res.ok) throw new Error(`mailpit search: ${res.status}`);
+  const { messages } = (await res.json()) as { messages: { ID: string }[] };
+  return Promise.all(messages.map(async (m) => (await (await fetch(`${MAILPIT}/api/v1/message/${m.ID}`)).json()) as Mail));
+}
+
+/** Waits until a message to `email` whose subject contains `subject` has arrived, and returns it. */
+export async function waitForMail(email: string, subject: string, timeout = 15_000): Promise<Mail> {
+  for (const end = Date.now() + timeout; Date.now() < end; await new Promise((r) => setTimeout(r, 300))) {
+    const hit = (await mailTo(email)).find((m) => m.Subject.includes(subject));
+    if (hit) return hit;
+  }
+  throw new Error(`no email "${subject}" to ${email} within ${timeout}ms`);
+}

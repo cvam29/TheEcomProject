@@ -3,6 +3,7 @@ using Ecom.Api.Auth;
 using Ecom.Api.Common;
 using Ecom.Api.Data;
 using Ecom.Api.Features.Customers;
+using Ecom.Api.Features.Emails;
 using Ecom.Api.Features.Invoices;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
@@ -71,7 +72,7 @@ public static class AdminOrderEndpoints
             .RequireAuthorization(Permissions.OrdersView);
 
         g.MapPatch("/status", async (string number, StatusRequest req, ClaimsPrincipal me, AppDbContext db, IOptions<StoreOptions> store,
-            IOptions<TaxOptions> tax) =>
+            IOptions<TaxOptions> tax, Emails.Emails emails) =>
         {
             var errors = new Dictionary<string, string[]>();
             if (req.Status is null) errors["status"] = ["Pick a status"];
@@ -79,25 +80,26 @@ public static class AdminOrderEndpoints
             if (errors.Count > 0) return Results.ValidationProblem(errors);
             if (await Load(db, number) is not { } o) return Results.NotFound();
             var to = req.Status!.Value;
-            if (to == OrderStatus.Cancelled) return await CancelAsync(db, o, null, note, me, store.Value);
+            if (to == OrderStatus.Cancelled) return await CancelAsync(db, o, null, note, me, store.Value, emails);
             if (!OrderTransitions.CanMove(o.Status, to)) return InvalidTransition(o.Status, to);
             OrderEvents.Add(db, o, OrderEventKind.Status, StatusText(o.Status, to, note), me.UserId());
             o.Status = to;
             // Spec §7.7: shipping issues the invoice in the same transaction, so a lost race or rollback consumes no number.
             await using var tx = to == OrderStatus.Shipped ? await db.Database.BeginTransactionAsync() : null;
             if (tx is not null) await InvoiceNumbering.IssueAsync(db, o, DateTimeOffset.UtcNow, store.Value, tax.Value, me.UserId());
-            return await SaveAsync(db, o, store.Value, StatusCodes.Status200OK, tx);
+            var key = to switch { OrderStatus.Shipped => EmailKeys.OrderShipped, OrderStatus.Delivered => EmailKeys.OrderDelivered, _ => null };
+            return await SaveAsync(db, o, store.Value, StatusCodes.Status200OK, tx, key is null ? null : () => emails.OrderAsync(key, o));
         }).Produces<AdminOrderDetail>().RequireAuthorization(Permissions.OrdersManage);
 
-        g.MapPost("/cancel", async (string number, CancelRequest? req, ClaimsPrincipal me, AppDbContext db, IOptions<StoreOptions> store) =>
+        g.MapPost("/cancel", async (string number, CancelRequest? req, ClaimsPrincipal me, AppDbContext db, IOptions<StoreOptions> store, Emails.Emails emails) =>
         {
             var errors = new Dictionary<string, string[]>();
             var note = Text(req?.Note, "note", MaxNote, errors);
             if (errors.Count > 0) return Results.ValidationProblem(errors);
-            return await Load(db, number) is { } o ? await CancelAsync(db, o, req?.Refund, note, me, store.Value) : Results.NotFound();
+            return await Load(db, number) is { } o ? await CancelAsync(db, o, req?.Refund, note, me, store.Value, emails) : Results.NotFound();
         }).Produces<AdminOrderDetail>().RequireAuthorization(Permissions.OrdersManage);
 
-        g.MapPost("/payments", async (string number, PaymentRequest req, ClaimsPrincipal me, AppDbContext db, IOptions<StoreOptions> store) =>
+        g.MapPost("/payments", async (string number, PaymentRequest req, ClaimsPrincipal me, AppDbContext db, IOptions<StoreOptions> store, Emails.Emails emails) =>
         {
             var errors = new Dictionary<string, string[]>();
             var amount = Amount(req.Amount, errors);
@@ -118,7 +120,8 @@ public static class AdminOrderEndpoints
             });
             OrderEvents.Add(db, o, OrderEventKind.Payment,
                 $"Payment {(result == PaymentResult.Successful ? "received" : "failed")}: {IndianMoney.Format(amount)} by {method}{Ref(reference)}", me.UserId());
-            return await SaveAsync(db, o, store.Value, StatusCodes.Status201Created);
+            return await SaveAsync(db, o, store.Value, StatusCodes.Status201Created, after: result == PaymentResult.Successful
+                ? () => emails.OrderAsync(EmailKeys.PaymentReceived, o, amount) : null);
         }).Produces<AdminOrderDetail>(StatusCodes.Status201Created).RequireAuthorization(Permissions.OrdersManage);
 
         g.MapPost("/refunds", async (string number, RefundRequest req, ClaimsPrincipal me, AppDbContext db, IOptions<StoreOptions> store) =>
@@ -193,7 +196,8 @@ public static class AdminOrderEndpoints
     /// 409 concurrency when the refund's ExpectedHeld (the amount the staff member confirmed) differs from what is held now;
     /// then restocks every line through StockRules (untracked variants are unchanged).
     /// </summary>
-    private static async Task<IResult> CancelAsync(AppDbContext db, Order o, CancelRefund? refund, string? note, ClaimsPrincipal me, StoreOptions store)
+    private static async Task<IResult> CancelAsync(AppDbContext db, Order o, CancelRefund? refund, string? note, ClaimsPrincipal me, StoreOptions store,
+        Emails.Emails emails)
     {
         if (!OrderTransitions.CanMove(o.Status, OrderStatus.Cancelled)) return InvalidTransition(o.Status, OrderStatus.Cancelled);
         var held = OrderMoney.Held(o);
@@ -212,7 +216,7 @@ public static class AdminOrderEndpoints
         await StockTaker.RestockAsync(db, o);
         OrderEvents.Add(db, o, OrderEventKind.Status, StatusText(o.Status, OrderStatus.Cancelled, note), me.UserId());
         o.Status = OrderStatus.Cancelled;
-        return await SaveAsync(db, o, store, StatusCodes.Status200OK);
+        return await SaveAsync(db, o, store, StatusCodes.Status200OK, after: () => emails.OrderAsync(EmailKeys.OrderCancelled, o, held));
     }
 
     private static async Task AddRefundAsync(AppDbContext db, Order o, decimal amount, string method, string? reference, string? note, Guid? by)
@@ -240,8 +244,10 @@ public static class AdminOrderEndpoints
     /// <summary>
     /// Saves everything in one SaveChanges. The order row is always written (even for a note or a failed payment), so the UPDATE carries
     /// <c>WHERE xmin = @loaded</c> and two actions on the same order can't both pass their checks; the loser gets 409 concurrency.
+    /// <paramref name="after"/> (an email) runs only once everything is committed.
     /// </summary>
-    private static async Task<IResult> SaveAsync(AppDbContext db, Order o, StoreOptions store, int status, IDbContextTransaction? tx = null)
+    private static async Task<IResult> SaveAsync(AppDbContext db, Order o, StoreOptions store, int status, IDbContextTransaction? tx = null,
+        Func<Task>? after = null)
     {
         db.Entry(o).Property(x => x.PaymentStatus).IsModified = true;
         try
@@ -255,6 +261,7 @@ public static class AdminOrderEndpoints
         {
             return Problems.Conflict("concurrency", "Someone else changed this order at the same time. Reload it and try again.");
         }
+        if (after is not null) await after();
         var d = await Build(db, o.Number, store);
         return status == StatusCodes.Status201Created ? Results.Created($"/admin/orders/{o.Number}", d) : Results.Ok(d);
     }

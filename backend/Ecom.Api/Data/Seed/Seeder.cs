@@ -1,12 +1,13 @@
 using System.Security.Claims;
 using Ecom.Api.Auth;
+using Ecom.Api.Features.Emails;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace Ecom.Api.Data.Seed;
 
 /// <summary>Idempotent startup seed: default roles, the Owner from Seed:AdminEmail/AdminPassword, demo users if Seed:DemoUsers,
-/// and the Seed:Preset catalog on first boot only (no product types yet).</summary>
+/// the default email templates, and the Seed:Preset catalog on first boot only (no product types yet).</summary>
 public static class Seeder
 {
     public const string DemoPassword = "Passw0rd!";
@@ -44,9 +45,19 @@ public static class Seeder
             await EnsureUser(users, "customer@demo.local", "Demo Customer", DemoPassword, role: null);
         }
 
+        // Email templates: a missing key gets its default wording; an existing one is the store's own and stays as edited.
+        var db = sp.GetRequiredService<AppDbContext>();
+        var seeded = await db.EmailTemplates.Select(t => t.Key).ToListAsync();
+        foreach (var d in EmailKeys.All.Where(d => !seeded.Contains(d.Key)))
+            db.EmailTemplates.Add(new EmailTemplate { Key = d.Key, Subject = d.Subject, Heading = d.Heading, Body = d.Body, ButtonLabel = d.ButtonLabel });
+        try { await db.SaveChangesAsync(); }
+        catch (DbUpdateException e) when (e.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation })
+        {
+            db.ChangeTracker.Clear(); // another instance seeded them at the same moment
+        }
+
         // The preset is first-boot only: once the store has any product type, it is the owner's catalog, and a
         // deleted demo product, category or attribute must stay deleted across restarts (and ACA cold starts).
-        var db = sp.GetRequiredService<AppDbContext>();
         if (config["Seed:Preset"] is { Length: > 0 } preset && !await db.ProductTypes.AnyAsync())
             await PresetSeeder.RunAsync(db, preset, sp.GetRequiredService<ILoggerFactory>().CreateLogger("PresetSeeder"));
     }

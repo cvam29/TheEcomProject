@@ -33,5 +33,6 @@ services:
       Store__PaymentMethods: COD,BankTransfer,UPI
       Store__UpiId: demostore@okhdfcbank
       Store__UpiPayee: Demo Store
+      Email__StaffResetUrl: http://localhost:3101/reset-password # the e2e admin; storefront links as in dev
 
 volumes: !reset {}
