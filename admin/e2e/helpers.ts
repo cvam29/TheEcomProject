@@ -43,8 +43,8 @@ export async function storeStatus(path: string) {
   return (await fetch(`${API_URL}${path}`, { headers: { "X-Api-Key": API_KEY } })).status;
 }
 
-/** A Draft product of the seeded "Supplement" type (in category Vitamins) with one variant; returns its id and name. */
-export async function createProduct(name = uniq("Prod"), stock = 10) {
+/** A product (Draft unless `status` says Active) of the seeded "Supplement" type (in category Vitamins) with one variant; returns its id and name. */
+export async function createProduct(name = uniq("Prod"), stock = 10, status: "Draft" | "Active" = "Draft") {
   const [types, cats] = await Promise.all([
     ownerApi<{ id: string; name: string }[]>("/admin/product-types"),
     ownerApi<{ id: string; slug: string }[]>("/admin/categories"),
@@ -53,12 +53,29 @@ export async function createProduct(name = uniq("Prod"), stock = 10) {
     productTypeId: types.find((t) => t.name === "Supplement")!.id,
     categoryId: cats.find((c) => c.slug === "vitamins")!.id,
     name,
+    status,
     hsnCode: "2106",
     gstRate: 18,
     attributes: { brand: "Test brand" },
     variants: [{ sku: uniq("SKU"), name: "Default", price: 499, stock }],
   });
   return { id: p.id, slug: p.slug, name };
+}
+
+/** An order placed as a storefront would (the e2e stack's API key, no login); returns its number. */
+export async function placeGuestOrder(variantId: string, email: string) {
+  const res = await fetch(`${API_URL}/store/orders`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Api-Key": API_KEY },
+    body: JSON.stringify({
+      lines: [{ variantId, qty: 1 }],
+      email,
+      address: { fullName: "Guest Buyer", phone: "9820014471", line1: "14 Lake View Road", city: "Bengaluru", stateCode: "29", pincode: "560038" },
+      paymentMethod: "COD",
+    }),
+  });
+  if (res.status !== 201) throw new Error(`place order: ${res.status} ${await res.text()}`);
+  return (await res.json()) as { number: string; total: number };
 }
 
 /** Creates a role with the given permissions and a staff member holding only it; returns the email. */
