@@ -67,6 +67,7 @@ RoleEndpoints.Map(admin);
 CategoryEndpoints.Map(admin);
 ProductTypeEndpoints.Map(admin);
 ProductEndpoints.Map(admin);
+CollectionEndpoints.Map(admin);
 UploadEndpoints.Map(admin);
 
 app.Run();
