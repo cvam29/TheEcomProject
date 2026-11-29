@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using Ecom.Api.Data;
 using Ecom.Api.Features.Carts;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using static Ecom.Api.Tests.CartHelpers;
 using static Ecom.Api.Tests.CatalogHelpers;
 using static Ecom.Api.Tests.OrderHelpers;
@@ -96,6 +97,57 @@ public class CartCheckoutTests(ApiFactory f)
         await Ok(SetLine(g, url, v, 1)); // still editable, and now it goes through
         await Expect(await g.PostAsJsonAsync($"{url}/checkout", CheckoutBody()), HttpStatusCode.Created);
         Assert.Equal(0, await Stock(f, v));
+    }
+
+    /// <summary>
+    /// Opens the gap between checkout loading the cart and claiming it: a test transaction locks ProductVariants, so checkout's repricing
+    /// read waits; meanwhile a line edit commits (it touches only Carts and CartLines). The checkout must then refuse, not order the stale cart.
+    /// </summary>
+    [Fact]
+    public async Task Checkout_CartEditedDuringCheckout_409_concurrency()
+    {
+        var v = await OneVariant(f, stock: 10);
+        var (id, token, url) = await NewCart(f);
+        await Ok(SetLine(Guest(f, token), url, v, 2));
+        var email = GuestEmail();
+
+        using var scope = f.Services.CreateScope();
+        var lockDb = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var tx = await lockDb.Database.BeginTransactionAsync();
+        await lockDb.Database.ExecuteSqlRawAsync("LOCK TABLE \"ProductVariants\" IN ACCESS EXCLUSIVE MODE");
+        Task<HttpResponseMessage> checkout, edit;
+        try
+        {
+            checkout = Guest(f, token).PostAsJsonAsync($"{url}/checkout", CheckoutBody(email));
+            await Until(() => Db(f, db => db.Database.SqlQueryRaw<int>(
+                "SELECT count(*)::int AS \"Value\" FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%ProductVariants%'").SingleAsync()),
+                n => n >= 1, "checkout waiting on the lock");
+            edit = SetLine(Guest(f, token), url, v, 3); // commits, then its response waits on the lock to reprice
+            await Until(() => Db(f, db => db.CartLines.Where(l => l.CartId == id).Select(l => l.Qty).SingleAsync()), q => q == 3, "edit committed");
+        }
+        finally
+        {
+            await tx.RollbackAsync();
+        }
+
+        await AssertConflict(await checkout, "concurrency");
+        await Expect(await edit, HttpStatusCode.OK);
+        var cart = await CartRow(f, id);
+        Assert.Equal((CartStatus.Active, (string?)null, 3), (cart.Status, cart.OrderNumber, cart.Lines.Single().Qty));
+        Assert.Equal(0, await Db(f, db => db.Orders.CountAsync(o => o.Email == email)));
+        Assert.Equal(10, await Stock(f, v));
+        await Expect(await Guest(f, token).PostAsJsonAsync($"{url}/checkout", CheckoutBody(email)), HttpStatusCode.Created); // the fresh cart goes through
+        Assert.Equal(7, await Stock(f, v));
+    }
+
+    private static async Task Until<T>(Func<Task<T>> read, Func<T, bool> done, string what)
+    {
+        for (var i = 0; i < 200; i++)
+        {
+            if (done(await read())) return;
+            await Task.Delay(50);
+        }
+        Assert.Fail($"timed out waiting for: {what}");
     }
 
     [Fact]

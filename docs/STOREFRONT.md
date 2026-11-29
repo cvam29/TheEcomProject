@@ -59,6 +59,7 @@ POST /store/carts                       → 201, Location: /store/carts/{id}
 - Keep `{id, token}` in an **httpOnly cookie**. The token is returned only here. The API stores only its SHA-256 hash, so a lost token means a new cart.
 - Send `X-Cart-Token: <token>` on every call to `/store/carts/{id}/…`. A wrong id, a wrong token and a customer's cart all give the same 404. If you get a 404, drop the cookie and create a new cart.
 - Create the cart lazily, when the shopper first adds something.
+- **Send one change at a time per cart.** Every change writes the cart under a version check, so two changes in flight at once (a double click, two tabs) can make the second a 409 `concurrency`. Queue cart changes per cart, and on 409 `concurrency` reload the cart and retry.
 
 ### Customer cart
 
@@ -120,6 +121,7 @@ POST /store/me/cart/merge   {"cartId":"01a2264f-17b0-7b5a-908d-127ca4e8c506","to
      "stateCode":"27","subtotal":1198.00,"total":1198.00,"tax":{"taxableTotal":1015.25,"cgstTotal":0,"sgstTotal":0,"igstTotal":182.75},…}
 ```
 - The guest quantities are **added** to the customer's lines, capped at 10,000 per line. New lines keep their order. The guest cart becomes `Merged`.
+- A cart holds at most 100 lines. Guest lines that would take the customer's cart past 100 are **dropped** without an error. Compare the line counts if you want to tell the shopper.
 - The guest cart's discount code and state are taken over only when the customer's cart has none.
 - A wrong id or token (or a customer's cart id) is 404. A guest cart already merged or checked out is 409 `cart_closed`. In both cases, drop the guest cookie and carry on.
 
@@ -141,7 +143,8 @@ POST /store/me/cart/checkout
 - Send exactly one of `address` and `addressId`. `addressId` needs the customer's token (401 without it, 404 if it isn't theirs). The pincode is 6 digits, `stateCode` comes from `/store/states`, and `buyerGstin` is 15 characters (e.g. `29ABCDE1234F1Z5`).
 - `paymentMethod` must be one of `/store/settings` `paymentMethods`.
 - **Keep `accessToken`.** It is the only way a guest can open the order again, and it is never returned again. Put it in the confirmation link: `/orders/{number}?token={accessToken}`.
-- Everything happens in one transaction. Stock is taken with a conditional update, so the last unit is never oversold. The cart becomes `Converted` in the same transaction, and two checkouts of one cart make one order: the other gets 409 `cart_closed`.
+- **After a 201, clear the guest cart cookie.** The cart is now `Converted`. A customer's next `GET /store/me/cart` is already a new cart.
+- Everything happens in one transaction. Stock is taken with a conditional update, so the last unit is never oversold. The cart becomes `Converted` in the same transaction, and two checkouts of one cart make one order: the other gets 409 `cart_closed`. The order is exactly the cart as checkout read it. If the cart changed after that (another tab edited it mid-checkout), checkout is 409 `concurrency`, nothing is ordered and the cart stays Active. Re-read the cart, show it and let the shopper confirm again.
 - On 409 `out_of_stock`, `unavailable` (with `lines:[{variantId, code}]`) or `discount_invalid` (with `reason`), the cart stays Active. Re-read it to show the line errors, then let the shopper fix it and try again.
 - Empty cart: 400 `errors.lines`.
 
@@ -201,7 +204,7 @@ Every error is a ProblemDetails body.
 | `code` | Where | What to do |
 |---|---|---|
 | `cart_closed` | any cart change, checkout or merge of a Converted or Merged cart | drop the cart cookie and start a new cart (a customer's next `GET /store/me/cart` is fresh) |
-| `concurrency` | a cart or order changed by another request at the same moment | reload and retry |
+| `concurrency` | a cart or order changed by another request at the same moment (including a cart edited during its checkout) | reload and retry |
 | `out_of_stock` | checkout: stock ran out (`lines` says which, when known) | re-read the cart, show line errors |
 | `unavailable` | checkout: a product was unpublished or deleted (`lines:[{variantId, code}]`) | same |
 | `discount_invalid` | checkout: the code stopped working (`reason`) | remove or change the code |

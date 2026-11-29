@@ -6,7 +6,6 @@ using System.Text.RegularExpressions;
 using Ecom.Api.Auth;
 using Ecom.Api.Common;
 using Ecom.Api.Data;
-using Ecom.Api.Features.Catalog;
 using Ecom.Api.Features.Customers;
 using Ecom.Api.Features.Invoices;
 using Microsoft.EntityFrameworkCore;
@@ -104,9 +103,7 @@ public static partial class StoreOrderEndpoints
             return Problems.Conflict("invalid_transition", $"A {o.Status} order can't be cancelled online. Contact the store.");
         if (OrderMoney.Held(o) > 0)
             return Problems.Conflict("money_held", "A payment has been recorded on this order. Contact the store to cancel it and get a refund.");
-        var ids = o.Lines.Select(l => l.VariantId).ToList();
-        var variants = await db.ProductVariants.Where(v => ids.Contains(v.Id)).ToDictionaryAsync(v => v.Id);
-        foreach (var l in o.Lines) StockRules.Apply(variants[l.VariantId], +l.Quantity);
+        await StockTaker.RestockAsync(db, o);
         OrderEvents.Add(db, o, OrderEventKind.Status, "Cancelled by the customer", byUserId);
         o.Status = OrderStatus.Cancelled;
         try { await db.SaveChangesAsync(); }
@@ -119,13 +116,14 @@ public static partial class StoreOrderEndpoints
 
     /// <summary>
     /// The one place-order path (<c>POST /store/orders</c> and cart checkout). Validates, then in ONE transaction: reprices (409 on line or
-    /// discount errors), takes stock line by line with the conditional UPDATE (409 out_of_stock), uses the discount (409 discount_invalid),
-    /// draws the order number, runs <paramref name="claim"/> (cart checkout: converts the cart, or refuses with 409 cart_closed),
-    /// snapshots address, names, prices and the GST split, and adds the "Order placed" event. Any early return or exception disposes the
-    /// transaction uncommitted, so nothing is written.
+    /// discount errors), runs <paramref name="claim"/> (cart checkout: converts the cart, or refuses with 409), takes stock line by line
+    /// with the conditional UPDATE (409 out_of_stock), uses the discount (409 discount_invalid), draws the order number and passes it to
+    /// <paramref name="numbered"/>, snapshots address, names, prices and the GST split, and adds the "Order placed" event. The claim comes
+    /// before the stock take, so a refused checkout locks no variant rows and uses no order number. Any early return or exception disposes
+    /// the transaction uncommitted, so nothing is written, the claim included.
     /// </summary>
     internal static async Task<IResult> PlaceAsync(PlaceOrderRequest req, ClaimsPrincipal user, AppDbContext db, StoreOptions store,
-        Func<string, Task<IResult?>>? claim = null)
+        Func<Task<IResult?>>? claim = null, Func<string, Task>? numbered = null)
     {
         var authed = user.Identity?.IsAuthenticated == true;
         if (authed && user.IsStaff()) return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Staff accounts can't place store orders");
@@ -167,6 +165,8 @@ public static partial class StoreOrderEndpoints
         if (Checkout.TooLarge(quote))
             return Problems.Invalid("lines", "This order is too large");
 
+        if (claim is not null && await claim() is { } refused) return refused;
+
         // Fixed order (by variant id) so two multi-line orders can't deadlock on each other's rows.
         foreach (var l in quote.Lines.OrderBy(l => l.VariantId))
             if (!await StockTaker.TryTakeAsync(db, l.VariantId, l.Qty))
@@ -176,7 +176,7 @@ public static partial class StoreOrderEndpoints
 
         var tax = priced.Tax!;
         var number = (await db.Database.SqlQueryRaw<long>(NextOrderNumberSql).SingleAsync()).ToString();
-        if (claim is not null && await claim(number) is { } refused) return refused;
+        if (numbered is not null) await numbered(number);
         // Line ids are sorted so ORDER BY Id (in SQL or in memory: v7 GUIDs compare the same way) gives the cart order back.
         var lineIds = quote.Lines.Select(_ => Guid.CreateVersion7()).Order().ToArray();
         var order = new Order
