@@ -1,0 +1,17 @@
+# The storefront's own e2e stack, layered on the shared e2e file under its own project name (run from the repo root):
+#   docker compose -p ecom-sf-e2e -f docker-compose.yml -f docker-compose.e2e.yml -f storefront/e2e/compose.ports.yml up -d --build --wait
+# Its own ports (API :28080, Azurite :30000, Mailpit :31025/:38025), so it runs beside the dev stack and the admin's
+# ecom-e2e stack. Shipping is charged as on the dev stack, so the delivery copy and the free-delivery line show.
+services:
+  azurite:
+    ports: !override ["30000:10000"]
+
+  mailpit:
+    ports: !override ["31025:1025", "38025:8025"]
+
+  api:
+    ports: !override ["28080:8080"]
+    environment:
+      Blob__PublicBaseUrl: http://localhost:30000/devstoreaccount1
+      Store__FlatShipping: "79"
+      Store__FreeShippingOver: "999"

@@ -1,0 +1,12 @@
+/*
+ * Brand tokens: the only colours a store fork edits.
+ * Everything else in the storefront derives from these in src/app/globals.css.
+ * After editing, run `pnpm --dir storefront check:brand` (WCAG contrast check).
+ */
+:root {
+  --chalk: #eef0eb; /* page background */
+  --paper: #ffffff; /* surfaces: header, panels, cards, label panel */
+  --ink: #161c52; /* text, rules, buttons, footer background */
+  --muted: #565b7c; /* secondary text */
+  --haldi: #f5b700; /* the saving tag, the cart count and the focus ring; nothing else */
+}
