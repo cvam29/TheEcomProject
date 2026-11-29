@@ -78,8 +78,8 @@ Routes are fixed where an email link or the contract names them; the rest are Cl
 | `/account/orders/[number]` | The same page for a signed-in customer | `me/orders/{number}`, `…/cancel` |
 | `/orders/[number]/invoice.pdf`, `/orders/[number]/upi-qr.svg` (and the same under `/account/orders/`) | Route Handlers that pass the file through from the API, since the browser has no key | the matching API file routes |
 | `/login`, `/register` | Email and password. Registering signs the customer in straight away (register, then log in, then merge). Once the foundation sends emails (M8.7) and requires a confirmed address, Register ends on "Check your email" instead, which is what the mock-up draws. | `/auth/register`, `/auth/login`, then `me/cart/merge` |
-| `/confirm-email?userId=&code=` | Calls the API on the server and shows the result. The path the foundation's `Email__CustomerConfirmUrl` will point at. | `/auth/confirmEmail` |
-| `/forgot-password`, `/reset-password?email=&code=` | Ask for a link; set a new password. `Email__CustomerResetUrl` points at the second. | `/auth/forgotPassword`, `/auth/resetPassword` |
+| `/account/confirm?userId=&code=` | Calls the API on the server and shows the result. The path the stack's `Email__CustomerConfirmUrl` already points at. Needs no session. | `/auth/confirmEmail` |
+| `/account/forgot`, `/account/reset?email=&code=` | Ask for a link; set a new password. `Email__CustomerResetUrl` already points at the second. Neither needs a session. | `/auth/forgotPassword`, `/auth/resetPassword` |
 | `/account` | Order list with a status filter | `me/orders` |
 | `/account/addresses`, `…/new`, `…/[id]` | Saved addresses: add, edit, delete, make default | `me/addresses` |
 | `/help/[page]` | Delivery and returns, contact, privacy, terms. Markdown files in the repo. | none |
@@ -131,7 +131,7 @@ The mock-up is the reference. The idea is **the back-of-pack label as the interf
 - **Add to cart** means "add n to what is there". The API's `PUT lines` *sets* a quantity, so the action reads the cart and puts `current + n`. Two adds at the same instant can lose one; accepted.
 - **Sign-in:** log in, then merge the guest cart into `me/cart`, then drop `sf_cart`, then go where the shopper was heading (checkout or account). A failed merge never blocks sign-in.
 - **Signed in:** every cart call uses `/store/me/cart`.
-- **Refresh:** `src/proxy.ts` refreshes the tokens when the access token is within a minute of expiring, and clears the session if the refresh fails. Pages that need a customer redirect to `/login?next=…` when there is no session.
+- **Refresh:** `src/proxy.ts` refreshes the tokens when the access token is within a minute of expiring, and clears the session if the refresh fails. Pages under `/account` redirect to `/login?next=…` when there is no session, except the confirm, forgot and reset pages. `next` is followed only when it is a path on this site.
 - **Sign-out** clears `sf_session`. The customer's cart stays on the server for next time.
 
 ### 7.5 Forms and JavaScript
