@@ -19,6 +19,8 @@ public static class GstCalculator
     /// </summary>
     public static LineTax ForLine(decimal value, decimal rate, bool intraState)
     {
+        if (value < 0) throw new ArgumentOutOfRangeException(nameof(value), "Value cannot be negative.");
+        if (rate < 0) throw new ArgumentOutOfRangeException(nameof(rate), "Rate cannot be negative.");
         var tax = value - R(value / (1 + rate / 100m));
         if (!intraState) return new LineTax(value - tax, 0m, 0m, tax);
         var half = R(tax / 2m);
@@ -28,7 +30,10 @@ public static class GstCalculator
     /// <summary>
     /// Spreads <paramref name="discount"/> over the lines pro rata to LineTotal (rounded; the last line takes the remainder),
     /// then taxes each discounted line and shipping with <see cref="ForLine"/>. Shipping uses the max line rate.
+    /// Rounding can push the last line's remainder outside [0, its LineTotal] (near-100% discounts, a tiny or free last line);
+    /// the excess then moves to the line before it, and so on, so every share stays in [0, LineTotal] and they still sum exactly.
     /// Decisions:
+    /// a negative LineTotal or rate throws ArgumentOutOfRangeException;
     /// empty <paramref name="lines"/> throws ArgumentException;
     /// negative discount, or discount greater than the sum of LineTotal (including sum 0 with discount &gt; 0), throws ArgumentOutOfRangeException;
     /// negative shipping throws ArgumentOutOfRangeException;
@@ -41,20 +46,23 @@ public static class GstCalculator
     {
         if (lines.Count == 0) throw new ArgumentException("At least one line is required.", nameof(lines));
         if (shipping < 0) throw new ArgumentOutOfRangeException(nameof(shipping));
+        if (lines.Any(l => l.LineTotal < 0 || l.Rate < 0)) throw new ArgumentOutOfRangeException(nameof(lines), "Line totals and rates cannot be negative.");
         var sum = lines.Sum(l => l.LineTotal);
         if (discount < 0 || discount > sum) throw new ArgumentOutOfRangeException(nameof(discount), "Discount must be between 0 and the sum of line totals.");
 
         LineTax Tax(decimal v, decimal rate) =>
             gstEnabled ? ForLine(v, rate, intraState) : new LineTax(v, 0m, 0m, 0m);
 
-        var result = new List<OrderLineTax>(lines.Count);
-        decimal given = 0m;
-        for (var i = 0; i < lines.Count; i++)
+        var shares = new decimal[lines.Count];
+        for (var i = 0; i < lines.Count - 1; i++) shares[i] = discount == 0 ? 0m : R(discount * lines[i].LineTotal / sum);
+        shares[^1] = discount - shares[..^1].Sum();
+        for (var i = lines.Count - 1; i > 0; i--)
         {
-            var d = i == lines.Count - 1 ? discount - given : R(discount * lines[i].LineTotal / sum);
-            given += d;
-            result.Add(new OrderLineTax(d, Tax(lines[i].LineTotal - d, lines[i].Rate)));
+            var excess = shares[i] > lines[i].LineTotal ? shares[i] - lines[i].LineTotal : Math.Min(shares[i], 0m);
+            shares[i] -= excess;
+            shares[i - 1] += excess;
         }
+        var result = lines.Select((l, i) => new OrderLineTax(shares[i], Tax(l.LineTotal - shares[i], l.Rate))).ToList();
         var ship = Tax(shipping, lines.Max(l => l.Rate));
         var all = result.Select(l => l.Tax).Append(ship).ToList();
         return new OrderTax(result, ship,
