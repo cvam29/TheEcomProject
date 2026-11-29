@@ -282,3 +282,14 @@ test("untracked_stock_variant_saves", async ({ page }) => {
   const saved = await ownerApi<{ variants: { trackInventory: boolean }[] }>(`/admin/products/${p.id}`);
   expect(saved.variants[0].trackInventory).toBe(false);
 });
+
+test("refused_image_message_clears_on_the_next_action", async ({ page }) => {
+  const main = page.getByRole("main");
+  await loginAs(page, "owner@demo.local");
+  await startNewProduct(page, uniq("Stale"));
+  await main.getByLabel("Add images").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
+  await expect(main.getByRole("alert").filter({ hasText: "notes.txt isn't a JPEG, PNG or WebP image." })).toBeVisible();
+  await main.getByRole("button", { name: "Add variant" }).click();
+  await expect(main.getByLabel("Variant 2 SKU")).toBeVisible();
+  await expect(main.getByText("notes.txt isn't a JPEG, PNG or WebP image.")).toHaveCount(0);
+});

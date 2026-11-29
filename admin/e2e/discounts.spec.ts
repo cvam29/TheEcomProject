@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { createStaffWith, loginAs, ownerApi, uniq } from "./helpers";
+import { createProduct, createStaffWith, firstVariant, loginAs, ownerApi, placeGuestOrder, uniq } from "./helpers";
 
 const code = () => uniq("SAVE").toUpperCase();
 
@@ -97,4 +97,36 @@ test("view_only_staff_sees_read_only_discounts", async ({ page }) => {
   await expect(main.getByLabel("Code")).toBeDisabled();
   await expect(main.getByRole("button", { name: "Save changes" })).toHaveCount(0);
   await expect(main.getByRole("button", { name: "Delete discount" })).toHaveCount(0);
+});
+
+test("delete_used_discount_without_javascript_shows_in_use", async ({ browser, baseURL }) => {
+  const c = code();
+  const d = await ownerApi<{ id: string }>("/admin/discounts", { code: c, type: "Fixed", value: 50 });
+  const p = await createProduct(uniq("Discounted"), 5, "Active");
+  await placeGuestOrder(await firstVariant(p.id), `${uniq("disc")}@example.com`, { discountCode: c });
+  const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
+  const page = await context.newPage();
+  await loginAs(page, "owner@demo.local");
+  await page.goto(`/discounts/${d.id}`);
+  await page.getByRole("main").getByRole("button", { name: "Delete discount" }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("This discount has been used. Deactivate it instead.");
+  await expect(page).toHaveURL(`/discounts/${d.id}`);
+  await context.close();
+});
+
+// A date posted by hand (not through the date picker) is a field error, not a crash.
+test("bad_date_shows_field_error", async ({ page }) => {
+  const main = page.getByRole("main");
+  await loginAs(page, "owner@demo.local");
+  await page.goto("/discounts/new");
+  await page.waitForLoadState("networkidle"); // hydrated: hydration would reset a value typed before it
+  await main.getByLabel("Code").fill(code());
+  await main.getByLabel("Value").fill("10");
+  await main.getByLabel("Ends").evaluate((i: HTMLInputElement) => {
+    i.type = "text";
+    i.value = "31/12/2026";
+  });
+  await main.getByRole("button", { name: "Create discount" }).click();
+  await expect(main.getByText("Enter a date as year, month and day.")).toBeVisible();
+  await expect(main.getByLabel("Ends")).toHaveAttribute("aria-invalid", "true");
 });

@@ -75,9 +75,9 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
         <form action="/orders" className="flex w-full gap-2 sm:w-auto">
           {status && <input type="hidden" name="status" value={status} />}
           <label className="relative min-w-0 flex-1 sm:w-64 sm:flex-none">
-            <span className="sr-only">Search by email</span>
+            <span className="sr-only">Search by email or order number</span>
             <Search aria-hidden size={16} strokeWidth={1.5} className="absolute top-2.5 left-3 text-ink-muted" />
-            <Input type="search" name="q" defaultValue={q} placeholder="Search by email" className="pl-9" />
+            <Input type="search" name="q" defaultValue={q} placeholder="Search by email or order number" className="pl-9" />
           </label>
           <Button type="submit">Search</Button>
         </form>
