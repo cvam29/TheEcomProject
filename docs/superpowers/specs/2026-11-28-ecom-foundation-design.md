@@ -58,7 +58,7 @@ The first three stores are **Supplements**, **Pre-owned Cars** and **Kitchen Cro
 - **Storefront code in the foundation.** Each store builds its own.
 - **Multi-tenancy, cross-store admin, or shared infrastructure** between stores.
 - **Shared packages** (no NuGet or npm publishing) and **plugin or extension systems.**
-- **Third-party commerce platforms**, payment providers (payment is recorded on the order, provider later), carrier shipping, multi-currency, multi-warehouse, reviews, wishlists, server-side carts.
+- **Third-party commerce platforms**, payment providers (payment is recorded on the order, provider later), carrier shipping, multi-currency, multi-warehouse, reviews, wishlists, stock reservation for items sitting in carts. (Server-side carts were a non-goal until 2026-11-29; the user asked for them, see §7.8.)
 - **External tax engines.** GST is calculated in-house (§7.7), including credit notes for returns. E-invoicing (IRN) and the used-car margin scheme are deferred.
 
 ## 4. Anti-goals (failure even if it works)
@@ -389,7 +389,7 @@ Any store's separately built Next.js storefront must do the following:
 - **Server-only calls:** call the API only from its server (Server Components, Server Actions, Route Handlers), sending `X-Api-Key` and `X-Client-IP`.
 - **Typed client:** generate types from the store API's `/openapi/v1.json`. `openapi-typescript` + `openapi-fetch` is recommended.
 - **Customer sessions:** keep customer tokens from `/auth/*` in httpOnly cookies and send them as Bearer tokens.
-- **Cart:** keep the cart client-side or in a cookie (`[{variantId, qty}]`), and reprice it through `/store/checkout/quote` before showing totals.
+- **Cart:** use the server-side cart (§7.8). Keep a guest cart's `{id, token}` in an httpOnly cookie, merge it into the customer's cart at login, and check out from the cart. `/store/checkout/quote` stays available for stateless pricing.
 - **Filters:** build listing filters from `/store/attributes` (pass `productType` on a single-type listing), which keeps the storefront in step with each vertical's preset.
 - **Collections:** list them from `/store/collections` and their products with `/store/products?collection=`.
 - **Descriptions:** `Product.Description` is HTML the API has already sanitised. Render it as HTML.
@@ -501,6 +501,46 @@ It can be downloaded from the admin, from the guest order link and from the cust
 - The amount in the link is always the current balance due, so a part-paid order asks only for the rest.
 - The idea comes from YouPI-PG, but no code is reused, because that repo has no licence.
 - **Not adopted from YouPI-PG:** its automatic confirmation, which reads the merchant's bank SMS and Gmail alerts through an Android app. The project describes itself as experimental and not for business-critical payments, and it would put bank-alert scraping inside every store. Revisit only with a licensed provider (§10 item 1).
+
+### 7.8 Server-side carts and customer order actions — user decision 2026-11-29
+The user asked for a Carts API and order APIs a storefront can use. M8.6 (returns and credit notes) is skipped for now.
+
+**Cart model.**
+- `Cart { Id (v7), UserId?, TokenHash? (SHA-256 of the guest token), Status (Active | Converted | Merged), DiscountCode?, StateCode?, OrderNumber?, CreatedAt, UpdatedAt, Version (xmin) }`.
+- `CartLine { CartId, VariantId, Qty }`, keyed by (CartId, VariantId).
+- A cart never stores prices. Every response reprices it with the same code as `/store/checkout/quote` (`Checkout`), so it shows the live lines, availability, line errors, discount (and its error), shipping and, when `StateCode` is set, the GST split.
+- No stock is reserved while items sit in a cart.
+
+**Guest carts.**
+- `POST /store/carts` → 201 `{id, token, …cart}`.
+- The token is 32 random bytes, base64url. Only its hash is stored. It is sent as `X-Cart-Token` on every call for that cart and compared in constant time.
+- A wrong id or wrong token gives the same 404. A customer's cart is never reachable through the guest routes.
+
+**Customer cart.**
+- `/store/me/cart`: one Active cart per customer, created on first use.
+- `POST /store/me/cart/merge {cartId, token}` adds the guest cart's quantities to the customer's cart, capped at the per-line maximum, and marks the guest cart Merged.
+
+**Operations** (the same for `/store/carts/{id}` and `/store/me/cart`):
+- `GET`;
+- `PUT …/lines/{variantId} {qty}` (0 removes the line);
+- `DELETE …/lines` (empty the cart);
+- `PUT …/discount {code}` / `DELETE …/discount`;
+- `PUT …/state {stateCode}` (a GST state code, 400 if unknown) / `DELETE …/state`;
+- `POST …/checkout {email, address | addressId, paymentMethod, buyerGstin?}`. Checkout goes through the same place-order path as `POST /store/orders` (same validation, stock and discount concurrency, GST snapshot). In the same transaction it marks the cart Converted with the order number.
+- Limits are the same as the quote (≤ 100 lines, qty 1–10,000).
+- A Converted or Merged cart rejects every change and a second checkout with 409 `cart_closed`.
+- Two concurrent checkouts of one cart create one order.
+
+**Clean-up.** Guest carts untouched for `Carts:GuestTtlDays` (default 30) and closed carts older than that are deleted by a daily background job.
+
+**Customer order actions.**
+- `POST /store/me/orders/{number}/cancel` and `POST /store/orders/{number}/cancel?token=` cancel a **Pending** order that holds no money. They restock it and add a `Status` event "Cancelled by the customer".
+  - Not Pending → 409 `invalid_transition`.
+  - Money held → 409 `money_held` (staff handle refunds).
+  - Another customer's order, or a wrong token → 404.
+- `GET /store/me/orders?status=` filters by status.
+
+**Docs.** `docs/STOREFRONT.md` walks through browse → cart → merge at login → checkout → order page (UPI QR, invoice PDF, cancel), with request and response examples.
 
 ## 8. Build order
 1. **Skeleton:** compose, `/health`, OpenAPI, API key check, CI builds the image.
