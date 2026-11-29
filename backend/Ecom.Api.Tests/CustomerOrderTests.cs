@@ -125,6 +125,17 @@ public class CustomerOrderTests(ApiFactory f)
     }
 
     [Fact]
+    public async Task AdminOrders_FromTo_NeverA500()
+    {
+        var owner = await f.ClientAs("owner@demo.local");
+        var today = Ecom.Api.Features.Invoices.IndiaTime.Today(DateTimeOffset.UtcNow).ToString("yyyy-MM-dd");
+        Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync($"/admin/orders?from={today}&to={today}")).StatusCode);
+        // from/to are IST calendar days (yyyy-MM-dd); a timestamp with an offset is a 400, never a 500.
+        var stamp = Uri.EscapeDataString("2026-12-01T00:00:00+05:30");
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.GetAsync($"/admin/orders?from={stamp}&to={stamp}")).StatusCode);
+    }
+
+    [Fact]
     public async Task AdminOrders_SearchByEmail()
     {
         var email = $"Search-{Guid.NewGuid():N}@Example.com";

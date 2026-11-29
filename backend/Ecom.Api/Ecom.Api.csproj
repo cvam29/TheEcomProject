@@ -17,12 +17,14 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
-    <PackageReference Include="QRCoder" Version="1.9.0" />
+    <PackageReference Include="QuestPDF" Version="2026.9.1" />
+    <PackageReference Include="QRCoder" Version="1.8.1" />
     <PackageReference Include="Scalar.AspNetCore" Version="3.3.0" />
   </ItemGroup>
 
   <ItemGroup>
     <EmbeddedResource Include="Presets/*.json" LogicalName="Presets.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Features/Invoices/Fonts/*.ttf" LogicalName="Fonts.%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

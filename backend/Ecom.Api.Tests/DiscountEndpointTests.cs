@@ -32,6 +32,27 @@ public class DiscountEndpointTests(ApiFactory f)
     }
 
     [Fact]
+    public async Task Create_IstOffsetDates_StoredAsSameInstant()
+    {
+        // Npgsql's timestamptz only takes offset 0; an IST offset from the admin used to be a 500.
+        var o = await Owner();
+        var starts = DateTimeOffset.Parse("2026-12-01T00:00:00+05:30");
+        var ends = DateTimeOffset.Parse("2026-12-31T23:59:59+05:30");
+        var d = await Created(o, new { code = NewCode(), type = "Percent", value = 10, startsAt = starts, endsAt = ends });
+        var id = d.GetProperty("id").GetGuid();
+        var read = await (await o.GetAsync($"/admin/discounts/{id}")).Json();
+        Assert.Equal(starts, read.GetProperty("startsAt").GetDateTimeOffset()); // DateTimeOffset equality is by instant
+        Assert.Equal(ends, read.GetProperty("endsAt").GetDateTimeOffset());
+
+        var res = await o.PutAsJsonAsync($"/admin/discounts/{id}", new
+        {
+            code = d.GetProperty("code").GetString(), type = "Percent", value = 10, startsAt = starts.AddDays(1), endsAt = ends,
+        });
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        Assert.Equal(starts.AddDays(1), (await res.Json()).GetProperty("startsAt").GetDateTimeOffset());
+    }
+
+    [Fact]
     public async Task Create_LowercaseCode_StoredUpper()
     {
         var o = await Owner();

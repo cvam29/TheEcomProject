@@ -5,7 +5,9 @@ using Ecom.Api.Data;
 using Ecom.Api.Features.Catalog;
 using Ecom.Api.Features.Customers;
 using Ecom.Api.Features.Invoices;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Options;
 
 namespace Ecom.Api.Features.Orders;
@@ -56,15 +58,20 @@ public static class AdminOrderEndpoints
     {
         var g = admin.MapGroup("/orders/{number}");
 
-        g.MapGet("/", async (string number, AppDbContext db, IOptions<StoreOptions> store) =>
-            await Build(db, number, store.Value) is { } d ? Results.Ok(d) : Results.NotFound())
+        g.MapGet("/", async (string number, ClaimsPrincipal me, IAuthorizationService auth, AppDbContext db, IOptions<StoreOptions> store) =>
+        {
+            // Saved addresses are customer data: only for staff who may see customers or change the delivery address.
+            var addresses = (await auth.AuthorizeAsync(me, Permissions.AnyOf(Permissions.CustomersView, Permissions.OrdersManage))).Succeeded;
+            return await Build(db, number, store.Value, addresses) is { } d ? Results.Ok(d) : Results.NotFound();
+        })
             .Produces<AdminOrderDetail>().RequireAuthorization(Permissions.OrdersView);
 
         g.MapGet("/upi-qr.svg", async (string number, AppDbContext db, IOptions<StoreOptions> store) =>
             await db.Orders.AsNoTracking().FirstOrDefaultAsync(o => o.Number == number) is { } o ? UpiLink.Qr(UpiLink.Of(o, store.Value)) : Results.NotFound())
             .RequireAuthorization(Permissions.OrdersView);
 
-        g.MapPatch("/status", async (string number, StatusRequest req, ClaimsPrincipal me, AppDbContext db, IOptions<StoreOptions> store) =>
+        g.MapPatch("/status", async (string number, StatusRequest req, ClaimsPrincipal me, AppDbContext db, IOptions<StoreOptions> store,
+            IOptions<TaxOptions> tax) =>
         {
             var errors = new Dictionary<string, string[]>();
             if (req.Status is null) errors["status"] = ["Pick a status"];
@@ -76,7 +83,10 @@ public static class AdminOrderEndpoints
             if (!OrderTransitions.CanMove(o.Status, to)) return InvalidTransition(o.Status, to);
             OrderEvents.Add(db, o, OrderEventKind.Status, StatusText(o.Status, to, note), me.UserId());
             o.Status = to;
-            return await SaveAsync(db, o, store.Value, StatusCodes.Status200OK);
+            // Spec §7.7: shipping issues the invoice in the same transaction, so a lost race or rollback consumes no number.
+            await using var tx = to == OrderStatus.Shipped ? await db.Database.BeginTransactionAsync() : null;
+            if (tx is not null) await InvoiceNumbering.IssueAsync(db, o, DateTimeOffset.UtcNow, store.Value, tax.Value, me.UserId());
+            return await SaveAsync(db, o, store.Value, StatusCodes.Status200OK, tx);
         }).Produces<AdminOrderDetail>().RequireAuthorization(Permissions.OrdersManage);
 
         g.MapPost("/cancel", async (string number, CancelRequest? req, ClaimsPrincipal me, AppDbContext db, IOptions<StoreOptions> store) =>
@@ -230,11 +240,17 @@ public static class AdminOrderEndpoints
     /// Saves everything in one SaveChanges. The order row is always written (even for a note or a failed payment), so the UPDATE carries
     /// <c>WHERE xmin = @loaded</c> and two actions on the same order can't both pass their checks; the loser gets 409 concurrency.
     /// </summary>
-    private static async Task<IResult> SaveAsync(AppDbContext db, Order o, StoreOptions store, int status)
+    private static async Task<IResult> SaveAsync(AppDbContext db, Order o, StoreOptions store, int status, IDbContextTransaction? tx = null)
     {
         db.Entry(o).Property(x => x.PaymentStatus).IsModified = true;
-        try { await db.SaveChangesAsync(); }
-        catch (DbUpdateConcurrencyException)
+        try
+        {
+            await db.SaveChangesAsync();
+            if (tx is not null) await tx.CommitAsync(); // a 409 below leaves tx uncommitted: disposed = rolled back
+        }
+        catch (Exception ex) when (ex is DbUpdateConcurrencyException
+            // a racing ship can also lose on the one-invoice-per-order index first; same race, same answer
+            || ex.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_Invoices_OrderId" })
         {
             return Problems.Conflict("concurrency", "Someone else changed this order at the same time. Reload it and try again.");
         }
@@ -242,7 +258,8 @@ public static class AdminOrderEndpoints
         return status == StatusCodes.Status201Created ? Results.Created($"/admin/orders/{o.Number}", d) : Results.Ok(d);
     }
 
-    private static async Task<AdminOrderDetail?> Build(AppDbContext db, string number, StoreOptions store)
+    /// <param name="withAddresses">Every mutation requires orders.manage, so only the GET can pass false.</param>
+    private static async Task<AdminOrderDetail?> Build(AppDbContext db, string number, StoreOptions store, bool withAddresses = true)
     {
         var o = await db.Orders.AsNoTracking().Include(x => x.Lines).FirstOrDefaultAsync(x => x.Number == number);
         if (o is null) return null;
@@ -258,11 +275,11 @@ public static class AdminOrderEndpoints
         if (o.UserId is { } uid)
         {
             customer = await db.Users.Where(u => u.Id == uid).Select(u => new CustomerRef(u.Id, u.Email!, u.FullName, u.Phone)).FirstOrDefaultAsync();
-            saved = await db.CustomerAddresses.AsNoTracking().Where(a => a.UserId == uid).OrderByDescending(a => a.IsDefault).ThenBy(a => a.Id)
+            if (withAddresses) saved = await db.CustomerAddresses.AsNoTracking().Where(a => a.UserId == uid).OrderByDescending(a => a.IsDefault).ThenBy(a => a.Id)
                 .Select(a => new AddressItem(a.Id, a.Label, a.FullName, a.Phone, a.Line1, a.Line2, a.City, a.StateCode, a.Pincode, a.IsDefault))
                 .ToListAsync();
         }
-        return new AdminOrderDetail(StoreOrderEndpoints.Detail(o) with { UpiLink = UpiLink.Of(o, store) })
+        return new AdminOrderDetail(StoreOrderEndpoints.Detail(o) with { UpiLink = UpiLink.Of(o, store), Invoice = await InvoiceEndpoints.RefAsync(db, o.Id) })
         {
             Id = o.Id, Customer = customer, NetTotal = o.Total - o.ReturnedTotal, Held = OrderMoney.Held(o), NextStatuses = OrderTransitions.Next(o.Status),
             Payments = payments, Events = events, SavedAddresses = saved,
