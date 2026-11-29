@@ -26,7 +26,11 @@ export function FormPage({ tabs, side, wide, children, ...header }: Props) {
       {side ? (
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="grid grid-cols-1 gap-6">{children}</div>
-          <div className="grid grid-cols-1 gap-6">{side}</div>
+          {/* From 1024px up the side column stays in view while the main column scrolls; a side taller than the
+              viewport scrolls on its own so nothing is cut off. */}
+          <div className="grid grid-cols-1 gap-6 lg:sticky lg:top-8 lg:max-h-[calc(100dvh-4rem)] lg:overflow-y-auto lg:overscroll-contain">
+            {side}
+          </div>
         </div>
       ) : (
         children
