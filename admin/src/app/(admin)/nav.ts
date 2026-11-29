@@ -1,27 +1,35 @@
-import { Boxes, FolderTree, House, Layers, Package, Receipt, ShieldCheck, TicketPercent, UserCog, Users, type LucideIcon } from "lucide-react";
+import {
+  FolderTree,
+  GalleryVerticalEnd,
+  House,
+  Layers,
+  Mail,
+  Package,
+  Receipt,
+  ShieldCheck,
+  TicketPercent,
+  UserCog,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
 
-// Sidebar items. Each shows when the user has any of its permissions. Later modules replace the placeholders.
-// The array order decides where a user lands (firstSection); how the sidebar groups them is NAV_GROUPS below.
-export const NAV: { href: string; label: string; perms: string[]; icon: LucideIcon }[] = [
-  { href: "/", label: "Dashboard", perms: ["orders.view"], icon: House },
-  { href: "/products", label: "Products", perms: ["products.view", "products.manage"], icon: Package },
-  { href: "/inventory", label: "Inventory", perms: ["products.view", "products.manage"], icon: Boxes },
-  { href: "/categories", label: "Categories", perms: ["categories.view", "categories.manage"], icon: FolderTree },
-  { href: "/attributes", label: "Attributes", perms: ["settings.manage"], icon: Layers },
-  { href: "/discounts", label: "Discounts", perms: ["discounts.view", "discounts.manage"], icon: TicketPercent },
-  { href: "/orders", label: "Orders", perms: ["orders.view", "orders.manage"], icon: Receipt },
-  { href: "/customers", label: "Customers", perms: ["customers.view", "customers.manage"], icon: Users },
-  { href: "/staff", label: "Staff", perms: ["staff.manage"], icon: UserCog },
-  { href: "/roles", label: "Roles", perms: ["staff.manage"], icon: ShieldCheck },
-];
+export type NavGroupName = "Catalog" | "Sales" | "Team" | "Settings" | null;
 
-/** Display only: how the sidebar groups and orders the items. A group with no visible items shows nothing. */
-export const NAV_GROUPS: { label?: string; hrefs: string[] }[] = [
-  { hrefs: ["/"] },
-  { label: "Catalog", hrefs: ["/products", "/inventory", "/categories", "/attributes"] },
-  { label: "Sales", hrefs: ["/orders", "/customers", "/discounts"] },
-  { label: "Team", hrefs: ["/staff", "/roles"] },
-  { label: "Settings", hrefs: [] },
+// Sidebar items, in sidebar order; an item shows when the user has any of its permissions. Later modules replace the
+// placeholders. The same order decides where a user lands (firstSection): Dashboard needs orders.view, so anyone
+// without it lands on the first other item they have.
+export const NAV: { href: string; label: string; perms: string[]; group: NavGroupName; icon: LucideIcon }[] = [
+  { href: "/", label: "Dashboard", perms: ["orders.view"], group: null, icon: House },
+  { href: "/products", label: "Products", perms: ["products.view", "products.manage"], group: "Catalog", icon: Package },
+  { href: "/categories", label: "Categories", perms: ["categories.view", "categories.manage"], group: "Catalog", icon: FolderTree },
+  { href: "/collections", label: "Collections", perms: ["products.view", "products.manage"], group: "Catalog", icon: GalleryVerticalEnd },
+  { href: "/product-types", label: "Product types", perms: ["settings.manage"], group: "Catalog", icon: Layers },
+  { href: "/orders", label: "Orders", perms: ["orders.view", "orders.manage"], group: "Sales", icon: Receipt },
+  { href: "/customers", label: "Customers", perms: ["customers.view", "customers.manage"], group: "Sales", icon: Users },
+  { href: "/discounts", label: "Discounts", perms: ["discounts.view", "discounts.manage"], group: "Sales", icon: TicketPercent },
+  { href: "/staff", label: "Staff", perms: ["staff.manage"], group: "Team", icon: UserCog },
+  { href: "/roles", label: "Roles", perms: ["staff.manage"], group: "Team", icon: ShieldCheck },
+  { href: "/email-templates", label: "Email templates", perms: ["settings.manage"], group: "Settings", icon: Mail },
 ];
 
 /** Where a user lands: the first nav item they can access (Dashboard if they have orders.view). */

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace Ecom.Api.Auth;
@@ -63,8 +64,24 @@ public class AppClaimsFactory(UserManager<AppUser> users, RoleManager<IdentityRo
 public class AppSignInManager(
     UserManager<AppUser> users, IHttpContextAccessor ctx, IUserClaimsPrincipalFactory<AppUser> factory,
     IOptions<IdentityOptions> options, ILogger<SignInManager<AppUser>> logger, IAuthenticationSchemeProvider schemes,
-    IUserConfirmation<AppUser> confirmation)
+    IUserConfirmation<AppUser> confirmation, AppDbContext db)
     : SignInManager<AppUser>(users, ctx, factory, options, logger, schemes, confirmation)
 {
     public override async Task<bool> CanSignInAsync(AppUser user) => !user.IsBlocked && await base.CanSignInAsync(user);
+
+    /// <summary>
+    /// Password checks for one user run one at a time, on the latest row. Each attempt writes the user row
+    /// (failed count up, or reset to 0) under Identity's concurrency stamp. Without the row lock, a correct password
+    /// whose reset collides with a concurrent wrong attempt is refused (Identity returns Failed on that conflict),
+    /// and colliding wrong attempts go uncounted.
+    /// </summary>
+    public override async Task<SignInResult> CheckPasswordSignInAsync(AppUser user, string password, bool lockoutOnFailure)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await db.Database.ExecuteSqlAsync($"""SELECT 1 FROM "AspNetUsers" WHERE "Id" = {user.Id} FOR UPDATE""");
+        await db.Entry(user).ReloadAsync();
+        var result = await base.CheckPasswordSignInAsync(user, password, lockoutOnFailure);
+        await tx.CommitAsync();
+        return result;
+    }
 }

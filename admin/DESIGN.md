@@ -1,67 +1,135 @@
-# Admin design system
+# Admin design system: "quiet chrome"
+
+The look is spec 7.3, drawn in `docs/mockups/admin-redesign.html` (open it and navigate by hash: `#staff`, `#roles/edit`, …). When this file and the mock-up disagree, the spec wins, then this file.
+
+## Rules
+- **Sidebar:** a pale neutral rail with a hairline edge. Nav items are grouped (Catalog, Sales, Team, Settings), each with one lucide icon at 16px and 1.5 stroke. The account and a log-out button sit at the bottom, with no pop-up menu. Below 1024px the rail becomes a top bar with a native `<details>` **Menu**.
+- **Colour:** surfaces are one neutral ramp derived from the brand ink and canvas. The brand panel colour marks the store mark, the selected nav item, the current tab, ticked checkboxes and links. The brand accent appears only on the **one primary action per screen** and the focus ring.
+- **Type:** the brand font at weights 400 to 600. Body 14/20, page title 24/32 semibold, card title 15 semibold, labels 13 medium, help and table heads 12–13 muted. Sentence case everywhere: no all-caps labels, no eyebrow text above headings.
+- **Surfaces:** white cards with a hairline border (`border-line`), 12px radius (`rounded-xl`) and one small shadow (`shadow-lift`). The only other shadow is `shadow-pop`, for things that float (the saved toast, the open mobile menu). No gradients.
+- **Status:** a coloured dot plus text (`StatusDot`), never colour alone.
+- **Forms:** cards per group, a side column for status-like settings, Save and Cancel at the top right of the page (`FormPage`), so a long form never hides them. Forms submit without JavaScript (`ActionForm`).
+- **Motion** (Motion for React, `motion/react`, in client components under `src/components/motion/` only): the nav pill slides between items, menus and the saved toast fade and rise, and a page fades in once when its path changes. Switching tabs (a search param) doesn't replay it. Everything respects reduced motion.
+- **Visible without JavaScript:** every page is rendered on the server and fully visible with JavaScript off. Motion only animates what is already on screen: nothing starts at `opacity: 0` (or hidden, or off-screen) in the server HTML. Animations start from effects, after hydration.
+- **No `<Suspense>` around request-time data** in signed-in pages or the layout. Write a page as `export default async function` that awaits its data. A boundary streams its content as a hidden block that React's inline script reveals, so with JavaScript off it never shows. The layout sets `export const instant = false` so Cache Components doesn't demand a static shell. In `next dev` the overlay flags these pages as "blocking route"; that is expected.
+- **No CDN scripts.** Icons come from `lucide-react`.
+- **Copy:** active verbs ("Create role", "Save changes"), pending labels in -ing form ("Saving…"). Empty states are one sentence that says what to do. No arrows on buttons, no middle-dot strings.
 
 ## Token layers
-1. **Brand** (`src/brand/brand.css`, `src/brand/index.ts`): six colours, the app name, the font and an optional logo. Forks edit only this layer (see `BRANDING.md`).
-2. **Semantic** (`src/app/globals.css`, not fork-edited): `--surface` #fff, `--canvas`, `--ink`, `--ink-muted` #5b6678, `--border` #d9dfe8, `--danger`/`--danger-tint`, `--success`/`--success-tint`, `--focus`. shadcn's variables (`--primary`, `--ring`, `--background`, `--muted`, `--border`, `--input`, `--sidebar*`, …) map onto these, so a shadcn component added later follows the brand.
-3. **Tailwind utilities**: `bg-panel text-panel-ink`, `bg-canvas`, `bg-surface`, `text-ink`, `text-ink-muted`, `border-border`, `text-danger`, `bg-success-tint`, … and `bg-primary text-primary-foreground` for the accent.
+1. **Brand** (`src/brand/brand.css`, `src/brand/index.ts`): six colours, the app name, the font and an optional logo. Forks edit only this layer (see `BRANDING.md`). `pnpm check:brand` checks their contrast.
+2. **Semantic** (`src/app/globals.css`, not fork-edited), derived from the brand:
+   - `--surface` #fff, `--canvas`, `--ink`, `--ink-muted` #5b6678;
+   - the quiet-chrome ramp: `--rail` (ink 4% into canvas), `--line` and `--line-strong` (ink at 10% / 18%), `--hover` (ink 5%), `--tint` (table heads), `--row-hover`, `--mark-tint` (avatars);
+   - `--lift` (the one small shadow), `--pop` (floating things);
+   - status: `--success`, `--danger`/`--danger-tint`, `--warn`, `--success-bright` (the tick on the dark toast);
+   - `--focus` (the accent, drawn with a 1px ink edge).
+
+   shadcn's variables (`--primary`, `--ring`, `--background`, `--sidebar*`, …) map onto these. `check-brand.mjs` reads the `--rail` and `--mark-tint` percentages, so keep them as `color-mix(in srgb, var(--x) N%, …)`.
+3. **Tailwind utilities:** `bg-rail`, `bg-surface`, `bg-canvas`, `border-line`, `border-line-strong`, `bg-hover`, `bg-tint`, `bg-row-hover`, `bg-mark-tint`, `shadow-lift`, `shadow-pop`, `text-ink`, `text-ink-muted`, `text-panel`, `bg-panel text-panel-ink`, `text-success`, `text-danger`, `text-warn`, and `bg-primary text-primary-foreground` for the accent.
+
+New colours belong in the semantic layer, derived from brand tokens, never hard-coded in a component.
 
 Focus is global: every focusable element gets the accent ring with a 1px ink edge (`:focus-visible` in `globals.css`). Don't add `outline-none` or your own focus styles.
 
-Type (Archivo): page title 1.75rem/700 (`PageHeader`), section title 1.125rem/600 (`FormSection`), body 1rem, small 0.875rem. Radii: inputs and buttons 8px (`rounded-lg`), containers 12px (`rounded-xl`), tables 8px, badges full. No shadows (a 1px border instead), no gradients, no card grids.
+## Layout of a screen
+Signed-in pages render inside the shell (`src/app/(admin)/layout.tsx`), in a 1080px column, wrapped by `template.tsx` (the page fade).
+- **List:** `<div className="grid gap-6">`, then `PageHeader` (title, one-line description, primary "New …" action with a `Plus` icon), `FlashNotice`, `DataTable` with an `EmptyState` and a `footer` (count and pager).
+- **Create/edit:** `FormPage` inside `ActionForm`: back link, title, Cancel and Save top right, then Cards. A danger zone (delete) is its own Card in its own form, after the main form.
+- **Detail with sections:** `Tabs` under the header (`FormPage tabs={…}`), one view per `?tab=`.
+
+## Navigation (`src/app/(admin)/nav.ts`)
+`NAV` is one list, in sidebar order: `{ href, label, perms, group, icon }`. `group` is `"Catalog" | "Sales" | "Team" | "Settings" | null`; consecutive items with the same group form that group. An item shows when the user has any of its `perms`, and `firstSection()` lands a user on the first item they can open (Dashboard needs `orders.view`). Unbuilt sections render the placeholder page `(admin)/[section]`; a real folder such as `(admin)/products` replaces it.
 
 ## Components (`src/components/ui/`)
-Signed-in pages render inside the shell (`src/app/(admin)/layout.tsx`). Wrap a page's content in `<div className="space-y-6">`.
 
-**PageHeader**: h1, optional description, actions on the right.
+**PageHeader**: optional back link, h1, optional description, actions on the right (primary last).
 ```tsx
-<PageHeader title="Products" description="Everything the store sells." actions={<Link href="/products/new" className={buttonVariants({ variant: "primary" })}>New product</Link>} />
+<PageHeader title="Staff" description="People who can log in to this admin" actions={newStaff} />
 ```
 
-**Button** (`primary` | `secondary` (default) | `danger` | `ghost`, size `md` 40px | `sm` 32px). For links, use `buttonVariants`.
+**FormPage**: the create/edit layout. Without `side` it is one 640px column; with `side` a main column plus a 320px side column from 1024px up.
+```tsx
+<ActionForm action={formAction}>
+  <FormPage
+    back={{ href: "/products", label: "Products" }}
+    title={product ? product.name : "New product"}
+    actions={<>
+      <Link href="/products" className={buttonVariants()}>Cancel</Link>
+      <Button type="submit" variant="primary" pending={pending} pendingLabel="Saving…">Save changes</Button>
+    </>}
+    side={<Card title="Status">…</Card>}
+  >
+    {state.error && <Notice tone="danger">{state.error}</Notice>}
+    <Card title="Details">…</Card>
+  </FormPage>
+</ActionForm>
+```
+
+**Card**: title, optional `actions` (a link or a short muted note, right of the title), body. The body is padded with a 16px gap; `flush` drops the padding for an edge-to-edge table.
+```tsx
+<Card title="Roles"><Checkbox label="Owner" help="Everything" name="roles" value="Owner" /></Card>
+<Card title="Permissions" actions={<p className="text-[13px] text-ink-muted">Manage includes view.</p>} flush><table>…</table></Card>
+```
+
+**Tabs**: server-rendered links driven by `?tab=`; the current one has `aria-current="page"`. Works without JavaScript and doesn't replay the page fade.
+```tsx
+const TABS = [{ id: "details", label: "Details" }, { id: "permissions", label: "Permissions" }];
+const { tab } = await searchParams;
+<FormPage tabs={<Tabs path={`/staff/${id}`} tabs={TABS} current={tab} />} …>
+{currentTab(TABS, tab) === "details" ? … : …}
+```
+
+**Button** (`primary` | `secondary` (default) | `danger` | `ghost`, size `md` 36px | `sm` 30px). For links, use `buttonVariants`.
 ```tsx
 <Button type="submit" variant="primary" pending={pending} pendingLabel="Saving…">Save changes</Button>
 <Link href="/products" className={buttonVariants({ variant: "secondary" })}>Cancel</Link>
 ```
 
-**Field / Input / FormSection**: label above, optional help, optional error (sets `aria-invalid` and `aria-describedby`).
+**Field / Input**: label above, optional help, optional error (sets `aria-invalid` and `aria-describedby`).
 ```tsx
-<FormSection title="Details">
-  <Field label="Name" name="name" required help="Shown to customers." />
-</FormSection>
+<Field label="Name" name="name" required help="Shown to customers." />
 ```
-`error="…"` shows a message under one field. Today's actions return a single form-level `error`, shown in a danger `Notice`.
 
-**Checkbox**: with `label` (and optional `help`), or bare with an `aria-label` inside a table cell.
+**Checkbox**: with `label` (and optional `help`), or bare with an `aria-label` inside a table cell. A box held on by another choice is `aria-disabled` (not `disabled`, which renders too faint) with `aria-describedby` pointing at the visible reason, as the role editor does for View under Manage.
 ```tsx
 <Checkbox label="Blocked" help="Blocked staff can't log in." name="isBlocked" defaultChecked={staff.isBlocked} />
 ```
 
-**DataTable**: server-rendered; scrolls inside its own container on small screens. `rowHref` makes the whole row open the detail page; the first column becomes the link. `suffix` puts something after a cell's content, outside the link.
+**StatusDot** (`success` (default) | `danger` | `warn` | `idle`): `<StatusDot tone="danger">Blocked</StatusDot>`
+
+**Badge**: a small neutral label, e.g. role names in a table or "Locked": `<Badge>Locked</Badge>`
+
+**Avatar**: initials in a tinted circle, beside the name: `<Avatar name={u.fullName} />`
+
+**DataTable**: server-rendered, in a card; the table scrolls inside the card on small screens. `rowHref` makes the whole row open the detail page; the first column becomes the link. `suffix` puts something after a cell's content. `footer` sits under the table.
 ```tsx
 <DataTable
   rows={data.items}
   rowKey={(p) => p.id}
   rowHref={(p) => `/products/${p.id}`}
   columns={[
-    { header: "Name", cell: (p) => p.name, suffix: (p) => p.isDraft && <Badge>Draft</Badge> },
-    { header: "Price", cell: (p) => p.price },
+    { header: "Product", cell: (p) => p.name, suffix: (p) => p.isDraft && <Badge>Draft</Badge> },
+    { header: "Status", cell: (p) => <StatusDot>Active</StatusDot> },
+    { header: "Price", className: "text-right tabular-nums", cell: (p) => p.price },
   ]}
-  empty={<EmptyState action={newProduct}>No products yet. Add the first one to start selling.</EmptyState>}
+  empty={<EmptyState action={newProduct}>Add your first product to start selling.</EmptyState>}
+  footer={<span>1–20 of 84</span>}
 />
 ```
+**Row actions and `rowHref` (caveat):** the row link's `::after` overlay covers the whole row, so it takes every click in the row, including clicks on buttons, links and inputs in other cells. For a row action (e.g. "Remove" in a collection's product list):
+- preferred: leave out `rowHref` and link the name explicitly in its cell, so nothing overlays the action;
+- or keep `rowHref` and lift the action's cell above the overlay with `className: "relative z-10"` on that column (never on the first column: a positioned first cell would become the overlay's box). The lifted cell, padding included, no longer opens the row.
 
-**Badge** (`neutral` | `success` | `danger`): `<Badge tone="success">Active</Badge>`
+**EmptyState**: one sentence that says what to do, plus the primary action.
 
-**EmptyState**: one sentence that says what to do, plus the primary action. See the DataTable example.
+**Notice** (`neutral` | `danger` (role=alert)): form errors and facts about the page. `{state.error && <Notice tone="danger">{state.error}</Notice>}`
 
-**Notice** (`neutral` | `success` (role=status) | `danger` (role=alert)): `{state.error && <Notice tone="danger">{state.error}</Notice>}`
+**Flash after a save**: the Server Action calls `redirect(withFlash("/products", "product-created"))` (add the message to `src/lib/flash.ts`). The list page renders `<FlashNotice message={flashMessage(searchParams.saved)} />`, which shows a `Toast` and drops `?saved=` from the URL.
 
-**Flash after a save**: the Server Action calls `redirect(withFlash("/products", "product-created"))` (add the message to `src/lib/flash.ts`). The list page renders `<FlashNotice message={flashMessage(searchParams.saved)} />` under its PageHeader.
+## Motion wrappers (`src/components/motion/`, client only)
+Each honours `prefers-reduced-motion` and never hides server-rendered content.
+- **`NavPillGroup` / `NavPill` / `NavPillFrame`**: the sliding nav selection. `NavPill` sits inside the current item; `NavPillGroup` gives each nav instance its own layout group; `NavPillFrame` is the fixed sidebar frame (`layoutScroll`, so page scroll doesn't skew the slide).
+- **`FadeIn`**: wraps every page (`(admin)/template.tsx`). Fades in, opacity only, once per path, after the content has arrived. A transform here would make the page the containing block of fixed children.
+- **`Toast`**: `<Toast>Role created.</Toast>`. Fixed at the bottom right, role=status. It fades and rises in, then leaves after 4 seconds. Without JavaScript it simply stays.
 
-## Rules for new screens (M2 onwards)
-- List screen: `PageHeader` with the primary action, then `FlashNotice`, then `DataTable` with an `EmptyState`.
-- Form screen: `PageHeader`, a form no wider than 560px (`max-w-[560px]`) built from `FormSection` + `Field`/`Checkbox`, then a primary submit and a secondary Cancel link. Forms use `useActionState` + `ActionForm` (works before hydration).
-- The accent appears only on the one primary action per screen, the focus ring and the active nav item.
-- Empty states say what to do next, in one sentence.
-- Copy: sentence case, active verbs ("Create product", "Save changes"), pending labels in -ing form ("Saving…"). No all-caps, no eyebrow labels above headings, no arrows on buttons, no middle-dot strings.
-- New colours belong in the semantic layer, derived from brand tokens, never hard-coded in a component.
+The mobile menu (`(admin)/mobile-menu.tsx`) is a native `<details>`. JavaScript adds closing on Escape and on an outside click, and the fade and rise when it opens.

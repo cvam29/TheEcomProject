@@ -9,18 +9,19 @@ import { cn } from "@/lib/utils";
  * For a link that looks like a button: <Link className={buttonVariants({ variant: "secondary" })}>.
  */
 const buttonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border font-semibold whitespace-nowrap select-none disabled:cursor-not-allowed disabled:opacity-60 aria-busy:cursor-progress aria-busy:opacity-100 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border font-medium whitespace-nowrap shadow-lift transition-[background-color,transform] duration-150 ease-[cubic-bezier(.2,.7,.2,1)] select-none active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100 aria-busy:cursor-progress aria-busy:opacity-100 motion-reduce:transition-none motion-reduce:active:scale-100 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        primary: "border-transparent bg-primary text-primary-foreground hover:brightness-95",
-        secondary: "border-border bg-surface text-ink hover:bg-canvas",
-        danger: "border-danger/40 bg-surface text-danger hover:bg-danger-tint",
-        ghost: "border-transparent text-ink hover:bg-ink/5",
+        primary:
+          "border-[color-mix(in_srgb,var(--brand-accent-ink)_22%,var(--brand-accent))] bg-primary text-primary-foreground hover:bg-[color-mix(in_srgb,var(--brand-accent-ink)_7%,var(--brand-accent))]",
+        secondary: "border-line-strong bg-surface text-ink hover:bg-canvas",
+        danger: "border-line-strong bg-surface text-danger hover:bg-danger-tint",
+        ghost: "border-transparent text-ink shadow-none hover:bg-hover",
       },
       size: {
-        md: "h-10 px-4 text-base",
-        sm: "h-8 px-3 text-sm",
+        md: "h-9 px-3.5 text-sm",
+        sm: "h-[30px] px-2.5 text-[13px]",
       },
     },
     defaultVariants: { variant: "secondary", size: "md" },
