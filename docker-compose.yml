@@ -33,6 +33,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       Api__Key: dev-key
       Seed__DemoUsers: "true"
+      Seed__Preset: supplements
       Blob__ConnectionString: UseDevelopmentStorage=true;DevelopmentStorageProxyUri=http://azurite
       Blob__PublicBaseUrl: http://localhost:10000/devstoreaccount1
       Email__Smtp__Host: mailpit

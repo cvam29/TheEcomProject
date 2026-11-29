@@ -24,8 +24,7 @@ public static class ProductTypeEndpoints
         var read = Permissions.AnyOf(Permissions.SettingsManage, Permissions.ProductsView);
 
         g.MapGet("/", async (AppDbContext db) =>
-            // productCount joins in M3
-            await db.ProductTypes.OrderBy(t => t.Name).Select(t => new TypeSummary(t.Id, t.Name, t.Attributes.Count, 0)).ToListAsync())
+            await db.ProductTypes.OrderBy(t => t.Name).Select(t => new TypeSummary(t.Id, t.Name, t.Attributes.Count, db.Products.Count(p => p.ProductTypeId == t.Id))).ToListAsync())
             .RequireAuthorization(read);
 
         g.MapGet("/{id:guid}", async (Guid id, AppDbContext db) =>
@@ -59,7 +58,7 @@ public static class ProductTypeEndpoints
         {
             var t = await db.ProductTypes.FindAsync(id);
             if (t is null) return Results.NotFound();
-            // M3 adds: 409 in_use while products use the type.
+            if (await db.Products.AnyAsync(p => p.ProductTypeId == id)) return Problems.Conflict("in_use", "Products use this product type");
             db.ProductTypes.Remove(t);
             await db.SaveChangesAsync();
             return Results.NoContent();
@@ -85,6 +84,11 @@ public static class ProductTypeEndpoints
             if (Check(req) is { } bad) return bad;
             if (await db.AttributeDefinitions.AnyAsync(x => x.ProductTypeId == id && x.Key == req.Key && x.Id != attrId))
                 return Problems.Duplicate("key", "This key is already in use");
+            // Key and kind are frozen once a product stores a value under the key (label, options, flags, order stay editable).
+            // ponytail: loads the type's attribute blobs; add a jsonb "?" query if a type ever has many thousands of products.
+            if ((a.Key != req.Key || a.Kind != req.Kind) &&
+                (await db.Products.Where(p => p.ProductTypeId == id).Select(p => p.Attributes).ToListAsync()).Any(o => o.ContainsKey(a.Key)))
+                return Problems.Conflict("in_use", "Products already have a value for this attribute, so its key and kind cannot change");
             Apply(a, req);
             await db.SaveChangesAsync();
             return Results.Ok(Dto(a));
