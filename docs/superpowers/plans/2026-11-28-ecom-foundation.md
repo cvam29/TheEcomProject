@@ -1002,7 +1002,7 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
   - **`main.bicep`** takes params `storeName`, `location`, `pgAdminPassword` (secure), `apiKey` (secure), `image`, `ownerEmail`, `ownerPassword` (secure), `preset`, `storeSettings` (object: name, legalName, address, gstin, stateCode, paymentMethods, upiId, upiPayee), `smtp` (secure object: host, port, user, password, from) and `resetUrls`. It creates, in one resource group:
     - Log Analytics;
     - ACA environment (Consumption);
-    - PostgreSQL Flexible Server B1ms v17 with database `ecom`, and server parameter `azure.extensions = PG_TRGM` (M5 needs it);
+    - PostgreSQL Flexible Server B1ms v17 with database `ecom`, and server parameter `azure.extensions = PG_TRGM,CITEXT` (M5 search needs pg_trgm; M2 product type names use citext);
     - a storage account with public-read container `images`;
     - the Container App: ingress 8080, `/health` probes, 0–3 replicas, everything secret as ACA secrets, and `Seed__DemoUsers=false`.
     
