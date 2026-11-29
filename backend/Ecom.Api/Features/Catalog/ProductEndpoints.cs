@@ -18,7 +18,7 @@ public record ProductRequest(
     string? Description, ProductStatus? Status, JsonObject? Attributes, string[]? Images, [StringLength(8)] string? HsnCode, decimal? GstRate,
     List<VariantRequest>? Variants, Guid[]? CollectionIds = null);
 
-public record BulkStatusRequest([Required] Guid[] Ids, ProductStatus Status);
+public record BulkStatusRequest([Required] Guid[] Ids, [Required] ProductStatus? Status);
 
 public record VariantDto(Guid Id, string Sku, string Name, JsonObject Options, decimal Price, decimal? CompareAtPrice, int Stock,
     bool TrackInventory, int LowStockThreshold, string Availability, uint Version);
@@ -103,7 +103,7 @@ public static partial class ProductEndpoints
         {
             if (req.Ids.Length == 0) return Problems.Invalid("ids", "Pick at least one product");
             var now = DateTimeOffset.UtcNow;
-            var n = await db.Products.Where(p => req.Ids.Contains(p.Id)).ExecuteUpdateAsync(s => s.SetProperty(p => p.Status, req.Status).SetProperty(p => p.UpdatedAt, now));
+            var n = await db.Products.Where(p => req.Ids.Contains(p.Id)).ExecuteUpdateAsync(s => s.SetProperty(p => p.Status, req.Status!.Value).SetProperty(p => p.UpdatedAt, now));
             return Results.Ok(new { updated = n });
         }).RequireAuthorization(manage);
     }
@@ -160,17 +160,20 @@ public static partial class ProductEndpoints
         // variants
         var vreqs = req.Variants ?? [];
         if (vreqs.Count == 0) Err("variants", "A product needs at least one variant");
-        if (vreqs.Select(v => v.Sku?.Trim()).Distinct().Count() != vreqs.Count) Err("variants", "SKUs must be unique within the product");
-        foreach (var v in vreqs)
+        var seen = new HashSet<string>();
+        for (var i = 0; i < vreqs.Count; i++)
         {
-            if (string.IsNullOrWhiteSpace(v.Sku)) Err("variants", "Every variant needs a SKU");
-            if (v.Price < 0 || v.Price > 9_999_999_999m) Err("variants", "Price must be between 0 and 9999999999.99");
-            if (v.CompareAtPrice is < 0) Err("variants", "Compare-at price cannot be negative");
-            if (v.Stock < 0) Err("variants", "Stock cannot be negative");
-            if (v.LowStockThreshold is < 0) Err("variants", "Low-stock threshold cannot be negative");
-            if (v.Options?.Any(o => o.Value is not JsonValue jv || !jv.TryGetValue<string>(out _)) == true) Err("variants", "Variant options must be text values");
-            if (v.Id is not null && p.Variants.All(x => x.Id != v.Id)) Err("variants", "Unknown variant id");
-            else if (v.Id is not null && v.Version is null) Err("variants", "Send the version you read with each existing variant");
+            var v = vreqs[i];
+            var at = $"variants[{i}]";
+            if (string.IsNullOrWhiteSpace(v.Sku)) Err($"{at}.sku", "Every variant needs a SKU");
+            else if (!seen.Add(v.Sku.Trim())) Err($"{at}.sku", "SKUs must be unique within the product");
+            if (v.Price < 0 || v.Price > MaxMoney) Err($"{at}.price", "Price must be between 0 and 9999999999.99");
+            if (v.CompareAtPrice is < 0 or > MaxMoney) Err($"{at}.compareAtPrice", "Compare-at price must be between 0 and 9999999999.99");
+            if (v.Stock < 0) Err($"{at}.stock", "Stock cannot be negative");
+            if (v.LowStockThreshold is < 0) Err($"{at}.lowStockThreshold", "Low-stock threshold cannot be negative");
+            if (v.Options?.Any(o => o.Value is not JsonValue jv || !jv.TryGetValue<string>(out _)) == true) Err($"{at}.options", "Variant options must be text values");
+            if (v.Id is not null && p.Variants.All(x => x.Id != v.Id)) Err($"{at}.id", "Unknown variant id");
+            else if (v.Id is not null && v.Version is null) Err($"{at}.version", "Send the version you read with each existing variant");
         }
         var wanted = req.CollectionIds?.Distinct().ToArray();
         if (wanted is not null && await db.Collections.CountAsync(c => wanted.Contains(c.Id)) != wanted.Length) Err("collectionIds", "Unknown collection id");
@@ -180,7 +183,8 @@ public static partial class ProductEndpoints
         if (await db.Products.AnyAsync(x => x.Slug == slug && x.Id != p.Id)) return (Problems.Duplicate("slug", "This slug is already in use"), []);
         var skus = vreqs.Select(v => v.Sku.Trim()).ToList();
         var keepIds = vreqs.Where(v => v.Id is not null).Select(v => v.Id!.Value).ToList();
-        if (await db.ProductVariants.AnyAsync(v => skus.Contains(v.Sku) && !keepIds.Contains(v.Id)))
+        var ownIds = p.Variants.Select(x => x.Id).ToList(); // this product's own variants (kept or being removed) cannot conflict
+        if (await db.ProductVariants.AnyAsync(v => skus.Contains(v.Sku) && !ownIds.Contains(v.Id)))
             return (Problems.Duplicate("sku", "This SKU is already in use"), []);
 
         // stale check: an existing variant must carry the version it was read at
@@ -228,6 +232,8 @@ public static partial class ProductEndpoints
             db.CollectionProducts.Add(new CollectionProduct { CollectionId = cid, ProductId = productId, SortOrder = max + 1 });
         }
     }
+
+    private const decimal MaxMoney = 9_999_999_999.99m;
 
     private static decimal Money(decimal x) => Math.Round(x, 2, MidpointRounding.AwayFromZero);
 

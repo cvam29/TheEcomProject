@@ -298,6 +298,10 @@ namespace Ecom.Api.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("Attributes");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Attributes"), "gin");
+
                     b.HasIndex("CategoryId");
 
                     b.HasIndex("ProductTypeId");

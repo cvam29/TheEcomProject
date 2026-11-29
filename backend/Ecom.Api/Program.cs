@@ -26,12 +26,14 @@ builder.Services.AddOptions<StoreOptions>().Bind(builder.Configuration.GetSectio
         o.PaymentMethods = csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     if (string.IsNullOrWhiteSpace(o.Gstin)) o.Gstin = null;
 });
-builder.Services.AddOptions<TaxOptions>().Bind(builder.Configuration.GetSection("Tax")).PostConfigure(o =>
+// Not Bind(): the binder would append a JSON array to the default rates. Env vars give CSV (Tax__GstRates=0,5,18,40),
+// appsettings a JSON array; either replaces the defaults.
+builder.Services.AddOptions<TaxOptions>().Configure(o =>
 {
-    var csv = builder.Configuration["Tax:GstRates"]; // Tax__GstRates=0,5,18,40
-    if (!string.IsNullOrWhiteSpace(csv))
-        o.GstRates = csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(x => decimal.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+    var section = builder.Configuration.GetSection("Tax:GstRates");
+    var items = section.GetChildren().Select(c => c.Value).Concat(section.Value?.Split(',') ?? [])
+        .Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => decimal.Parse(x!.Trim(), System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+    if (items.Length > 0) o.GstRates = items;
 });
 // Built on first use, so an API without blob storage still starts.
 builder.Services.AddSingleton(sp => new BlobServiceClient(sp.GetRequiredService<IConfiguration>()["Blob:ConnectionString"]

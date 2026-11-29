@@ -80,4 +80,26 @@ public class PresetTests(ApiFactory f)
         await Seeder.RunAsync(scope.ServiceProvider);
         Assert.Equal(n, await db.Products.CountAsync());
     }
+
+    [Fact]
+    public async Task Preset_ExistingSku_SkipsProduct_DoesNotThrow()
+    {
+        var owner = await f.ClientAs("owner@demo.local");
+        using (var scope = f.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.Products.Where(p => p.Slug == "demo-suv-2021").ExecuteDeleteAsync(); // may exist from other preset tests
+        }
+        var type = await ProductHelpers.NewType(owner); var cat = await ProductHelpers.NewCategory(owner);
+        var mine = await ProductHelpers.Create(owner, ProductHelpers.Body(type, cat, [ProductHelpers.Variant("CAR-SUV-2021")]));
+        await using var v = f.Variant(Preset("cars")); // seeds on startup; used to throw 23505
+        using var s2 = v.Services.CreateScope();
+        var db2 = s2.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.False(await db2.Products.AnyAsync(p => p.Slug == "demo-suv-2021"));
+        Assert.True(await db2.Products.AnyAsync(p => p.Slug == "demo-hatchback-2019"));
+        // put the shared DB back as the other preset tests expect it
+        Assert.Equal(System.Net.HttpStatusCode.NoContent, (await owner.DeleteAsync($"/admin/products/{mine.GetProperty("id").GetGuid()}")).StatusCode);
+        await Seeder.RunAsync(s2.ServiceProvider);
+        Assert.True(await db2.Products.AnyAsync(p => p.Slug == "demo-suv-2021"));
+    }
 }

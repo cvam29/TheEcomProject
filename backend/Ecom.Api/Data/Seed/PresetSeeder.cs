@@ -21,7 +21,7 @@ public static class PresetSeeder
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public static async Task RunAsync(AppDbContext db, string preset)
+    public static async Task RunAsync(AppDbContext db, string preset, ILogger? log = null)
     {
         var resource = $"Presets.{preset}.json";
         await using var stream = typeof(PresetSeeder).Assembly.GetManifestResourceStream(resource)
@@ -45,6 +45,12 @@ public static class PresetSeeder
         foreach (var x in file.Products ?? [])
         {
             if (await db.Products.AnyAsync(p => p.Slug == x.Slug)) continue; // idempotent by slug
+            var skus = x.Variants.Select(v => v.Sku).ToList();
+            if (await db.ProductVariants.AnyAsync(v => skus.Contains(v.Sku)))
+            {
+                log?.LogWarning("Preset product {Slug} skipped: one of its SKUs already exists", x.Slug);
+                continue;
+            }
             var type = await db.ProductTypes.FirstAsync(t => t.Name == x.Type);
             var cat = await db.Categories.FirstAsync(c => c.Slug == x.Category);
             var product = new Product

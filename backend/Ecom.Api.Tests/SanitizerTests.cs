@@ -28,4 +28,53 @@ public class SanitizerTests
 
     [Fact]
     public void Clean_EmptyOrNull_ReturnsEmpty() => Assert.Equal("", DescriptionSanitizer.Clean(""));
+
+    [Theory]
+    [InlineData("<p>a<script>alert(1)</script>b</p>", "alert")]
+    [InlineData("<p>a<SCRIPT type=x>alert(1)</SCRIPT>b</p>", "alert")]
+    [InlineData("<p>a<style>body{color:red}</style>b</p>", "body{")]
+    [InlineData("<p>a<script>one</script>b<script>two</script></p>", "one")]
+    [InlineData("<p>a<div><script>alert(1)</script></div>b</p>", "alert")]
+    public void Clean_ScriptAndStyleLoseTheirContent(string html, string leaked)
+    {
+        var clean = DescriptionSanitizer.Clean(html);
+        Assert.DoesNotContain(leaked, clean);
+        Assert.Contains("b", clean);
+    }
+
+    // The HTML5 parser reads "<scr<script>" as one unknown tag named "scr<script", so no script element exists; what is left
+    // is inert escaped text. The old regex pre-pass rebuilt a real <script> from this input; it must not come back.
+    [Theory]
+    [InlineData("<p>a<scr<script>x</script>ipt>alert(1)</script>b</p>")]
+    [InlineData("<p>a<sty<style>x</style>le>body{color:red}</style>b</p>")]
+    public void Clean_NestedScriptTricks_LeaveNoTags(string html)
+    {
+        var clean = DescriptionSanitizer.Clean(html);
+        Assert.DoesNotContain("<script", clean, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("<style", clean, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("<scr", clean, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("<sty", clean, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Clean_HrefOnlyOnAnchors()
+    {
+        var clean = DescriptionSanitizer.Clean("<p href=\"https://e.x\">t</p><li href=\"https://e.x\">l</li><a href=\"https://ok.example\">a</a>");
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(clean, "href="));
+        Assert.Contains("<a href=\"https://ok.example\">a</a>", clean);
+    }
+
+    [Theory]
+    [InlineData("//evil.example/x")]
+    [InlineData("/rel/path")]
+    [InlineData("#top")]
+    [InlineData("rel.html")]
+    [InlineData("JaVaScRiPt:alert(1)")]
+    [InlineData("data:text/html,x")]
+    public void Clean_OnlyAbsoluteHttpHttpsMailtoHrefs(string href)
+    {
+        var clean = DescriptionSanitizer.Clean($"<a href=\"{href}\">link text</a>");
+        Assert.DoesNotContain("href", clean);
+        Assert.Contains("link text", clean);
+    }
 }

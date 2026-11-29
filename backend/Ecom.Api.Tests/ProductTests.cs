@@ -294,4 +294,88 @@ public class ProductTests(ApiFactory f)
         var sibling = await NewCategory(o, parent);
         Assert.Equal(HttpStatusCode.NoContent, (await o.PostAsJsonAsync("/admin/categories/reorder", new { ids = new[] { sibling, child } })).StatusCode);
     }
+
+    [Fact]
+    public async Task VariantErrors_ArePerRow()
+    {
+        var o = await Owner();
+        var res = await o.PostAsJsonAsync("/admin/products", Body(await NewType(o), await NewCategory(o),
+            [Variant(price: 5m), Variant(price: -1m), Variant(stock: -3, price: 1m)]));
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+        var fields = ErrorFields(await res.Json()).ToList();
+        Assert.Contains("variants[1].price", fields);
+        Assert.Contains("variants[2].stock", fields);
+        Assert.DoesNotContain("variants[0].price", fields);
+    }
+
+    [Fact]
+    public async Task DuplicateSkuInRequest_ReportsTheLaterRow()
+    {
+        var o = await Owner();
+        var res = await o.PostAsJsonAsync("/admin/products", Body(await NewType(o), await NewCategory(o), [Variant("SAME-1"), Variant("SAME-1")]));
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+        Assert.Contains("variants[1].sku", ErrorFields(await res.Json()));
+    }
+
+    [Fact]
+    public async Task CompareAtPrice_Overflow_400_NotA500()
+    {
+        var o = await Owner();
+        var v = new { sku = Uniq("CMP"), name = "x", options = new { }, price = 10m, compareAtPrice = 99999999999999m, stock = 1 };
+        var res = await o.PostAsJsonAsync("/admin/products", Body(await NewType(o), await NewCategory(o), [v]));
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+        Assert.Contains("variants[0].compareAtPrice", ErrorFields(await res.Json()));
+    }
+
+    [Fact]
+    public async Task UpdateProduct_DeleteAndReAddSameSku_InOneRequest_200()
+    {
+        var o = await Owner();
+        var type = await NewType(o); var cat = await NewCategory(o);
+        var sku = Uniq("RE");
+        var p = await Create(o, Body(type, cat, [Variant(sku), Variant()]));
+        var keep = p.GetProperty("variants")[1];
+        var res = await o.PutAsJsonAsync($"/admin/products/{p.GetProperty("id").GetGuid()}",
+            Body(type, cat, [Variant(keep.GetProperty("sku").GetString(), 10, keep.GetProperty("id").GetGuid(), keep.GetProperty("version").GetUInt32()), Variant(sku, 4)]));
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var variants = (await res.Json()).GetProperty("variants").EnumerateArray().ToList();
+        Assert.Equal(4, variants.Single(x => x.GetProperty("sku").GetString() == sku).GetProperty("stock").GetInt32());
+        Assert.NotEqual(p.GetProperty("variants")[0].GetProperty("id").GetGuid(), variants.Single(x => x.GetProperty("sku").GetString() == sku).GetProperty("id").GetGuid());
+    }
+
+    [Fact]
+    public async Task BulkStatus_MissingStatus_400()
+    {
+        var o = await Owner();
+        Assert.Equal(HttpStatusCode.BadRequest, (await o.PostAsJsonAsync("/admin/products/bulk-status", new { ids = new[] { Guid.NewGuid() } })).StatusCode);
+    }
+
+    [Fact]
+    public async Task TaxGstRates_ConfigArray_ReplacesDefaults()
+    {
+        await using var v = f.Variant(new Dictionary<string, string?> { ["Tax:GstRates:0"] = "0", ["Tax:GstRates:1"] = "12" });
+        var o = await v.ClientAs("owner@demo.local");
+        Assert.Equal(HttpStatusCode.Created, (await o.PostAsJsonAsync("/admin/products", Body(await NewType(o), await NewCategory(o), gst: 12m))).StatusCode);
+        var res = await o.PostAsJsonAsync("/admin/products", Body(await NewType(o), await NewCategory(o), gst: 18m)); // a default rate, not in the configured list
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+        Assert.Contains("gstRate", ErrorFields(await res.Json()));
+    }
+
+    [Fact]
+    public async Task ConcurrentSavesWithSameVersion_ExactlyOneWins()
+    {
+        var o = await Owner();
+        var type = await NewType(o); var cat = await NewCategory(o);
+        var p = await Create(o, Body(type, cat, [Variant(stock: 10)]));
+        var id = p.GetProperty("id").GetGuid();
+        var v = p.GetProperty("variants")[0];
+        var tasks = Enumerable.Range(1, 6).Select(n => o.PutAsJsonAsync($"/admin/products/{id}",
+            Body(type, cat, [Variant(v.GetProperty("sku").GetString(), n, v.GetProperty("id").GetGuid(), v.GetProperty("version").GetUInt32())]))).ToArray();
+        var results = await Task.WhenAll(tasks);
+        Assert.Single(results, r => r.StatusCode == HttpStatusCode.OK);
+        foreach (var r in results.Where(r => r.StatusCode != HttpStatusCode.OK)) await AssertConflict(r, "concurrency");
+        var stock = (await (await o.GetAsync($"/admin/products/{id}")).Json()).GetProperty("variants")[0].GetProperty("stock").GetInt32();
+        var winner = (await results.Single(r => r.StatusCode == HttpStatusCode.OK).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("variants")[0];
+        Assert.Equal(winner.GetProperty("stock").GetInt32(), stock);
+    }
 }
