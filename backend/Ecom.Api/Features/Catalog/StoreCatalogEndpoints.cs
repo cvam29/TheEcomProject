@@ -8,7 +8,7 @@ namespace Ecom.Api.Features.Catalog;
 public record StoreCategory(Guid Id, string Name, string Slug, string? Description, string? ImageUrl, List<StoreCategory> Children);
 public record StoreCollection(string Name, string Slug, string? Description, string? ImageUrl);
 public record StoreAttributeDef(string Key, string Label, AttributeKind Kind, string[] Options);
-public record StoreProductItem(Guid Id, string Slug, string Name, string? Image, decimal PriceFrom, decimal? CompareAtPrice, string Availability, JsonObject Attributes);
+public record StoreProductItem(Guid Id, string Slug, string Name, string? Image, decimal? PriceFrom, decimal? CompareAtPrice, string Availability, JsonObject Attributes);
 public record StoreAttributeValue(string Key, string Label, JsonNode? Value);
 public record StoreVariant(Guid Id, string Name, JsonObject Options, decimal Price, decimal? CompareAtPrice, string Availability);
 public record StoreCategoryRef(string Name, string Slug);
@@ -48,6 +48,12 @@ public static class StoreCatalogEndpoints
             string? sort, int? page, int? pageSize, AppDbContext db) =>
         {
             if (sort is not null && !Sorts.Contains(sort)) return Problems.Invalid("sort", $"Sort must be one of {string.Join(", ", Sorts)}");
+            // The query collection merges keys case-insensitively, so look at the raw names: attr[Fuel] and attr[fuel] together are ambiguous.
+            var rawAttrNames = (http.QueryString.Value ?? "").TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
+                .Select(kv => Uri.UnescapeDataString(kv.Split('=')[0].Replace('+', ' ')))
+                .Where(n => n.StartsWith("attr[", StringComparison.OrdinalIgnoreCase)).Distinct().ToList();
+            if (rawAttrNames.Count != rawAttrNames.Distinct(StringComparer.OrdinalIgnoreCase).Count())
+                return Problems.Invalid("attr", "Attribute keys must not differ only by case");
             var attrs = new Dictionary<string, string[]>();
             foreach (var (name, values) in http.Query.Where(kv => kv.Key.StartsWith("attr[", StringComparison.OrdinalIgnoreCase)))
             {
@@ -99,7 +105,7 @@ public static class StoreCatalogEndpoints
             return Results.Ok(new Paged<StoreProductItem>(rows.Select(p =>
             {
                 var cheapest = p.Variants.OrderBy(v => v.Price).FirstOrDefault();
-                return new StoreProductItem(p.Id, p.Slug, p.Name, p.Images.FirstOrDefault(), cheapest?.Price ?? 0m, cheapest?.CompareAtPrice,
+                return new StoreProductItem(p.Id, p.Slug, p.Name, p.Images.FirstOrDefault(), cheapest?.Price, cheapest?.CompareAtPrice,
                     Availability(p.Variants), PublicOnly(p, publicKeys));
             }).ToList(), total, pg, size));
         });

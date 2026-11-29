@@ -94,9 +94,10 @@ public static partial class ProductEndpoints
         {
             var p = await db.Products.FindAsync(id);
             if (p is null) return Results.NotFound();
-            // M7 adds: 409 in_use when order lines reference it.
+            if (await db.OrderLines.AnyAsync(l => db.ProductVariants.Any(v => v.Id == l.VariantId && v.ProductId == id))) return InUse();
             db.Products.Remove(p);
-            await db.SaveChangesAsync();
+            try { await db.SaveChangesAsync(); }
+            catch (DbUpdateException ex) when (SoldMeanwhile(ex)) { return InUse(); }
             return Results.NoContent();
         }).RequireAuthorization(manage);
 
@@ -109,10 +110,17 @@ public static partial class ProductEndpoints
         }).RequireAuthorization(manage);
     }
 
+    private static IResult InUse() => Problems.Conflict("in_use", "This product has orders. Archive it instead of deleting it.");
+
+    /// <summary>An order line for the variant committed between the in_use check and the DELETE (FK_OrderLines_ProductVariants_VariantId is Restrict).</summary>
+    private static bool SoldMeanwhile(DbUpdateException ex) =>
+        ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation, ConstraintName: { } c } && c.Contains("OrderLines");
+
     private static async Task<IResult> Save(AppDbContext db, Func<IResult> ok)
     {
         try { await db.SaveChangesAsync(); }
         catch (DbUpdateConcurrencyException) { return Problems.Conflict("concurrency", "This product was changed by someone else. Reload and try again."); }
+        catch (DbUpdateException ex) when (SoldMeanwhile(ex)) { return Problems.Conflict("in_use", "A removed variant has orders. Keep it, or archive the product."); }
         // a collection deleted between the existence check and the INSERT
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation, ConstraintName: { } c } && c.Contains("CollectionId"))
         { return Problems.Invalid("collectionIds", "Unknown collection id"); }
@@ -204,6 +212,9 @@ public static partial class ProductEndpoints
         p.Status = req.Status ?? (creating ? ProductStatus.Draft : p.Status);
         p.Attributes = attrs; p.Images = images; p.HsnCode = hsn; p.GstRate = gst; p.UpdatedAt = DateTimeOffset.UtcNow;
 
+        var goneIds = p.Variants.Where(x => !keepIds.Contains(x.Id)).Select(x => x.Id).ToList();
+        if (!creating && goneIds.Count > 0 && await db.OrderLines.AnyAsync(l => goneIds.Contains(l.VariantId)))
+            return (Problems.Conflict("in_use", "A removed variant has orders. Keep it, or archive the product."), []);
         foreach (var gone in p.Variants.Where(x => !keepIds.Contains(x.Id)).ToList())
         {
             p.Variants.Remove(gone);
