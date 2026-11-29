@@ -41,6 +41,11 @@ public static class Seeder
             await EnsureUser(users, "staff@demo.local", "Demo Staff", DemoPassword, "Staff");
             await EnsureUser(users, "customer@demo.local", "Demo Customer", DemoPassword, role: null);
         }
+
+        if (config["Seed:Preset"] is { Length: > 0 } preset)
+        {
+            await PresetSeeder.RunAsync(sp.GetRequiredService<AppDbContext>(), preset);
+        }
     }
 
     private static async Task EnsureUser(UserManager<AppUser> users, string email, string fullName, string password, string? role)

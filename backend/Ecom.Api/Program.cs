@@ -2,6 +2,7 @@ using Ecom.Api.Auth;
 using Ecom.Api.Common;
 using Ecom.Api.Data;
 using Ecom.Api.Data.Seed;
+using Ecom.Api.Features.Catalog;
 using Ecom.Api.Features.Staff;
 using Ecom.Api.Features.StoreSettings;
 using Microsoft.EntityFrameworkCore;
@@ -51,6 +52,8 @@ var admin = app.MapAdmin();
 MeEndpoints.Map(admin);
 StaffEndpoints.Map(admin);
 RoleEndpoints.Map(admin);
+CategoryEndpoints.Map(admin);
+ProductTypeEndpoints.Map(admin);
 
 app.Run();
 

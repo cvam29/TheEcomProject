@@ -8,13 +8,14 @@ namespace Ecom.Api.Common;
 /// The one place a Postgres unique violation (23505) becomes 409 <c>{ code: "duplicate", field }</c>, so two requests
 /// racing for the same slug/SKU/code/name get a conflict instead of a 500. Handlers still pre-check for a friendly message.
 /// </summary>
-public class DuplicateKey(IProblemDetailsService problems) : IExceptionHandler
+public class DuplicateKey(IProblemDetailsService problems, ILogger<DuplicateKey> log) : IExceptionHandler
 {
     public async ValueTask<bool> TryHandleAsync(HttpContext ctx, Exception ex, CancellationToken ct)
     {
         if ((ex as PostgresException ?? ex.InnerException as PostgresException) is not { SqlState: PostgresErrorCodes.UniqueViolation } pg)
             return false;
         var field = Field(pg.ConstraintName);
+        log.LogWarning("Unique violation on {Constraint} ({Field}) -> 409", pg.ConstraintName, field);
         ctx.Response.StatusCode = StatusCodes.Status409Conflict;
         return await problems.TryWriteAsync(new ProblemDetailsContext
         {
@@ -36,6 +37,6 @@ public class DuplicateKey(IProblemDetailsService problems) : IExceptionHandler
         "UserNameIndex" => "email", // user names are emails here
         _ when constraint.StartsWith("IX_") && constraint.LastIndexOf('_') is var i and > 2
             => char.ToLowerInvariant(constraint[i + 1]) + constraint[(i + 2)..],
-        _ => constraint,
+        _ => null, // a constraint we cannot map to a request field
     };
 }
