@@ -34,6 +34,7 @@ public static class ProductTypeEndpoints
 
         g.MapPost("/", async (TypeRequest req, AppDbContext db) =>
         {
+            if (string.IsNullOrWhiteSpace(req.Name)) return Problems.Invalid("name", "Name is required");
             var name = req.Name.Trim();
             if (await db.ProductTypes.AnyAsync(t => t.Name == name)) return Problems.Duplicate("name", "This name is already in use");
             var t = new ProductType { Name = name };
@@ -46,6 +47,7 @@ public static class ProductTypeEndpoints
         {
             var t = await Load(db, id);
             if (t is null) return Results.NotFound();
+            if (string.IsNullOrWhiteSpace(req.Name)) return Problems.Invalid("name", "Name is required");
             var name = req.Name.Trim();
             if (await db.ProductTypes.AnyAsync(x => x.Name == name && x.Id != id)) return Problems.Duplicate("name", "This name is already in use");
             t.Name = name;
@@ -111,6 +113,7 @@ public static class ProductTypeEndpoints
         db.ProductTypes.Include(t => t.Attributes).FirstOrDefaultAsync(t => t.Id == id);
 
     private static IResult? Check(AttributeRequest r) =>
+        string.IsNullOrWhiteSpace(r.Label) ? Problems.Invalid("label", "Label is required") :
         r.Kind == AttributeKind.Select && (r.Options is null || !r.Options.Any(o => !string.IsNullOrWhiteSpace(o)))
             ? Problems.Invalid("options", "A Select attribute needs at least one option") : null;
 

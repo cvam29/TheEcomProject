@@ -32,7 +32,7 @@ public static class PresetSeeder
             {
                 if (type.Attributes.Any(x => x.Key == a.Key)) continue;
                 a.Id = Guid.CreateVersion7();
-                a.SortOrder = type.Attributes.Count;
+                a.SortOrder = type.Attributes.Count == 0 ? 0 : type.Attributes.Max(x => x.SortOrder) + 1;
                 type.Attributes.Add(a);
             }
         }
@@ -42,14 +42,14 @@ public static class PresetSeeder
 
     private static async Task AddCategories(AppDbContext db, List<PresetCategory> cats, Guid? parentId)
     {
-        for (var i = 0; i < cats.Count; i++)
+        foreach (var c in cats)
         {
-            var c = cats[i];
             var slug = c.Slug ?? CategoryEndpoints.Slugify(c.Name);
             var cat = await db.Categories.FirstOrDefaultAsync(x => x.Slug == slug);
             if (cat is null)
             {
-                db.Categories.Add(cat = new Category { Name = c.Name, Slug = slug, ParentId = parentId, SortOrder = i });
+                db.Categories.Add(cat = new Category { Name = c.Name, Slug = slug, ParentId = parentId,
+                    SortOrder = (await db.Categories.Where(x => x.ParentId == parentId).MaxAsync(x => (int?)x.SortOrder) ?? -1) + 1 });
                 await db.SaveChangesAsync();
             }
             await AddCategories(db, c.Children ?? [], cat.Id);
