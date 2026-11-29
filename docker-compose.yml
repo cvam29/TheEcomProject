@@ -47,6 +47,8 @@ services:
       Store__PaymentMethods: COD,BankTransfer,UPI
       Store__UpiId: demostore@okhdfcbank
       Store__UpiPayee: Demo Store
+      Store__FlatShipping: "79"
+      Store__FreeShippingOver: "999"
 
 volumes:
   pgdata:

@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Ecom.Api.Common;
 using Ecom.Api.Data;
 using Ecom.Api.Features.Discounts;
@@ -14,8 +15,11 @@ public record QuoteTax(decimal TaxableTotal, decimal CgstTotal, decimal SgstTota
 public record Quote(List<QuotedLine> Lines, decimal Subtotal, string? DiscountCode, decimal DiscountTotal, string? DiscountError,
     decimal ShippingTotal, decimal Total, QuoteTax? Tax, List<LineError> Errors);
 
-/// <summary>A quote plus what placing the order needs: per-line HSN and rate (parallel to Quote.Lines), the discount row and the GST split.</summary>
-public record Priced(Quote Quote, string?[] HsnCodes, decimal[] Rates, Guid? DiscountId, OrderTax? Tax);
+/// <summary>
+/// A quote plus what placing the order needs: per-line HSN, rate, product slug, first image and variant options (parallel to
+/// Quote.Lines; the last three are the order line's snapshot), the discount row and the GST split.
+/// </summary>
+public record Priced(Quote Quote, string?[] HsnCodes, decimal[] Rates, Guid? DiscountId, OrderTax? Tax, string[] Slugs, string?[] Images, JsonObject[] Options);
 
 /// <summary>Server-side pricing (spec §7.2 "Pricing": storefronts never send prices). Used by the quote and, inside the order transaction, by place-order.</summary>
 public static class Checkout
@@ -45,12 +49,15 @@ public static class Checkout
         var merged = lines.GroupBy(l => l.VariantId).Select(g => new QuoteLine(g.Key, g.Sum(x => x.Qty))).ToList();
         var ids = merged.Select(l => l.VariantId).ToList();
         var rows = await db.ProductVariants.AsNoTracking().Where(v => ids.Contains(v.Id))
-            .Join(db.Products, v => v.ProductId, p => p.Id, (v, p) => new { Variant = v, p.Name, p.Status, p.HsnCode, p.GstRate })
+            .Join(db.Products, v => v.ProductId, p => p.Id, (v, p) => new { Variant = v, p.Name, p.Status, p.HsnCode, p.GstRate, p.Slug, p.Images })
             .ToDictionaryAsync(x => x.Variant.Id);
 
         var quoted = new List<QuotedLine>();
         var hsn = new List<string?>();
         var rates = new List<decimal>();
+        var slugs = new List<string>();
+        var images = new List<string?>();
+        var options = new List<JsonObject>();
         var errors = new List<LineError>();
         foreach (var l in merged)
         {
@@ -62,6 +69,9 @@ public static class Checkout
             quoted.Add(new(v.Id, v.ProductId, r.Name, v.Name, v.Sku, v.Price, l.Qty, v.Price * l.Qty));
             hsn.Add(r.HsnCode);
             rates.Add(r.GstRate);
+            slugs.Add(r.Slug);
+            images.Add(r.Images.FirstOrDefault());
+            options.Add(v.Options);
         }
         var subtotal = quoted.Sum(l => l.LineTotal);
 
@@ -87,6 +97,6 @@ public static class Checkout
             : new QuoteTax(tax.TaxableTotal, tax.CgstTotal, tax.SgstTotal, tax.IgstTotal);
 
         var quote = new Quote(quoted, subtotal, code, discount, discountError, shipping, subtotal - discount + shipping, quoteTax, errors);
-        return new Priced(quote, hsn.ToArray(), rates.ToArray(), discountId, tax);
+        return new Priced(quote, hsn.ToArray(), rates.ToArray(), discountId, tax, slugs.ToArray(), images.ToArray(), options.ToArray());
     }
 }

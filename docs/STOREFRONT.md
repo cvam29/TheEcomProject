@@ -14,7 +14,7 @@ Contents: [Calling the API](#calling-the-api) · [Catalog](#catalog) · [Cart](#
   - `X-Cart-Token: <token>` on guest cart routes.
 - **Typed client:** generate types from `/openapi/v1.json` (served in Development). `openapi-typescript` + `openapi-fetch` is recommended.
 - **JSON:** camelCase, enums as strings, money as a number with 2 decimals, prices include GST. One currency per store (`/store/settings`).
-- **Store settings:** `GET /store/settings` gives `{"name":"Demo Store","currency":"INR","flatShipping":0,"freeShippingOver":0,"paymentMethods":["COD","BankTransfer","UPI"],"gstin":"29ABCDE1234F1Z5"}`.
+- **Store settings:** `GET /store/settings` gives `{"name":"Demo Store","currency":"INR","flatShipping":0,"freeShippingOver":0,"paymentMethods":["COD","BankTransfer","UPI"],"gstin":"29ABCDE1234F1Z5"}` (the e2e stack; the dev compose sets `Store__FlatShipping` 79 and `Store__FreeShippingOver` 999).
 - **States:** `GET /store/states` gives the GST state codes for address forms: `[{"code":"01","name":"Jammu and Kashmir"},{"code":"02","name":"Himachal Pradesh"},…]`. Every `stateCode` the API takes must be one of these.
 
 ## Catalog
@@ -26,17 +26,26 @@ Anonymous apart from the key. Only Active products and public attributes are ret
 | `GET /store/categories` | the category tree: `[{id, name, slug, description, imageUrl, children:[…]}]` |
 | `GET /store/collections` | active collections: `[{name, slug, description, imageUrl}]` |
 | `GET /store/attributes?productType=` | filter definitions `[{key, label, kind, options}]`. Pass `productType` on a single-type listing. Without it you get all of them, merged by key. |
-| `GET /store/products?category=&collection=&productType=&q=&minPrice=&maxPrice=&sort=&page=&pageSize=&attr[key]=value` | `{items:[{id, slug, name, image, priceFrom, compareAtPrice, availability, attributes}], total, page, pageSize}`. `sort` is `newest`, `price_asc`, `price_desc` or `name`. `pageSize` defaults to 20 (max 100). |
+| `GET /store/products?category=&collection=&productType=&q=&minPrice=&maxPrice=&sort=&page=&pageSize=&attr[key]=value` | `{items:[{id, slug, name, image, priceFrom, compareAtPrice, availability, attributes, variantCount}], total, page, pageSize}`. `variantCount` is the product's number of variants. `sort` is `newest`, `price_asc`, `price_desc` or `name`. `pageSize` defaults to 20 (max 100). |
 | `GET /store/products/{slug}` | the product with its variants (below) |
 
 ```json
 GET /store/products/daily-multivitamin
-{"id":"01a225df-…","slug":"daily-multivitamin","name":"Daily Multivitamin",
+{"id":"01a22688-…","slug":"daily-multivitamin","name":"Daily Multivitamin",
  "description":"<p>One tablet a day for <em>general health</em>.</p>","images":[],"productType":"Supplement",
  "category":{"name":"Vitamins","slug":"vitamins"},
- "attributes":[{"key":"brand","label":"Brand","value":"Demo Nutrition"},{"key":"servings","label":"Servings","value":60}],
- "variants":[{"id":"01a225df-01af-7dd2-b01d-bf43860e1445","name":"60 tablets","options":{"Pack":"60"},"price":599.00,
+ "attributes":[{"key":"brand","label":"Brand","value":"Demo Nutrition"},{"key":"goal","label":"Goal","value":"General health"},
+               {"key":"diet","label":"Diet","value":"Veg"},{"key":"servings","label":"Servings","value":60},{"key":"expiry","label":"Expiry","value":"01/2028"}],
+ "variants":[{"id":"01a22688-065a-7ff3-90fe-da40ebfaeeb5","name":"60 tablets","options":{"Pack":"60 tablets"},"price":599.00,
               "compareAtPrice":null,"availability":"InStock"}]}
+```
+```json
+GET /store/products?collection=bestsellers&pageSize=2
+{"items":[{"id":"01a22688-…","slug":"whey-protein-isolate","name":"Whey Protein Isolate","image":null,"priceFrom":3499.00,"compareAtPrice":3999.00,
+           "availability":"InStock","attributes":{"diet":"Veg","goal":"Muscle gain","brand":"Demo Labs","expiry":"08/2028","servings":30},"variantCount":5},
+          {"id":"01a22688-…","slug":"creatine-monohydrate","name":"Creatine Monohydrate","image":null,"priceFrom":849.00,"compareAtPrice":null,
+           "availability":"InStock","attributes":{"diet":"Veg","goal":"Muscle gain","brand":"Demo Labs","expiry":"11/2028","servings":83},"variantCount":1}],
+ "total":4,"page":1,"pageSize":2}
 ```
 - `description` is HTML the API has already sanitised. Render it as HTML.
 - `availability` is `InStock`, `Low` or `OutOfStock`. Stock counts are never exposed.
@@ -81,10 +90,10 @@ These are the same under `/store/carts/{id}` (with `X-Cart-Token`) and `/store/m
 | `POST …/checkout` | see [Checkout](#checkout) | |
 
 ```json
-PUT /store/carts/01a2264f-…/lines/01a225df-01af-7dd2-b01d-bf43860e1445   {"qty":2}
-{"id":"01a2264f-17b0-7b5a-908d-127ca4e8c506","status":"Active",
- "lines":[{"variantId":"01a225df-01af-7dd2-b01d-bf43860e1445","qty":2,"productName":"Daily Multivitamin","variantName":"60 tablets",
-           "productSlug":"daily-multivitamin","image":null,"unitPrice":599.00,"lineTotal":1198.00,"availability":"InStock","error":null}],
+PUT /store/carts/01a22688-…/lines/01a22688-065a-7ff3-90fe-da40ebfaeeb5   {"qty":2}
+{"id":"01a22688-568e-7d97-ba37-4da7774a0cc2","status":"Active",
+ "lines":[{"variantId":"01a22688-065a-7ff3-90fe-da40ebfaeeb5","qty":2,"productName":"Daily Multivitamin","variantName":"60 tablets",
+           "productSlug":"daily-multivitamin","image":null,"unitPrice":599.00,"lineTotal":1198.00,"availability":"InStock","error":null,"options":{"Pack":"60 tablets"}}],
  "discountCode":null,"discountError":null,"stateCode":null,
  "subtotal":1198.00,"discountTotal":0,"shippingTotal":0,"total":1198.00,"tax":null,"errors":[]}
 ```
@@ -94,7 +103,7 @@ PUT …/discount {"code":"WELCOME10"} →  "discountCode":"WELCOME10", "discount
 ```
 
 **Reading the view:**
-- `lines` lists every line in the order it was added, with live names, the slug (link to `/products/{slug}`), the first image and the price.
+- `lines` lists every line in the order it was added, with live names, the slug (link to `/products/{slug}`), the first image, the price and the variant's `options` (`{}` on a `not_found` line).
 - A line that can't be sold carries `error`, and the same `{variantId, code}` is in `errors[]`. The codes are `not_found`, `inactive` (the product was unpublished), `out_of_stock` and `insufficient_stock` (fewer left than the qty). **Error lines stay in the cart but are left out of the totals.** Show the message next to the line and let the shopper lower the qty or remove it. Checkout refuses a cart with error lines (409).
 - `discountError` is `not_found`, `inactive`, `not_started`, `expired`, `used_up` or `min_subtotal`. With an error, `discountTotal` is 0.
 - Shipping is free when `subtotal − discountTotal ≥ freeShippingOver` (0 turns free shipping off), otherwise it is `flatShipping`. An empty cart ships free.
@@ -163,12 +172,20 @@ A wrong number, a wrong token and another customer's order are all the same 404.
 
 ```
 OrderDetail { number, createdAt, email, status, paymentStatus, paymentMethod,
-  lines:[{variantId, productName, variantName, sku, unitPrice, quantity, lineTotal, lineDiscount, hsnCode, gstRate, taxableValue, cgst, sgst, igst}],
+  lines:[{variantId, productName, variantName, sku, unitPrice, quantity, lineTotal, lineDiscount, hsnCode, gstRate, taxableValue, cgst, sgst, igst,
+          productSlug, image, options}],
   subtotal, discountCode, discountTotal, shippingTotal, total, amountPaid, amountRefunded, returnedTotal, balanceDue,
   shippingAddress:{fullName, phone, line1, line2, city, stateCode, pincode}, buyerGstin, placeOfSupply,
   tax:{taxableTotal, cgstTotal, sgstTotal, igstTotal, shippingTaxable, shippingCgst, shippingSgst, shippingIgst},
   upiLink, invoice: null | {number, date, kind} }
 ```
+```json
+GET /store/orders/1001?token=…   (one line)
+{"variantId":"01a22688-065a-7ff3-90fe-da40ebfaeeb5","productName":"Daily Multivitamin","variantName":"60 tablets","sku":"MV-60","unitPrice":599.00,
+ "quantity":2,"lineTotal":1198.00,"lineDiscount":0.00,"hsnCode":"2106","gstRate":18.00,"taxableValue":1015.25,"cgst":0.00,"sgst":0.00,"igst":182.75,
+ "productSlug":"daily-multivitamin","image":null,"options":{"Pack":"60 tablets"}}
+```
+- A line's `productSlug`, `image` (the product's first image) and `options` (the variant's) are snapshots taken when the order is placed, so later product edits never change them; orders placed before they existed have `""`, `null` and `{}`.
 - `status`: `Pending → Confirmed → Shipped → Delivered`, or `Cancelled`. `paymentStatus`: `Unpaid`, `PartiallyPaid`, `Paid`, `PartiallyRefunded` or `Refunded`. Payments are recorded by staff.
 - `upiLink` (`upi://pay?pa=demostore@okhdfcbank&pn=Demo%20Store&am=1198.00&cu=INR&tn=Order%201007`) is set while a UPI order has a balance due. On mobile, make it a link (it opens the UPI app). On desktop, show the QR.
 - `invoice` is set once the order has shipped. Link to the PDF.

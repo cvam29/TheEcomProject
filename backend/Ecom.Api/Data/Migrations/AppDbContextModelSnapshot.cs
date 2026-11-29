@@ -700,16 +700,29 @@ namespace Ecom.Api.Data.Migrations
                     b.Property<decimal>("Igst")
                         .HasColumnType("numeric(12,2)");
 
+                    b.Property<string>("Image")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
                     b.Property<decimal>("LineDiscount")
                         .HasColumnType("numeric(12,2)");
 
                     b.Property<decimal>("LineTotal")
                         .HasColumnType("numeric(12,2)");
 
+                    b.Property<string>("Options")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
                     b.Property<Guid>("OrderId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("ProductName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("ProductSlug")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");

@@ -2,6 +2,7 @@ using System.Net.Mail;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Ecom.Api.Auth;
 using Ecom.Api.Common;
@@ -19,7 +20,8 @@ public record PlaceOrderRequest(List<QuoteLine>? Lines, string? Email, AddressIn
 public record PlacedOrder(string Number, string AccessToken, decimal Total);
 
 public record OrderLineDto(Guid VariantId, string ProductName, string VariantName, string Sku, decimal UnitPrice, int Quantity, decimal LineTotal,
-    decimal LineDiscount, string? HsnCode, decimal GstRate, decimal TaxableValue, decimal Cgst, decimal Sgst, decimal Igst);
+    decimal LineDiscount, string? HsnCode, decimal GstRate, decimal TaxableValue, decimal Cgst, decimal Sgst, decimal Igst,
+    string ProductSlug, string? Image, JsonObject Options);
 public record OrderTaxDto(decimal TaxableTotal, decimal CgstTotal, decimal SgstTotal, decimal IgstTotal,
     decimal ShippingTaxable, decimal ShippingCgst, decimal ShippingSgst, decimal ShippingIgst);
 public record OrderDetail(string Number, DateTimeOffset CreatedAt, string Email, OrderStatus Status, PaymentStatus PaymentStatus, string PaymentMethod,
@@ -192,6 +194,7 @@ public static partial class StoreOrderEndpoints
                 Id = lineIds[i], VariantId = l.VariantId, ProductName = l.ProductName, VariantName = l.VariantName, Sku = l.Sku, UnitPrice = l.UnitPrice,
                 Quantity = l.Qty, LineTotal = l.LineTotal, LineDiscount = tax.Lines[i].LineDiscount, HsnCode = priced.HsnCodes[i], GstRate = priced.Rates[i],
                 TaxableValue = tax.Lines[i].Tax.Taxable, Cgst = tax.Lines[i].Tax.Cgst, Sgst = tax.Lines[i].Tax.Sgst, Igst = tax.Lines[i].Tax.Igst,
+                ProductSlug = priced.Slugs[i], Image = priced.Images[i], Options = (JsonObject)priced.Options[i].DeepClone(),
             }).ToList(),
         };
         foreach (var l in order.Lines) l.OrderId = order.Id;
@@ -216,7 +219,7 @@ public static partial class StoreOrderEndpoints
 
     public static OrderDetail Detail(Order o) => new(o.Number, o.CreatedAt, o.Email, o.Status, o.PaymentStatus, o.PaymentMethod,
         o.Lines.OrderBy(l => l.Id).Select(l => new OrderLineDto(l.VariantId, l.ProductName, l.VariantName, l.Sku, l.UnitPrice, l.Quantity, l.LineTotal,
-            l.LineDiscount, l.HsnCode, l.GstRate, l.TaxableValue, l.Cgst, l.Sgst, l.Igst)).ToList(),
+            l.LineDiscount, l.HsnCode, l.GstRate, l.TaxableValue, l.Cgst, l.Sgst, l.Igst, l.ProductSlug, l.Image, l.Options)).ToList(),
         o.Subtotal, o.DiscountCode, o.DiscountTotal, o.ShippingTotal, o.Total, o.AmountPaid, o.AmountRefunded, o.ReturnedTotal, o.BalanceDue,
         o.ShippingAddress, o.BuyerGstin, o.PlaceOfSupply,
         new OrderTaxDto(o.TaxableTotal, o.CgstTotal, o.SgstTotal, o.IgstTotal, o.ShippingTaxable, o.ShippingCgst, o.ShippingSgst, o.ShippingIgst));

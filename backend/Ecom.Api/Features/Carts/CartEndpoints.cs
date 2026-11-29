@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json.Nodes;
 using Ecom.Api.Auth;
 using Ecom.Api.Common;
 using Ecom.Api.Data;
@@ -13,9 +14,10 @@ using Npgsql;
 
 namespace Ecom.Api.Features.Carts;
 
-/// <summary>Error is a quote line error code (not_found | inactive | out_of_stock | insufficient_stock); such a line is left out of the totals.</summary>
+/// <summary>Error is a quote line error code (not_found | inactive | out_of_stock | insufficient_stock); such a line is left out of the totals.
+/// Options are the variant's options (<c>{}</c> on a not_found line).</summary>
 public record CartLineView(Guid VariantId, int Qty, string ProductName, string VariantName, string ProductSlug, string? Image, decimal UnitPrice,
-    decimal LineTotal, string Availability, string? Error);
+    decimal LineTotal, string Availability, string? Error, JsonObject Options);
 public record CartView(Guid Id, CartStatus Status, List<CartLineView> Lines, string? DiscountCode, string? DiscountError, string? StateCode,
     decimal Subtotal, decimal DiscountTotal, decimal ShippingTotal, decimal Total, QuoteTax? Tax, List<LineError> Errors);
 /// <summary>POST /store/carts only: the cart plus its token, which is never returned again.</summary>
@@ -224,8 +226,8 @@ public static class CartEndpoints
         var errors = q.Errors.ToDictionary(e => e.VariantId, e => e.Code);
         var views = lines.Select(l => info.TryGetValue(l.VariantId, out var x)
             ? new CartLineView(l.VariantId, l.Qty, x.Name, x.Variant.Name, x.Slug, x.Images.FirstOrDefault(), x.Variant.Price, x.Variant.Price * l.Qty,
-                StockRules.Availability(x.Variant), errors.GetValueOrDefault(l.VariantId))
-            : new CartLineView(l.VariantId, l.Qty, "", "", "", null, 0m, 0m, "OutOfStock", "not_found")).ToList();
+                StockRules.Availability(x.Variant), errors.GetValueOrDefault(l.VariantId), x.Variant.Options)
+            : new CartLineView(l.VariantId, l.Qty, "", "", "", null, 0m, 0m, "OutOfStock", "not_found", new JsonObject())).ToList();
         return new CartView(cart.Id, cart.Status, views, q.DiscountCode, q.DiscountError, cart.StateCode, q.Subtotal, q.DiscountTotal, q.ShippingTotal,
             q.Total, q.Tax, q.Errors);
     }
