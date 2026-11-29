@@ -68,7 +68,7 @@ public static partial class ProductEndpoints
         g.MapGet("/{id:guid}", async (Guid id, AppDbContext db) =>
             await db.Products.Include(p => p.Variants).AsNoTracking().FirstOrDefaultAsync(p => p.Id == id) is { } p
                 ? Results.Ok(Detail(p, [], await CollectionIdsOf(db, p.Id))) : Results.NotFound())
-            .RequireAuthorization(view);
+            .Produces<ProductDetail>().RequireAuthorization(view);
 
         g.MapPost("/", async (ProductRequest req, AppDbContext db, IOptions<StoreOptions> store, IOptions<TaxOptions> tax) =>
         {
@@ -78,7 +78,7 @@ public static partial class ProductEndpoints
             db.Products.Add(p);
             var cids = Wanted(req) ?? [];
             return await Save(db, () => Results.Created($"/admin/products/{p.Id}", Detail(p, [], cids)));
-        }).RequireAuthorization(manage);
+        }).Produces<ProductDetail>(StatusCodes.Status201Created).RequireAuthorization(manage);
 
         g.MapPut("/{id:guid}", async (Guid id, ProductRequest req, AppDbContext db, IOptions<StoreOptions> store, IOptions<TaxOptions> tax) =>
         {
@@ -88,7 +88,7 @@ public static partial class ProductEndpoints
             if (error is not null) return error;
             var cids = Wanted(req) ?? await CollectionIdsOf(db, p.Id);
             return await Save(db, () => Results.Ok(Detail(p, dropped, cids)));
-        }).RequireAuthorization(manage);
+        }).Produces<ProductDetail>().RequireAuthorization(manage);
 
         g.MapDelete("/{id:guid}", async (Guid id, AppDbContext db) =>
         {

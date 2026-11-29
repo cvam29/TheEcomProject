@@ -29,7 +29,7 @@ public static class CollectionEndpoints
 
         g.MapGet("/{id:guid}", async (Guid id, AppDbContext db) =>
             await Load(db, id) is { } d ? Results.Ok(d) : Results.NotFound())
-            .RequireAuthorization(view);
+            .Produces<CollectionDetail>().RequireAuthorization(view);
 
         g.MapPost("/", async (CollectionRequest req, AppDbContext db) =>
         {
@@ -45,7 +45,7 @@ public static class CollectionEndpoints
             db.Collections.Add(c);
             await db.SaveChangesAsync();
             return Results.Created($"/admin/collections/{c.Id}", await Load(db, c.Id));
-        }).RequireAuthorization(manage);
+        }).Produces<CollectionDetail>(StatusCodes.Status201Created).RequireAuthorization(manage);
 
         g.MapPut("/{id:guid}", async (Guid id, CollectionRequest req, AppDbContext db) =>
         {
@@ -59,7 +59,7 @@ public static class CollectionEndpoints
             c.Name = req.Name.Trim(); c.Slug = slug; c.Description = req.Description; c.ImageUrl = req.ImageUrl; c.IsActive = req.IsActive ?? c.IsActive;
             await db.SaveChangesAsync();
             return Results.Ok(await Load(db, id));
-        }).RequireAuthorization(manage);
+        }).Produces<CollectionDetail>().RequireAuthorization(manage);
 
         // memberships cascade; the products themselves are untouched
         g.MapDelete("/{id:guid}", async (Guid id, AppDbContext db) =>
@@ -87,7 +87,7 @@ public static class CollectionEndpoints
             }
             await db.SaveChangesAsync();
             return Results.Ok(await Load(db, id));
-        }).RequireAuthorization(manage);
+        }).Produces<CollectionDetail>().RequireAuthorization(manage);
     }
 
     private static async Task<CollectionDetail?> Load(AppDbContext db, Guid id)

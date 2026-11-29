@@ -11,7 +11,7 @@ const name = (form: FormData) => ({ name: String(form.get("name") ?? "") });
 export async function createType(_: FormState, form: FormData): Promise<FormState> {
   const { data, response, error } = await api().POST("/admin/product-types", { body: name(form) });
   if (!response.ok) return formError(error, response.status);
-  redirect(withFlash(`/product-types/${(data as unknown as { id: string }).id}`, "type-created")); // attributes are added next
+  redirect(withFlash(`/product-types/${data!.id}`, "type-created")); // attributes are added next
 }
 
 export async function updateType(id: string, _: FormState, form: FormData): Promise<FormState> {

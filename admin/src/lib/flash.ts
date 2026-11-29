@@ -15,6 +15,13 @@ const MESSAGES = {
   "attribute-created": "Attribute created.",
   "attribute-saved": "Attribute saved.",
   "attribute-deleted": "Attribute deleted.",
+  "product-created": "Product created.",
+  "product-saved": "Product saved.",
+  "product-deleted": "Product deleted.",
+  "products-updated": "Products updated.",
+  "collection-created": "Collection created.",
+  "collection-saved": "Collection saved.",
+  "collection-deleted": "Collection deleted.",
 };
 
 export type Flash = keyof typeof MESSAGES;
@@ -30,9 +37,12 @@ export const flashMessage = (saved: unknown) =>
 const FAILURES = {
   forbidden: "You don't have permission to do that.",
   failed: "That change didn't save. Reload the page and try again.",
+  "none-selected": "Tick at least one product first.",
 };
 
-export const withFailure = (path: string, status: number) => `${path}${path.includes("?") ? "&" : "?"}failed=${status === 403 ? "forbidden" : "failed"}`;
+/** `why` is the API response status (403 reads as a permission problem) or a failure code. */
+export const withFailure = (path: string, why: number | keyof typeof FAILURES) =>
+  `${path}${path.includes("?") ? "&" : "?"}failed=${why === 403 ? "forbidden" : typeof why === "number" ? "failed" : why}`;
 
 export const failureMessage = (failed: unknown) =>
   typeof failed === "string" && Object.hasOwn(FAILURES, failed) ? FAILURES[failed as keyof typeof FAILURES] : undefined;

@@ -39,6 +39,189 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/store/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StoreCategory"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/store/collections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StoreCollection"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/store/attributes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    productType?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/store/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    category?: string;
+                    collection?: string;
+                    productType?: string;
+                    q?: string;
+                    minPrice?: number | string;
+                    maxPrice?: number | string;
+                    sort?: string;
+                    page?: number | string;
+                    pageSize?: number | string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/store/products/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    slug: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/register": {
         parameters: {
             query?: never;
@@ -500,6 +683,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        file?: components["schemas"]["IFormFile"];
+                    };
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UploadResult"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/staff": {
         parameters: {
             query?: never;
@@ -933,12 +1157,14 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description OK */
-                200: {
+                /** @description Created */
+                201: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["TypeDetail"];
+                    };
                 };
             };
         };
@@ -971,7 +1197,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["TypeDetail"];
+                    };
                 };
             };
         };
@@ -995,7 +1223,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["TypeDetail"];
+                    };
                 };
             };
         };
@@ -1163,6 +1393,369 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    q?: string;
+                    categoryId?: string;
+                    productTypeId?: string;
+                    status?: components["schemas"]["ProductStatus"];
+                    page?: number | string;
+                    pageSize?: number | string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PagedOfProductListItem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ProductRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProductDetail"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/products/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProductDetail"];
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ProductRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProductDetail"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/products/bulk-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["BulkStatusRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/collections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CollectionListItem"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CollectionRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CollectionDetail"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/collections/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CollectionDetail"];
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CollectionRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CollectionDetail"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/collections/{id}/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CollectionProductsRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CollectionDetail"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1174,6 +1767,18 @@ export interface components {
             expiresIn: number | string;
             refreshToken: string;
         };
+        AttributeDto: {
+            /** Format: uuid */
+            id: string;
+            key: string;
+            label: string;
+            kind: components["schemas"]["AttributeKind"];
+            options: string[];
+            isFilterable: boolean;
+            isPublic: boolean;
+            /** Format: int32 */
+            sortOrder: number | string;
+        };
         /** @enum {unknown} */
         AttributeKind: "Text" | "Number" | "Select" | "Bool";
         AttributeRequest: {
@@ -1183,6 +1788,10 @@ export interface components {
             options: null | string[];
             isFilterable: boolean;
             isPublic: null | boolean;
+        };
+        BulkStatusRequest: {
+            ids: string[];
+            status: null | components["schemas"]["ProductStatus"];
         };
         CategoryNode: {
             /** Format: uuid */
@@ -1207,6 +1816,45 @@ export interface components {
             imageUrl: null | string;
             isActive: null | boolean;
         };
+        CollectionDetail: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            slug: string;
+            description: null | string;
+            imageUrl: null | string;
+            isActive: boolean;
+            products: components["schemas"]["CollectionProductItem"][];
+        };
+        CollectionListItem: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            slug: string;
+            /** Format: int32 */
+            productCount: number | string;
+            isActive: boolean;
+        };
+        CollectionProductItem: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            slug: string;
+            status: components["schemas"]["ProductStatus"];
+            image: null | string;
+            /** Format: int32 */
+            sortOrder: number | string;
+        };
+        CollectionProductsRequest: {
+            productIds: string[];
+        };
+        CollectionRequest: {
+            name: string;
+            slug: null | string;
+            description: null | string;
+            imageUrl: null | string;
+            isActive: null | boolean;
+        };
         CreateStaffRequest: {
             email: string;
             fullName: string;
@@ -1227,6 +1875,8 @@ export interface components {
                 [key: string]: string[];
             };
         };
+        /** Format: binary */
+        IFormFile: string;
         IdsRequest: {
             ids: string[];
         };
@@ -1239,6 +1889,7 @@ export interface components {
             email: string;
             isEmailConfirmed: boolean;
         };
+        JsonObject: Record<string, never>;
         LoginRequest: {
             email: string;
             password: string;
@@ -1253,6 +1904,15 @@ export interface components {
             roles: string[];
             permissions: string[];
         };
+        PagedOfProductListItem: {
+            items: components["schemas"]["ProductListItem"][];
+            /** Format: int32 */
+            total: number | string;
+            /** Format: int32 */
+            page: number | string;
+            /** Format: int32 */
+            pageSize: number | string;
+        };
         PagedOfStaffDto: {
             items: components["schemas"]["StaffDto"][];
             /** Format: int32 */
@@ -1262,6 +1922,73 @@ export interface components {
             /** Format: int32 */
             pageSize: number | string;
         };
+        ProductDetail: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            productTypeId: string;
+            /** Format: uuid */
+            categoryId: string;
+            name: string;
+            slug: string;
+            description: string;
+            status: components["schemas"]["ProductStatus"];
+            attributes: components["schemas"]["JsonObject"];
+            images: string[];
+            hsnCode: null | string;
+            /** Format: double */
+            gstRate: number | string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            variants: components["schemas"]["VariantDto"][];
+            droppedAttributes: string[];
+            collectionIds: string[];
+        };
+        ProductListItem: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            slug: string;
+            status: components["schemas"]["ProductStatus"];
+            /** Format: uuid */
+            productTypeId: string;
+            productTypeName: string;
+            /** Format: uuid */
+            categoryId: string;
+            categoryName: string;
+            image: null | string;
+            /** Format: int32 */
+            variantCount: number | string;
+            /** Format: double */
+            minPrice: number | string;
+            /** Format: double */
+            maxPrice: number | string;
+            /** Format: int32 */
+            totalStock: number | string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        ProductRequest: {
+            /** Format: uuid */
+            productTypeId: string;
+            /** Format: uuid */
+            categoryId: string;
+            name: string;
+            slug: null | string;
+            description: null | string;
+            status: null | components["schemas"]["ProductStatus"];
+            attributes: null | components["schemas"]["JsonObject"];
+            images: null | string[];
+            hsnCode: null | string;
+            /** Format: double */
+            gstRate: null | number | string;
+            variants: null | components["schemas"]["VariantRequest"][];
+            collectionIds?: null | string[];
+        };
+        /** @enum {unknown} */
+        ProductStatus: "Draft" | "Active" | "Archived";
         RefreshRequest: {
             refreshToken: string;
         };
@@ -1297,6 +2024,21 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
+        StoreCategory: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            slug: string;
+            description: null | string;
+            imageUrl: null | string;
+            children: components["schemas"]["StoreCategory"][];
+        };
+        StoreCollection: {
+            name: string;
+            slug: string;
+            description: null | string;
+            imageUrl: null | string;
+        };
         StoreSettingsDto: {
             name: string;
             currency: string;
@@ -1322,6 +2064,12 @@ export interface components {
             isTwoFactorEnabled: boolean;
             isMachineRemembered: boolean;
         };
+        TypeDetail: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            attributes: components["schemas"]["AttributeDto"][];
+        };
         TypeRequest: {
             name: string;
         };
@@ -1338,6 +2086,46 @@ export interface components {
             fullName: string;
             roles: string[];
             isBlocked: boolean;
+        };
+        UploadResult: {
+            url: string;
+        };
+        VariantDto: {
+            /** Format: uuid */
+            id: string;
+            sku: string;
+            name: string;
+            options: components["schemas"]["JsonObject"];
+            /** Format: double */
+            price: number | string;
+            /** Format: double */
+            compareAtPrice: null | number | string;
+            /** Format: int32 */
+            stock: number | string;
+            trackInventory: boolean;
+            /** Format: int32 */
+            lowStockThreshold: number | string;
+            availability: string;
+            /** Format: uint32 */
+            version: number | string;
+        };
+        VariantRequest: {
+            /** Format: uuid */
+            id: null | string;
+            sku: string;
+            name: null | string;
+            options: null | components["schemas"]["JsonObject"];
+            /** Format: double */
+            price: number | string;
+            /** Format: double */
+            compareAtPrice: null | number | string;
+            /** Format: int32 */
+            stock: number | string;
+            trackInventory: null | boolean;
+            /** Format: int32 */
+            lowStockThreshold: null | number | string;
+            /** Format: uint32 */
+            version: null | number | string;
         };
     };
     responses: never;

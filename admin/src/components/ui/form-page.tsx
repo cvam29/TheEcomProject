@@ -19,13 +19,14 @@ type Props = ComponentProps<typeof PageHeader> & {
  */
 export function FormPage({ tabs, side, wide, children, ...header }: Props) {
   return (
-    <div className={cn("grid gap-6", !side && !wide && "max-w-[640px]")}>
+    // grid-cols-1 (minmax(0, 1fr)) keeps a wide table scrolling inside its card instead of widening the page.
+    <div className={cn("grid grid-cols-1 gap-6", !side && !wide && "max-w-[640px]")}>
       <PageHeader {...header} />
       {tabs}
       {side ? (
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-          <div className="grid gap-6">{children}</div>
-          <div className="grid gap-6">{side}</div>
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="grid grid-cols-1 gap-6">{children}</div>
+          <div className="grid grid-cols-1 gap-6">{side}</div>
         </div>
       ) : (
         children

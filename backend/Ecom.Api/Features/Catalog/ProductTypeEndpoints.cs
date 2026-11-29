@@ -29,7 +29,7 @@ public static class ProductTypeEndpoints
 
         g.MapGet("/{id:guid}", async (Guid id, AppDbContext db) =>
             await Load(db, id) is { } t ? Results.Ok(Detail(t)) : Results.NotFound())
-            .RequireAuthorization(read);
+            .Produces<TypeDetail>().RequireAuthorization(read);
 
         g.MapPost("/", async (TypeRequest req, AppDbContext db) =>
         {
@@ -40,7 +40,7 @@ public static class ProductTypeEndpoints
             db.ProductTypes.Add(t);
             await db.SaveChangesAsync();
             return Results.Created($"/admin/product-types/{t.Id}", Detail(t));
-        }).RequireAuthorization(manage);
+        }).Produces<TypeDetail>(StatusCodes.Status201Created).RequireAuthorization(manage);
 
         g.MapPut("/{id:guid}", async (Guid id, TypeRequest req, AppDbContext db) =>
         {
@@ -52,7 +52,7 @@ public static class ProductTypeEndpoints
             t.Name = name;
             await db.SaveChangesAsync();
             return Results.Ok(Detail(t));
-        }).RequireAuthorization(manage);
+        }).Produces<TypeDetail>().RequireAuthorization(manage);
 
         g.MapDelete("/{id:guid}", async (Guid id, AppDbContext db) =>
         {

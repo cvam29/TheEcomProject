@@ -5,6 +5,8 @@ using Ecom.Api.Common;
 
 namespace Ecom.Api.Features.Uploads;
 
+public record UploadResult(string Url);
+
 public static class UploadEndpoints
 {
     public const int MaxBytes = 5 * 1024 * 1024;
@@ -28,8 +30,8 @@ public static class UploadEndpoints
             await client.CreateIfNotExistsAsync(PublicAccessType.Blob); // ponytail: one cheap call per upload; cache if uploads get hot
             var name = $"products/{Guid.CreateVersion7():N}.{ext}";
             await client.GetBlobClient(name).UploadAsync(stream, new BlobHttpHeaders { ContentType = type, CacheControl = "public, max-age=31536000, immutable" });
-            return Results.Ok(new { url = $"{publicBase}/{container}/{name}" });
-        }).DisableAntiforgery().RequireAuthorization(Permissions.ProductsManage);
+            return Results.Ok(new UploadResult($"{publicBase}/{container}/{name}"));
+        }).Produces<UploadResult>().DisableAntiforgery().RequireAuthorization(Permissions.ProductsManage);
     }
 
     /// <summary>The file's real type from its first bytes; the client's Content-Type is not trusted.</summary>
