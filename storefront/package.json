@@ -1,0 +1,37 @@
+{
+  "name": "storefront",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --port 3000",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "gen:api": "openapi-typescript http://localhost:8080/openapi/v1.json -o src/lib/schema.d.ts",
+    "check:brand": "node scripts/check-brand.mjs",
+    "test:unit": "node --conditions=react-server --test src/lib/*.test.ts",
+    "test:e2e": "node scripts/check-brand.mjs && playwright test"
+  },
+  "dependencies": {
+    "lucide-react": "^1.83.0",
+    "motion": "^14.14.0",
+    "next": "16.4.6",
+    "openapi-fetch": "^0.17.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "server-only": "^0.0.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "16.4.6",
+    "openapi-typescript": "^7.13.0",
+    "tailwindcss": "4.3.3",
+    "typescript": "^5"
+  },
+  "packageManager": "pnpm@10.34.9"
+}
