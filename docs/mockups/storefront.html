@@ -1,0 +1,628 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Storefront mock: supplements store</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,400..800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<!-- Motion (the library the admin uses as motion/react). The mock-up loads its plain-JS build; the real storefront imports motion/react. -->
+<script src="https://cdn.jsdelivr.net/npm/motion@11.11.13/dist/motion.js"></script>
+<style>
+/* Brand tokens: the only colours a restyle needs to touch. */
+:root {
+  --chalk: #eef0eb;     /* page */
+  --paper: #ffffff;     /* surfaces */
+  --ink: #161c52;       /* text, rules, buttons */
+  --ink-2: #565b7c;     /* secondary text */
+  --haldi: #f5b700;     /* savings tag, cart count, focus ring */
+  --veg: #0b7a3b;
+  --nonveg: #8a3b12;
+  --warn: #9a4500;
+  --danger: #b3261e;
+  --line: color-mix(in srgb, var(--ink) 14%, transparent);
+  --line-2: color-mix(in srgb, var(--ink) 42%, transparent);
+  --ease: cubic-bezier(.22, 1, .36, 1); /* the one easing curve */
+}
+* { box-sizing: border-box; margin: 0; }
+html { -webkit-text-size-adjust: 100%; }
+body { font: 400 16px/1.5 "Anek Latin", system-ui, sans-serif; color: var(--ink); background: var(--chalk); font-variant-numeric: tabular-nums; }
+a { color: inherit; }
+img, svg { display: block; max-width: 100%; }
+:focus-visible { outline: 3px solid var(--haldi); outline-offset: 2px; box-shadow: 0 0 0 1px var(--ink); }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 0 16px; }
+@media (min-width: 900px) { .wrap { padding: 0 32px; } }
+
+/* Type: one family. Condensed and heavy for headings, normal width for reading. */
+h1, h2, h3, .cond { font-stretch: 75%; font-weight: 600; line-height: 1.05; }
+h1 { font-weight: 800; line-height: 1; letter-spacing: -.01em; } /* heavy only for display type and the label title */
+b, strong { font-weight: 600; }
+h1 { font-size: clamp(2.75rem, 9vw, 5rem); }
+.page-t { font-size: clamp(2rem, 6vw, 3rem); }
+h2 { font-size: 1.75rem; }
+h3 { font-size: 1.25rem; }
+.lead { font-size: 1.125rem; max-width: 34em; }
+.muted { color: var(--ink-2); }
+.small { font-size: .875rem; }
+.stack { display: grid; gap: 16px; align-content: start; }
+.stack.tight { gap: 8px; }
+.row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.spread { display: flex; justify-content: space-between; gap: 16px; align-items: baseline; }
+main { padding: 24px 0 72px; min-height: 60vh; }
+section + section { margin-top: 48px; }
+
+/* Header */
+.strip { background: var(--ink); color: #fff; font-size: .875rem; padding: 8px 0; }
+.top { background: var(--paper); border-bottom: 2px solid var(--ink); }
+.top .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding-top: 12px; padding-bottom: 12px; }
+.logo { font-stretch: 75%; font-weight: 800; font-size: 2rem; line-height: 1; letter-spacing: -.02em; text-decoration: none; margin-right: auto; }
+.top a.t { text-decoration: none; font-weight: 500; padding: 12px 0; }
+.top a.t:hover, .nav a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.count { background: var(--haldi); border-radius: 999px; display: inline-block; padding: 0 8px; margin-left: 4px; font-weight: 600; }
+.search { order: 5; flex: 1 0 100%; display: flex; }
+.search input { flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; border: 1.5px solid var(--line-2); border-right: 0; border-radius: 8px 0 0 8px; font: inherit; color: inherit; background: #fff; }
+.search button { border-radius: 0 8px 8px 0; min-height: 44px; }
+.menu { order: -1; }
+.menu summary { list-style: none; cursor: pointer; font-weight: 500; padding: 12px 0; }
+.menu summary::-webkit-details-marker { display: none; }
+.menu[open] > nav { position: absolute; left: 0; right: 0; z-index: 5; margin-top: 12px; background: var(--paper); border-bottom: 2px solid var(--ink); padding: 8px 16px 16px; display: grid; }
+.menu nav a { padding: 12px 0; border-bottom: 1px solid var(--line); text-decoration: none; font-weight: 500; }
+.menu nav a.sub { padding-left: 16px; font-weight: 400; }
+.nav { display: none; }
+@media (min-width: 900px) {
+  .menu { display: none; }
+  .logo { margin-right: 8px; }
+  .nav { display: flex; gap: 24px; margin-right: auto; }
+  .nav a { text-decoration: none; font-weight: 500; }
+  .search { order: 0; flex: 0 1 280px; }
+}
+
+/* Buttons and fields */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 20px; border-radius: 8px; border: 2px solid var(--ink); background: var(--ink); color: #fff; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; white-space: nowrap; transition: background-color .15s var(--ease), transform .15s var(--ease); }
+.btn:active { transform: scale(.98); }
+.btn:hover { background: color-mix(in srgb, var(--ink) 86%, #fff); }
+.btn.ghost { background: transparent; color: var(--ink); }
+.btn.ghost:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.btn.sm { min-height: 40px; padding: 0 14px; font-size: .9375rem; }
+.btn.block { width: 100%; }
+.btn[disabled] { opacity: .45; cursor: not-allowed; }
+.linkbtn { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; min-height: 44px; display: inline-flex; align-items: center; }
+.field { display: grid; gap: 4px; }
+.field label, .lbl { font-weight: 500; font-size: .9375rem; }
+.input { width: 100%; min-height: 48px; padding: 0 12px; border: 1.5px solid var(--line-2); border-radius: 8px; background: #fff; font: inherit; color: inherit; }
+.cols2 { display: grid; gap: 16px; }
+@media (min-width: 560px) { .cols2 { grid-template-columns: 1fr 1fr; } }
+.help { font-size: .875rem; color: var(--ink-2); }
+.err { color: var(--danger); font-size: .875rem; font-weight: 500; }
+.panel { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+@media (min-width: 900px) { .panel { padding: 24px; } }
+.notice { background: var(--paper); border-left: 4px solid var(--ink); padding: 12px 16px; }
+.notice.warn { border-color: var(--warn); }
+.pick { display: flex; gap: 12px; align-items: flex-start; padding: 16px; border: 1.5px solid var(--line-2); border-radius: 8px; background: #fff; cursor: pointer; }
+.pick:has(input:checked) { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.pick input { margin-top: 5px; accent-color: var(--ink); }
+.check { display: flex; gap: 12px; align-items: center; min-height: 44px; cursor: pointer; }
+@media (min-width: 900px) { .check { min-height: 36px; } }
+.ico { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.check input { width: 18px; height: 18px; accent-color: var(--ink); }
+
+/* Veg and non-veg marks (the legal Indian food marks), always with the word beside them */
+.vm { display: inline-grid; place-items: center; width: 16px; height: 16px; border: 2px solid var(--veg); border-radius: 2px; vertical-align: -2px; margin-right: 8px; background: #fff; }
+.vm::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--veg); }
+.vm.non { border-color: var(--nonveg); }
+.vm.non::after { width: 0; height: 0; border-radius: 0; background: none; border: 5px solid transparent; border-top: 0; border-bottom: 8px solid var(--nonveg); }
+.dot::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--veg); margin-right: 8px; vertical-align: 1px; }
+.dot.warn::before { background: var(--warn); }
+.dot.off::before { background: var(--ink-2); }
+
+/* Product tub (stand-in for product photos) and the label panel */
+.tub-t { font: 800 15px "Anek Latin", system-ui, sans-serif; font-stretch: 75%; fill: var(--ink); }
+.facts { background: var(--paper); border: 2px solid var(--ink); padding: 12px 12px 8px; color: var(--ink); }
+.facts h3 { font-size: 1.75rem; font-weight: 800; }
+.facts .bar { height: 8px; background: var(--ink); margin: 8px 0 0; transform-origin: left; }
+.facts dl div { display: flex; justify-content: space-between; gap: 16px; padding: 4px 0; border-bottom: 1px solid var(--ink); }
+.facts dt { font-weight: 600; }
+.facts dd { text-align: right; }
+.facts .foot { border-top: 4px solid var(--ink); margin-top: -1px; padding-top: 8px; font-size: .875rem; }
+
+/* Home */
+.hero { display: grid; gap: 24px; align-items: center; }
+.hero-p { display: grid; grid-template-columns: 38% 1fr; gap: 12px; align-items: center; padding: 20px 16px; border-radius: 16px; background: color-mix(in srgb, var(--c) 24%, #fff); text-decoration: none; }
+.hero-p .facts { font-size: .875rem; }
+@media (min-width: 900px) { .hero { grid-template-columns: 1fr 1fr; gap: 48px; } .hero-p { padding: 40px 32px; gap: 28px; } .hero-p .facts { font-size: 1rem; rotate: 1.5deg; } }
+.goals { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.goals a { border-top: 2px solid var(--ink); padding: 12px 0 20px; text-decoration: none; font-stretch: 75%; font-weight: 600; font-size: 1.5rem; line-height: 1.1; transition: background-color .15s var(--ease); }
+.goals a:hover { background: var(--paper); }
+@media (min-width: 900px) { .goals { grid-template-columns: repeat(5, 1fr); } }
+.cats { display: grid; gap: 12px; }
+.cats > div { background: var(--paper); border-radius: 10px; padding: 20px; display: grid; gap: 8px; align-content: start; }
+@media (min-width: 900px) { .cats { grid-template-columns: repeat(3, 1fr); } }
+.promise { display: grid; gap: 0; border-top: 2px solid var(--ink); }
+.promise p { padding: 16px 0; border-bottom: 1px solid var(--line); }
+@media (min-width: 900px) { .promise { grid-template-columns: repeat(3, 1fr); gap: 32px; } .promise p { border-bottom: 0; } }
+
+/* Product grid */
+.grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 24px 12px; }
+@media (min-width: 700px) { .grid { grid-template-columns: repeat(3, 1fr); gap: 32px 20px; } }
+@media (min-width: 1000px) { .grid.four { grid-template-columns: repeat(4, 1fr); } }
+.pcard { display: grid; gap: 10px; align-content: start; text-decoration: none; }
+.pcard .shot { aspect-ratio: 1 / 1; display: grid; place-items: center; border-radius: 12px; background: color-mix(in srgb, var(--c) 24%, #fff); }
+.pcard .shot svg { width: 50%; }
+.pcard:hover .name { text-decoration: underline; text-underline-offset: 3px; }
+.pcard .name { font-weight: 600; line-height: 1.25; }
+.price { font-weight: 600; }
+.was { text-decoration: line-through; color: var(--ink-2); font-weight: 400; margin-left: 8px; }
+.save { display: inline-block; background: var(--haldi); padding: 0 8px; border-radius: 4px; font-size: .8125rem; font-weight: 600; margin-left: 8px; }
+
+/* Listing */
+.listing { display: grid; gap: 24px; }
+@media (min-width: 900px) { .listing { grid-template-columns: 230px 1fr; gap: 40px; } }
+.filters > summary { list-style: none; cursor: pointer; }
+.filters > summary::-webkit-details-marker { display: none; }
+.filters form { display: grid; gap: 20px; padding-top: 16px; }
+.filters fieldset { border: 0; padding: 0; display: grid; gap: 2px; }
+.filters legend { font-weight: 600; padding: 0 0 4px; }
+.filters a.c { text-decoration: none; padding: 8px 0; }
+.filters a.c.sub { padding-left: 14px; }
+.filters a.c[aria-current] { font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+@media (min-width: 900px) { .filters > summary { display: none; } .filters form { padding-top: 0; } }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips a { text-decoration: none; background: var(--paper); border: 1px solid var(--line-2); border-radius: 6px; padding: 4px 12px; font-size: .875rem; display: inline-flex; align-items: center; gap: 8px; }
+
+/* Product page */
+.pdp { display: grid; gap: 24px; }
+@media (min-width: 900px) { .pdp { grid-template-columns: 1.05fr 1fr; gap: 56px; align-items: start; } }
+.gallery { aspect-ratio: 1 / 1; display: grid; place-items: center; border-radius: 16px; background: color-mix(in srgb, var(--c) 24%, #fff); }
+.gallery svg { width: 46%; }
+.opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.opt { min-height: 44px; padding: 0 16px; border: 1.5px solid var(--line-2); border-radius: 8px; background: #fff; font: inherit; color: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.opt[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); font-weight: 600; }
+.opt.na { color: var(--ink-2); text-decoration: line-through; }
+.opt .sw { flex: none; width: 14px; height: 14px; border-radius: 50%; background: var(--c); border: 1px solid var(--line-2); }
+.qty { display: inline-flex; align-items: center; border: 1.5px solid var(--line-2); border-radius: 8px; background: #fff; }
+.qty button { width: 44px; height: 44px; border: 0; border-radius: 6px; background: none; color: inherit; cursor: pointer; display: grid; place-items: center; transition: background-color .15s var(--ease); }
+.qty button:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.qty span { min-width: 32px; text-align: center; font-weight: 600; }
+.buy { display: flex; gap: 12px; position: sticky; bottom: 0; z-index: 3; background: var(--chalk); padding: 12px 0; }
+@media (min-width: 900px) { .buy { position: static; padding: 0; } }
+.terms { list-style: none; padding: 0; border-top: 1px solid var(--line); font-size: .875rem; }
+.terms li { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.meter { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--ink); transform-origin: left; transform: scaleX(var(--p)); }
+.buy .btn { flex: 1; }
+.prose { max-width: 38em; display: grid; gap: 12px; }
+
+/* Cart, checkout, order */
+.two { display: grid; gap: 24px; align-items: start; }
+@media (min-width: 900px) { .two { grid-template-columns: 1fr 380px; gap: 40px; } .two > aside { position: sticky; top: 16px; } }
+.lines { display: grid; }
+.line { display: grid; grid-template-columns: 72px 1fr; gap: 12px 16px; padding: 16px 0; border-top: 1px solid var(--line); }
+.line:first-child { border-top: 0; padding-top: 0; }
+.line .shot { width: 72px; height: 72px; border-radius: 8px; display: grid; place-items: center; background: color-mix(in srgb, var(--c) 24%, #fff); }
+.line .shot svg { width: 52%; }
+.line.sm { grid-template-columns: 48px 1fr; padding: 12px 0; }
+.line.sm .shot { width: 48px; height: 48px; }
+.bill { display: grid; grid-template-columns: 1fr auto; gap: 8px 0; }
+.bill > :nth-child(odd) { padding-right: 16px; }
+.bill > :nth-child(even) { text-align: right; }
+.bill .tot { font-weight: 600; font-size: 1.25rem; border-top: 2px solid var(--ink); padding-top: 10px; }
+.steps { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.steps li { position: relative; border-top: 4px solid var(--line); padding-top: 8px; font-size: .875rem; color: var(--ink-2); }
+.steps li.done { color: var(--ink); font-weight: 600; }
+.steps li i { position: absolute; left: 0; right: 0; top: -4px; height: 4px; background: var(--ink); transform-origin: left; }
+.qr { width: 168px; padding: 12px; background: #fff; border: 2px solid var(--ink); }
+.qr svg { width: 100%; height: auto; }
+.upi { display: grid; gap: 16px; }
+@media (min-width: 560px) { .upi { grid-template-columns: auto 1fr; align-items: center; gap: 24px; } }
+.tabs { display: flex; gap: 20px; border-bottom: 1px solid var(--line-2); overflow-x: auto; }
+.tabs a { text-decoration: none; padding: 10px 0; white-space: nowrap; font-weight: 500; color: var(--ink-2); }
+.tabs a[aria-current] { color: var(--ink); font-weight: 600; box-shadow: inset 0 -3px 0 var(--ink); }
+.olist a { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; padding: 16px 0; border-bottom: 1px solid var(--line); text-decoration: none; }
+.olist a:hover b { text-decoration: underline; }
+.narrow { max-width: 440px; }
+.addr { display: grid; gap: 12px; }
+@media (min-width: 700px) { .addr { grid-template-columns: 1fr 1fr; } }
+
+footer { background: var(--ink); color: #fff; padding: 40px 0; font-size: .9375rem; }
+footer .cols { display: grid; gap: 24px; }
+@media (min-width: 700px) { footer .cols { grid-template-columns: 1.4fr 1fr 1fr; } }
+footer a { display: block; padding: 8px 0; text-decoration: none; }
+footer a:hover { text-decoration: underline; }
+footer .logo { font-size: 2.25rem; }
+
+.toast { position: fixed; left: 50%; bottom: 88px; translate: -50% 8px; opacity: 0; pointer-events: none; background: var(--ink); color: #fff; padding: 12px 20px; border-radius: 8px; display: flex; gap: 16px; transition: opacity .18s var(--ease), translate .18s var(--ease); z-index: 20; white-space: nowrap; }
+@media (min-width: 900px) { .toast { bottom: 24px; } }
+.toast.on { opacity: 1; translate: -50% 0; pointer-events: auto; }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; } }
+
+/* Not part of the design: controls for whoever reviews the mock-up */
+.mock { position: fixed; right: 8px; top: 4px; z-index: 30; background: #fff; border: 2px dashed var(--ink); border-radius: 8px; font-size: .8125rem; max-width: 250px; }
+.mock summary { padding: 2px 8px; cursor: pointer; font-weight: 600; }
+.mock > div { padding: 4px 10px 10px; display: grid; gap: 6px; max-height: 70vh; overflow: auto; }
+.mock select { font: inherit; }
+</style>
+</head>
+<body>
+<header id="header"></header>
+<main id="app"><div class="wrap"><noscript>This mock-up needs JavaScript. The real storefront will not.</noscript></div></main>
+<footer id="footer"></footer>
+<div class="toast" id="toast" role="status"></div>
+<details class="mock" id="mock">
+  <summary>Mock controls</summary>
+  <div>
+    <label><input type="checkbox" data-mock="user"> Signed in as a customer</label>
+    <label><input type="checkbox" data-mock="problem"> Stock problem in the cart</label>
+    <label>Order status <select data-mock="status"><option>Pending</option><option>Confirmed</option><option>Shipped</option><option>Delivered</option><option>Cancelled</option></select></label>
+    <label><input type="checkbox" data-mock="paid"> Payment recorded by staff</label>
+    <b>Screens</b>
+    <a href="#home">Home</a><a href="#products">Listing</a><a href="#products?q=zinc">Listing, no results</a><a href="#product/whey-protein-isolate">Product</a>
+    <a href="#cart">Cart</a><a href="#checkout">Checkout</a><a href="#order/1042">Order page</a>
+    <a href="#login">Sign in</a><a href="#register">Create account</a><a href="#confirm">Email confirmed</a><a href="#forgot">Forgot password</a><a href="#reset">Reset password</a>
+    <a href="#account">Account: orders</a><a href="#account/addresses">Account: addresses</a><a href="#account/address">Account: address form</a><a href="#nope">Not found</a>
+  </div>
+</details>
+
+<script>
+// ---------- data, shaped like the API (docs/STOREFRONT.md) ----------
+const S = { name: "Kasrat", flatShipping: 79, freeShippingOver: 999, paymentMethods: ["UPI", "COD", "BankTransfer"], gstin: "29ABCDE1234F1Z5", stateCode: "29" }; // GET /store/settings
+const STATES = [["29", "Karnataka"], ["27", "Maharashtra"], ["07", "Delhi"], ["33", "Tamil Nadu"], ["36", "Telangana"], ["24", "Gujarat"], ["32", "Kerala"], ["19", "West Bengal"]]; // GET /store/states
+const CATS = [{ name: "Protein", slug: "protein", children: [{ name: "Whey protein", slug: "whey-protein" }, { name: "Plant protein", slug: "plant-protein" }] },
+  { name: "Vitamins", slug: "vitamins", children: [] }, { name: "Pre and post workout", slug: "pre-post-workout", children: [] }]; // GET /store/categories
+const FILTERS = [{ key: "goal", label: "Goal", options: ["Muscle gain", "Weight loss", "Energy", "Recovery", "General health"] }, { key: "diet", label: "Diet", options: ["Veg", "Non-veg"] }]; // GET /store/attributes
+const COLLECTIONS = { bestsellers: { name: "Bestsellers", slugs: ["whey-protein-isolate", "creatine-monohydrate", "daily-multivitamin", "pre-workout-energy"] } }; // GET /store/collections
+const SORTS = [["newest", "Newest"], ["price_asc", "Price: low to high"], ["price_desc", "Price: high to low"], ["name", "Name"]];
+// Storefront-side: a colour per flavour, used behind product photos. Unknown flavours fall back to grey.
+const FLAVOUR = { Chocolate: "#6b3f2a", Vanilla: "#e2cd86", Mango: "#f2a20c", "Kesar pista": "#9fb54c", Coffee: "#8b5e3c", Citrus: "#e8cc2f", Berry: "#b4326a" };
+const V = (id, options, price, compareAtPrice = null, availability = "InStock") => ({ id, options, name: Object.values(options).join(" "), price, compareAtPrice, availability });
+const P = [
+  { slug: "whey-protein-isolate", name: "Whey Protein Isolate", short: ["Whey", "Isolate"], cat: "whey-protein", brand: "Kasrat", goal: "Muscle gain", diet: "Veg", servings: 30, expiry: "08/2028",
+    desc: "<p>Fast-absorbing <strong>whey isolate</strong> for recovery, with 27 g of protein in each 33 g scoop.</p><p>Mix one scoop with 200 ml of cold water or milk, within an hour of training.</p>",
+    variants: [V("wpi-1-choc", { Size: "1 kg", Flavour: "Chocolate" }, 3499, 3999), V("wpi-1-mango", { Size: "1 kg", Flavour: "Mango" }, 3499, 3999), V("wpi-1-kp", { Size: "1 kg", Flavour: "Kesar pista" }, 3499, 3999, "Low"),
+      V("wpi-2-choc", { Size: "2 kg", Flavour: "Chocolate" }, 6499), V("wpi-2-mango", { Size: "2 kg", Flavour: "Mango" }, 6499, null, "OutOfStock")] },
+  { slug: "whey-protein-concentrate", name: "Whey Protein Concentrate", short: ["Whey", "Concentrate"], cat: "whey-protein", brand: "Demo Nutrition", goal: "Muscle gain", diet: "Veg", servings: 30, expiry: "05/2028",
+    desc: "<p>Everyday whey with 24 g of protein a scoop.</p>", variants: [V("wpc-1-van", { Size: "1 kg", Flavour: "Vanilla" }, 2499), V("wpc-1-choc", { Size: "1 kg", Flavour: "Chocolate" }, 2499)] },
+  { slug: "plant-protein", name: "Pea and Rice Protein", short: ["Plant", "Protein"], cat: "plant-protein", brand: "Kasrat", goal: "Muscle gain", diet: "Veg", servings: 28, expiry: "02/2028",
+    desc: "<p>A dairy-free blend of pea and brown rice protein.</p>", variants: [V("pp-1-coffee", { Size: "1 kg", Flavour: "Coffee" }, 2799, 3199), V("pp-1-choc", { Size: "1 kg", Flavour: "Chocolate" }, 2799, 3199)] },
+  { slug: "creatine-monohydrate", name: "Creatine Monohydrate", short: ["Creatine", ""], cat: "pre-post-workout", brand: "Kasrat", goal: "Muscle gain", diet: "Veg", servings: 83, expiry: "11/2028",
+    desc: "<p>Plain micronised creatine. Take 3 g a day with water.</p>", variants: [V("cre-250", { Size: "250 g" }, 849)] },
+  { slug: "daily-multivitamin", name: "Daily Multivitamin", short: ["Daily", "Multi"], cat: "vitamins", brand: "Demo Nutrition", goal: "General health", diet: "Veg", servings: 60, expiry: "01/2028", bottle: true, color: "#3f8f8a",
+    desc: "<p>One tablet a day for <em>general health</em>.</p>", variants: [V("mv-60", { Pack: "60 tablets" }, 599)] },
+  { slug: "fish-oil-omega-3", name: "Fish Oil Omega-3", short: ["Omega", "3"], cat: "vitamins", brand: "Demo Nutrition", goal: "General health", diet: "Non-veg", servings: 90, expiry: "09/2027", bottle: true, color: "#d98a2b",
+    desc: "<p>1,000 mg fish oil softgels. The capsule shell is gelatin.</p>", variants: [V("fo-90", { Pack: "90 softgels" }, 899, 1099)] },
+  { slug: "pre-workout-energy", name: "Pre-Workout Energy", short: ["Pre", "Workout"], cat: "pre-post-workout", brand: "Kasrat", goal: "Energy", diet: "Veg", servings: 25, expiry: "06/2028",
+    desc: "<p>Clean energy before training, with 200 mg of caffeine a serving.</p>", variants: [V("pre-citrus", { Size: "250 g", Flavour: "Citrus" }, 1299, null, "Low"), V("pre-berry", { Size: "250 g", Flavour: "Berry" }, 1299)] },
+  { slug: "bcaa-recovery", name: "BCAA Recovery", short: ["BCAA", ""], cat: "pre-post-workout", brand: "Demo Nutrition", goal: "Recovery", diet: "Veg", servings: 30, expiry: "03/2028",
+    desc: "<p>Amino acids to sip during or after training.</p>", variants: [V("bcaa-mango", { Size: "300 g", Flavour: "Mango" }, 1199, null, "OutOfStock")] },
+];
+const findP = (slug) => P.find((p) => p.slug === slug);
+const findV = (vid) => { for (const p of P) { const v = p.variants.find((x) => x.id === vid); if (v) return { p, v }; } };
+const colour = (p, v = p.variants[0]) => p.color || FLAVOUR[v.options.Flavour] || "#b9bdd0";
+const from = (p) => Math.min(...p.variants.map((v) => v.price));
+const avail = (p) => p.variants.some((v) => v.availability !== "OutOfStock");
+const catName = (slug) => CATS.flatMap((c) => [c, ...c.children]).find((c) => c.slug === slug)?.name;
+
+// ---------- mock state (the real storefront keeps the cart and session on the server) ----------
+const st = { cart: [{ vid: "wpi-1-choc", qty: 1 }, { vid: "mv-60", qty: 2 }], code: "", state: "", user: null, sel: {}, qty: 1, order: null };
+const ADDRESSES = [{ id: "a1", label: "Home", fullName: "Ananya Rao", phone: "98200 14471", line1: "14 Lake View Road, Indiranagar", city: "Bengaluru", stateCode: "29", pincode: "560038", isDefault: true },
+  { id: "a2", label: "Office", fullName: "Ananya Rao", phone: "98200 14471", line1: "5th floor, Tower B, Baner Road", city: "Pune", stateCode: "27", pincode: "411045", isDefault: false }];
+const stateName = (code) => STATES.find((s) => s[0] === code)?.[1] ?? "";
+const r2 = (n) => Math.round(n * 100) / 100;
+
+// The cart view, as PUT/GET /store/carts/{id} returns it: repriced on every call, error lines left out of the totals.
+function priced(stateCode = st.state) {
+  const lines = st.cart.map((l) => { const { p, v } = findV(l.vid); return { ...l, p, v, total: v.price * l.qty, error: v.availability === "OutOfStock" ? "out_of_stock" : null }; });
+  const ok = lines.filter((l) => !l.error);
+  const subtotal = ok.reduce((s, l) => s + l.total, 0);
+  let discount = 0, discountError = null;
+  if (st.code) {
+    if (st.code.toUpperCase() !== "KASRAT10") discountError = "That code doesn't exist";
+    else if (subtotal < 1000) discountError = `Spend ${inr(1000)} or more to use this code`;
+    else discount = Math.round(subtotal * 0.1);
+  }
+  const shipping = !ok.length || subtotal - discount >= S.freeShippingOver ? 0 : S.flatShipping;
+  const total = subtotal - discount + shipping;
+  let tax = null;
+  if (stateCode) { const t = r2(total - total / 1.18); tax = stateCode === S.stateCode ? { cgst: r2(t / 2), sgst: r2(t / 2), igst: 0, all: t } : { cgst: 0, sgst: 0, igst: t, all: t }; }
+  return { lines, subtotal, discount, discountError, shipping, total, tax, hasErrors: lines.some((l) => l.error), count: lines.reduce((s, l) => s + l.qty, 0) };
+}
+function makeOrder(number, method, addr, email) {
+  const c = priced(addr.stateCode);
+  return { number, placed: "29 Nov 2026", email, method, status: "Pending", paid: false, lines: c.lines.filter((l) => !l.error), subtotal: c.subtotal, code: c.discount ? st.code.toUpperCase() : "",
+    discount: c.discount, shipping: c.shipping, total: c.total, tax: c.tax, addr };
+}
+st.order = makeOrder("1042", "UPI", ADDRESSES[0], "ananya@example.com");
+
+// ---------- small pieces ----------
+const inr = (n) => "₹" + n.toLocaleString("en-IN");
+const inr2 = (n) => "₹" + n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const ICON = { x: "M18 6 6 18M6 6l12 12", minus: "M5 12h14", plus: "M5 12h14M12 5v14" }; // lucide paths; the real build uses lucide-react
+const icon = (n) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[n]}"/></svg>`;
+// A figure that counts from its old value to its new one when the cart or variant changes (see move()).
+const num = (key, v, f = "inr") => `<span data-tween="${key}" data-v="${v}" data-f="${f}">${f === "inr" ? inr(v) : v}</span>`;
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+// Drawn stand-in for a product photo: lid with ridges, a shaded body in the tile's flavour colour (--c), a printed label and a ground shadow.
+const SHADE = `<defs><linearGradient id="tub-shade" x1="0" x2="1"><stop offset="0" stop-opacity=".2"/><stop offset=".2" stop-color="#fff" stop-opacity=".2"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-opacity=".24"/></linearGradient></defs>`;
+const tub = (p) => { const [x, w, lx, lw] = p.bottle ? [30, 60, 40, 40] : [12, 96, 20, 80], t = x + 8, mark = p.diet === "Veg" ? "var(--veg)" : "var(--nonveg)";
+  return `<svg viewBox="0 0 120 156" role="img" aria-label="${p.name}">${SHADE}<ellipse cx="60" cy="148" rx="${w / 2 - 2}" ry="5" opacity=".14"/>
+    <rect x="${lx}" y="4" width="${lw}" height="24" rx="5" fill="var(--ink)"/><path d="${[1, 2, 3, 4, 5, 6, 7].map((i) => `M${lx + (i * lw) / 8} 9v14`).join("")}" stroke="#fff" stroke-opacity=".16" stroke-width="2"/>
+    <rect x="${x}" y="26" width="${w}" height="120" rx="12" style="fill:var(--c)"/><rect x="${x}" y="54" width="${w}" height="66" fill="#fff"/>
+    <rect x="${t}" y="62" width="${w - 16}" height="5" fill="var(--ink)"/><text x="${t}" y="84" class="tub-t">${p.short[0]}</text><text x="${t}" y="100" class="tub-t">${p.short[1]}</text>
+    <path d="M${t} 108h${w - 34}M${t} 112h${w - 34}M${t} 116h${w - 44}" stroke="var(--ink)"/>
+    <rect x="${x + w - 19}" y="105" width="11" height="11" rx="1.5" fill="#fff" stroke="${mark}" stroke-width="1.5"/><circle cx="${x + w - 13.5}" cy="110.5" r="2.6" fill="${mark}"/>
+    <rect x="${x}" y="26" width="${w}" height="120" rx="12" fill="url(#tub-shade)"/><rect x="${lx}" y="4" width="${lw}" height="24" rx="5" fill="url(#tub-shade)"/></svg>`; };
+const diet = (p) => `<span><i class="vm ${p.diet === "Veg" ? "" : "non"}"></i>${p.diet}</span>`;
+const priceTag = (price, was, key) => `<span class="price">${key ? num(key, price) : inr(price)}${was ? `<span class="was">${inr(was)}</span><span class="save">Save ${inr(was - price)}</span>` : ""}</span>`;
+const AVAIL = { InStock: ["In stock", ""], Low: ["Only a few left", "warn"], OutOfStock: ["Out of stock", "off"] };
+const stock = (a) => `<span class="dot ${AVAIL[a][1]}">${AVAIL[a][0]}</span>`;
+// The label panel: a product's public attributes (GET /store/products/{slug} → attributes[])
+const facts = (p, short) => `<div class="facts"><h3>Label facts</h3><div class="bar"></div><dl>
+  <div><dt>Servings</dt><dd>${p.servings}</dd></div><div><dt>Diet</dt><dd>${diet(p)}</dd></div>
+  ${short ? "" : `<div><dt>Goal</dt><dd>${p.goal}</dd></div><div><dt>Brand</dt><dd>${p.brand}</dd></div>`}
+  <div><dt>Best before</dt><dd>${p.expiry}</dd></div></dl><p class="foot">${short ? p.name : "Check the pack for the full ingredient list"}</p></div>`;
+const card = (p) => { const v = p.variants.find((x) => x.price === from(p)); return `<a class="pcard" href="#product/${p.slug}" style="--c:${colour(p)}"><span class="shot">${tub(p)}</span>
+  <span class="stack tight"><span class="name">${p.name}</span><span class="small muted">${diet(p)}, ${p.servings} servings</span>
+  <span>${p.variants.length > 1 ? `<span class="small muted">From </span>` : ""}${priceTag(v.price, v.compareAtPrice)}</span>${avail(p) ? "" : stock("OutOfStock")}</span></a>`; };
+const field = (label, name, value = "", attrs = "") => `<div class="field"><label for="f-${name}">${label}</label><input class="input" id="f-${name}" name="${name}" value="${esc(value)}" ${attrs}></div>`;
+const stateSelect = (name, value, blank) => `<select class="input" id="f-${name}" name="${name}" data-change="${name}">${blank ? `<option value="">${blank}</option>` : ""}${STATES.map(([c, n]) => `<option value="${c}" ${c === value ? "selected" : ""}>${n}</option>`).join("")}</select>`;
+const addrText = (a) => `${a.fullName}<br>${a.line1}<br>${a.city} ${a.pincode}, ${stateName(a.stateCode)}<br>${a.phone}`;
+const billRows = (c) => `<span>Subtotal</span><span>${num("subtotal", c.subtotal)}</span>
+  ${c.discount ? `<span>Discount (${(c.code ?? st.code).toUpperCase()})</span><span>−${inr(c.discount)}</span>` : ""}
+  <span>Delivery</span><span>${c.shipping ? inr(c.shipping) : "Free"}</span><span class="tot">Total</span><span class="tot">${num("total", c.total)}</span>`;
+const taxNote = (t) => !t ? "" : `<p class="small muted">Includes GST of ${inr2(t.all)} (${t.igst ? `IGST ${inr2(t.igst)}` : `CGST ${inr2(t.cgst)} and SGST ${inr2(t.sgst)}`})</p>`;
+const miniLines = (lines) => `<div class="lines">${lines.map((l) => `<div class="line sm" style="--c:${colour(l.p, l.v)}"><span class="shot">${tub(l.p)}</span>
+  <div class="spread"><span><b>${l.p.name}</b><br><span class="small muted">${l.v.name}, qty ${l.qty}</span></span><span>${inr(l.total)}</span></div></div>`).join("")}</div>`;
+const PAY = { UPI: ["UPI", "Scan a QR code or pay in your UPI app after you place the order"], COD: ["Cash on delivery", "Pay the courier in cash when the order arrives"], BankTransfer: ["Bank transfer", "We show our account details on the order page. The order ships when the money arrives."] };
+
+// ---------- screens ----------
+const home = () => { const f = P[0]; return `<div class="wrap">
+  <section class="hero"><div class="stack"><h1>Read the label before you buy</h1>
+    <p class="lead">Every product here shows its servings, diet, best-before date and full price, GST included</p>
+    <p class="row"><a class="btn" href="#products">Shop all supplements</a><a class="btn ghost" href="#products?collection=bestsellers">See bestsellers</a></p></div>
+    <a class="hero-p" href="#product/${f.slug}" style="--c:${colour(f)}" aria-label="${f.name}, from ${inr(from(f))}">${tub(f)}${facts(f, true)}</a></section>
+  <section class="stack"><h2>Shop by goal</h2><div class="goals">${FILTERS[0].options.map((g) => `<a href="#products?goal=${encodeURIComponent(g)}">${g}</a>`).join("")}</div></section>
+  <section class="stack"><div class="spread"><h2>Bestsellers</h2><a href="#products?collection=bestsellers">See all</a></div>
+    <div class="grid four">${COLLECTIONS.bestsellers.slugs.map((s) => card(findP(s))).join("")}</div></section>
+  <section class="stack"><h2>Categories</h2><div class="cats">${CATS.map((c) => `<div><h3><a href="#products?category=${c.slug}">${c.name}</a></h3>
+    ${c.children.map((k) => `<a href="#products?category=${k.slug}">${k.name}</a>`).join("")}</div>`).join("")}</div></section>
+  <section class="promise"><p><b>Delivery ${inr(S.flatShipping)}</b><br>Free on orders over ${inr(S.freeShippingOver)}</p><p><b>Pay your way</b><br>UPI, cash on delivery or bank transfer</p>
+    <p><b>GST invoice with every order</b><br>Add your GSTIN at checkout for a business purchase</p></section></div>`; };
+
+const products = (_, q) => {
+  const cat = q.get("category"), coll = q.get("collection"), term = (q.get("q") || "").trim().toLowerCase(), sort = q.get("sort") || "newest";
+  const min = +q.get("minPrice") || 0, max = +q.get("maxPrice") || Infinity;
+  const inCat = cat ? [cat, ...(CATS.find((c) => c.slug === cat)?.children.map((k) => k.slug) ?? [])] : null;
+  let list = P.filter((p) => (!inCat || inCat.includes(p.cat)) && (!coll || COLLECTIONS[coll]?.slugs.includes(p.slug)) && (!term || p.name.toLowerCase().includes(term))
+    && FILTERS.every((f) => !q.getAll(f.key).length || q.getAll(f.key).includes(p[f.key])) && from(p) >= min && from(p) <= max);
+  if (sort === "price_asc") list.sort((a, b) => from(a) - from(b)); if (sort === "price_desc") list.sort((a, b) => from(b) - from(a)); if (sort === "name") list.sort((a, b) => a.name.localeCompare(b.name));
+  const title = term ? `Results for “${esc(q.get("q"))}”` : coll ? COLLECTIONS[coll]?.name : cat ? catName(cat) : "All supplements";
+  const without = (k, v) => { const n = new URLSearchParams(q); const keep = n.getAll(k).filter((x) => x !== v); n.delete(k); keep.forEach((x) => n.append(k, x)); return "#products?" + n; };
+  const chips = [...FILTERS.flatMap((f) => q.getAll(f.key).map((v) => [f.key, v, v])), ...(q.get("minPrice") ? [["minPrice", q.get("minPrice"), `From ${inr(min)}`]] : []), ...(q.get("maxPrice") ? [["maxPrice", q.get("maxPrice"), `Up to ${inr(max)}`]] : [])];
+  const catLink = (c, sub) => `<a class="c ${sub ? "sub" : ""}" href="#products?category=${c.slug}" ${c.slug === cat ? 'aria-current="page"' : ""}>${c.name}</a>`;
+  return `<div class="wrap stack"><div class="stack tight"><h1 class="page-t">${title}</h1><p class="muted">${list.length} ${list.length === 1 ? "product" : "products"}</p></div>
+  <div class="listing"><details class="filters" ${matchMedia("(min-width:900px)").matches ? "open" : ""}><summary class="btn ghost block">Filter and sort${chips.length ? ` (${chips.length})` : ""}</summary>
+    <form data-get="products" data-auto>${cat ? `<input type="hidden" name="category" value="${cat}">` : ""}${coll ? `<input type="hidden" name="collection" value="${coll}">` : ""}${term ? `<input type="hidden" name="q" value="${esc(q.get("q"))}">` : ""}
+      <div class="field"><label for="f-sort">Sort by</label><select class="input" id="f-sort" name="sort">${SORTS.map(([v, l]) => `<option value="${v}" ${v === sort ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+      <fieldset><legend>Category</legend><a class="c" href="#products" ${!cat && !coll && !term ? 'aria-current="page"' : ""}>All supplements</a>${CATS.map((c) => catLink(c) + c.children.map((k) => catLink(k, true)).join("")).join("")}</fieldset>
+      ${FILTERS.map((f) => `<fieldset><legend>${f.label}</legend>${f.options.map((o) => `<label class="check"><input type="checkbox" name="${f.key}" value="${o}" ${q.getAll(f.key).includes(o) ? "checked" : ""}>${o}</label>`).join("")}</fieldset>`).join("")}
+      <fieldset><legend>Price</legend><div class="row" style="flex-wrap:nowrap"><input class="input" name="minPrice" inputmode="numeric" placeholder="Min ₹" aria-label="Minimum price" value="${esc(q.get("minPrice") || "")}">
+        <input class="input" name="maxPrice" inputmode="numeric" placeholder="Max ₹" aria-label="Maximum price" value="${esc(q.get("maxPrice") || "")}"></div></fieldset>
+      <button class="btn ghost sm">Apply filters</button></form></details>
+    <div class="stack">${chips.length ? `<div class="chips">${chips.map(([k, v, l]) => `<a href="${without(k, v)}" aria-label="Remove filter ${l}">${l}${icon("x")}</a>`).join("")}<a href="#products${cat ? "?category=" + cat : ""}">Clear all</a></div>` : ""}
+      ${list.length ? `<div class="grid">${list.map(card).join("")}</div><p class="small muted">Showing 1 to ${list.length} of ${list.length}</p>`
+        : `<div class="notice stack tight"><b>Nothing matches these filters</b><p>Remove a filter, or <a href="#products">see all supplements</a></p></div>`}</div></div></div>`;
+};
+
+const product = (slug) => {
+  const p = findP(slug); if (!p) return notFound();
+  const keys = Object.keys(p.variants[0].options);
+  const sel = st.sel[slug] ??= { ...(p.variants.find((v) => v.availability !== "OutOfStock") ?? p.variants[0]).options };
+  const v = p.variants.find((x) => keys.every((k) => x.options[k] === sel[k])) ?? p.variants[0];
+  const out = v.availability === "OutOfStock", c = colour(p, v);
+  const groups = keys.map((k) => { const values = [...new Set(p.variants.map((x) => x.options[k]))];
+    return values.length < 2 && keys.length === 1 ? "" : `<div class="stack tight"><span class="lbl">${k}: ${sel[k]}</span><div class="opts">${values.map((val) => {
+      const match = p.variants.find((x) => x.options[k] === val && keys.every((o) => o === k || x.options[o] === sel[o]));
+      return `<button type="button" class="opt ${!match || match.availability === "OutOfStock" ? "na" : ""}" aria-pressed="${sel[k] === val}" data-act="opt" data-slug="${slug}" data-k="${k}" data-v="${val}">${k === "Flavour" ? `<i class="sw" style="--c:${FLAVOUR[val] ?? "#b9bdd0"}"></i>` : ""}${val}</button>`; }).join("")}</div></div>`; }).join("");
+  return `<div class="wrap stack"><p class="small"><a href="#products?category=${p.cat}">${catName(p.cat)}</a></p>
+  <div class="pdp"><div class="gallery" style="--c:${c}" data-tint="${c}">${tub(p)}</div>
+    <div class="stack"><div class="stack tight"><h1 class="page-t">${p.name}</h1><p class="muted">${p.brand}, ${diet(p)}</p></div>
+      <p style="font-size:1.5rem">${priceTag(v.price, v.compareAtPrice, "pdp")}</p><p class="small muted" style="margin-top:-12px">Price includes GST</p>
+      ${groups}<p>${stock(v.availability)}</p>
+      <div class="buy"><div class="qty" role="group" aria-label="Quantity"><button type="button" data-act="pq" data-d="-1" aria-label="One fewer">${icon("minus")}</button><span>${st.qty}</span><button type="button" data-act="pq" data-d="1" aria-label="One more">${icon("plus")}</button></div>
+        <button class="btn" data-act="add" data-vid="${v.id}" ${out ? "disabled" : ""}>${out ? "Out of stock" : "Add to cart"}</button></div>
+      <ul class="terms"><li>Delivery ${inr(S.flatShipping)}, free on orders over ${inr(S.freeShippingOver)}</li><li>Cash on delivery available</li><li>GST invoice with every order</li></ul></div></div>
+  <section class="pdp"><div class="stack"><h2>About this product</h2><div class="prose">${p.desc}</div></div>${facts(p)}</section>
+  <section class="stack"><h2>More in ${catName(p.cat)}</h2><div class="grid four">${P.filter((x) => x.cat === p.cat && x !== p).slice(0, 4).map(card).join("") || card(P[4])}</div></section></div>`;
+};
+
+const cart = () => {
+  const c = priced();
+  if (!c.lines.length) return `<div class="wrap stack"><h1 class="page-t">Your cart</h1><div class="notice stack tight"><b>Your cart is empty</b><p><a href="#products">Shop all supplements</a></p></div></div>`;
+  const more = S.freeShippingOver - (c.subtotal - c.discount);
+  return `<div class="wrap stack"><h1 class="page-t">Your cart</h1><div class="two"><div class="panel"><div class="lines">${c.lines.map((l) => `<div class="line" style="--c:${colour(l.p, l.v)}">
+      <a class="shot" href="#product/${l.p.slug}" aria-label="${l.p.name}">${tub(l.p)}</a>
+      <div class="stack tight"><div class="spread"><span><a href="#product/${l.p.slug}"><b>${l.p.name}</b></a><br><span class="small muted">${l.v.name}, ${inr(l.v.price)} each</span></span><b>${l.error ? "" : num("line-" + l.vid, l.total)}</b></div>
+        ${l.error ? `<p class="err">Out of stock. Remove it to check out.</p>` : ""}
+        <div class="row"><div class="qty" role="group" aria-label="Quantity of ${l.p.name}"><button type="button" data-act="cq" data-vid="${l.vid}" data-d="-1" aria-label="One fewer">${icon("minus")}</button><span>${l.qty}</span><button type="button" data-act="cq" data-vid="${l.vid}" data-d="1" aria-label="One more">${icon("plus")}</button></div>
+          <button type="button" class="linkbtn small" data-act="rm" data-vid="${l.vid}">Remove</button></div></div></div>`).join("")}</div></div>
+    <aside class="panel stack">
+      <form class="stack tight" data-act="code"><label class="lbl" for="f-code">Discount code</label>${c.discount ? `<p class="spread"><span><b>${st.code.toUpperCase()}</b> applied</span><button type="button" class="linkbtn small" data-act="uncode">Remove</button></p>`
+        : `<div class="row" style="flex-wrap:nowrap"><input class="input" id="f-code" name="code" value="${esc(st.code)}" autocomplete="off"><button class="btn ghost">Apply</button></div>${c.discountError ? `<p class="err">${c.discountError}</p>` : `<p class="help">Try KASRAT10 in this mock-up</p>`}`}</form>
+      <div class="field"><label for="f-state">Delivering to</label>${stateSelect("state", st.state, "Choose a state to see the GST split")}</div>
+      <div class="bill">${billRows(c)}</div>${taxNote(c.tax)}
+      <div class="stack tight"><p class="small">${more > 0 ? `${inr(more)} more for free delivery` : `<span class="dot">You get free delivery</span>`}</p>
+        <div class="meter" role="progressbar" aria-label="Progress to free delivery" aria-valuemin="0" aria-valuemax="${S.freeShippingOver}" aria-valuenow="${Math.min(c.subtotal - c.discount, S.freeShippingOver)}"><i style="--p:${Math.min(1, (c.subtotal - c.discount) / S.freeShippingOver).toFixed(3)}"></i></div></div>
+      ${c.hasErrors ? `<p class="err">Fix the item marked above before you check out</p>` : ""}
+      <a class="btn block" href="#checkout" ${c.hasErrors ? 'aria-disabled="true" style="opacity:.45;pointer-events:none"' : ""}>Check out</a></aside></div></div>`;
+};
+
+const checkout = () => {
+  const guestAddr = { stateCode: st.state || "29" }, c = priced(st.user ? (st.addr ?? ADDRESSES[0]).stateCode : guestAddr.stateCode);
+  if (!c.lines.length) return cart();
+  return `<div class="wrap stack"><h1 class="page-t">Checkout</h1><form class="two" data-act="place"><div class="stack">
+    <div class="panel stack"><h2>Contact</h2>${st.user ? `<p>${st.user.email}</p>` : `${field("Email", "email", "ananya@example.com", 'type="email" autocomplete="email" required')}
+      <p class="help">We send the order link here. <a href="#login?next=checkout">Sign in</a> to use a saved address.</p>`}</div>
+    <div class="panel stack"><h2>Delivery address</h2>${st.user ? `${ADDRESSES.map((a) => `<label class="pick"><input type="radio" name="addressId" value="${a.id}" data-change="addr" ${(st.addr ?? ADDRESSES[0]).id === a.id ? "checked" : ""}>
+        <span><b>${a.label}</b>${a.isDefault ? " (default)" : ""}<br><span class="small">${addrText(a)}</span></span></label>`).join("")}<a href="#account/address">Add a new address</a>`
+      : `${field("Full name", "fullName", "Ananya Rao", 'autocomplete="name" required')}${field("Mobile number", "phone", "98200 14471", 'type="tel" inputmode="tel" autocomplete="tel" required')}
+        ${field("Flat, house, street", "line1", "14 Lake View Road, Indiranagar", 'autocomplete="address-line1" required')}${field("Area, landmark (optional)", "line2", "", 'autocomplete="address-line2"')}
+        <div class="cols2">${field("City", "city", "Bengaluru", 'autocomplete="address-level2" required')}${field("PIN code", "pincode", "560038", 'inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="postal-code" required')}</div>
+        <div class="field"><label for="f-state">State</label>${stateSelect("state", guestAddr.stateCode)}</div>`}
+      <details><summary>Buying for a business? Add a GSTIN</summary><div style="padding-top:12px">${field("GSTIN (15 characters)", "buyerGstin", "", 'maxlength="15" autocapitalize="characters"')}<p class="help">It is printed on your tax invoice</p></div></details></div>
+    <div class="panel stack"><h2>Payment</h2>${S.paymentMethods.map((m, i) => `<label class="pick"><input type="radio" name="paymentMethod" value="${m}" ${i ? "" : "checked"}><span><b>${PAY[m][0]}</b><br><span class="small muted">${PAY[m][1]}</span></span></label>`).join("")}</div></div>
+    <aside class="panel stack"><h2>Your order</h2>${miniLines(c.lines)}<div class="bill">${billRows(c)}</div>${taxNote(c.tax)}
+      <button class="btn block">Place order</button><p class="small muted">You can cancel an unpaid order from its order page until we confirm it</p><a class="small" href="#cart">Edit cart</a></aside></form></div>`;
+};
+
+const order = (number, q) => {
+  const o = st.order, due = o.paid || o.status === "Cancelled" ? 0 : o.total, shipped = ["Shipped", "Delivered"].includes(o.status);
+  const STEPS = ["Pending", "Confirmed", "Shipped", "Delivered"], at = STEPS.indexOf(o.status), names = ["Placed", "Confirmed", "Shipped", "Delivered"];
+  const upi = `upi://pay?pa=demostore@okhdfcbank&pn=${S.name}&am=${due.toFixed(2)}&cu=INR&tn=Order%20${o.number}`;
+  return `<div class="wrap stack">${q.get("placed") ? `<div class="notice"><b>Order placed.</b> We sent the details to ${o.email}.</div>` : ""}
+  <div class="stack tight"><h1 class="page-t">Order ${o.number}</h1><p class="muted">Placed on ${o.placed}</p></div>
+  ${o.status === "Cancelled" ? `<div class="notice warn"><b>This order was cancelled.</b> Nothing is owed on it.</div>` : `<ol class="steps">${names.map((n, i) => `<li class="${i <= at ? "done" : ""}" ${i === at ? 'aria-current="step"' : ""}>${i <= at ? "<i></i>" : ""}${n}</li>`).join("")}</ol>`}
+  <div class="two"><div class="stack">
+    ${due && o.method === "UPI" ? `<div class="panel stack"><h2>Pay ${inr(due)} by UPI</h2><div class="upi"><div class="qr" data-qr="${upi}"></div>
+        <div class="stack"><p>Scan the code with any UPI app, or open your app from this phone</p><p><a class="btn" href="${upi}">Pay ${inr(due)} in a UPI app</a></p>
+        <p class="small muted">We check payments by hand, usually within a few hours. This page shows “Paid” once we have.</p></div></div></div>`
+    : due && o.method === "BankTransfer" ? `<div class="panel stack"><h2>Pay ${inr(due)} by bank transfer</h2><p>Demo Store Private Limited<br>Account 5020 0012 3456 78, IFSC HDFC0000123<br>Use “Order ${o.number}” as the reference.</p></div>`
+    : due ? `<div class="panel stack tight"><h2>Pay ${inr(due)} on delivery</h2><p>Keep the cash ready for the courier</p></div>`
+    : o.status === "Cancelled" ? "" : `<div class="panel"><p class="dot"><b>Paid.</b> ${inr(o.total)} received by ${PAY[o.method][0]}.</p></div>`}
+    <div class="panel stack"><h2>Items</h2>${miniLines(o.lines)}</div>
+    ${shipped ? `<div class="panel stack tight"><h2>Tax invoice</h2><p>Invoice INV26-27-000118, dated 30 Nov 2026</p><p><a class="btn ghost sm" href="#order/${o.number}">Download invoice (PDF)</a></p></div>` : ""}
+    ${o.status === "Pending" && !o.paid ? `<details class="panel"><summary>Cancel this order</summary><div class="stack" style="padding-top:12px"><p>Cancelling can't be undone. You would need to place the order again.</p>
+        <p class="row"><button class="btn sm" data-act="cancel">Yes, cancel the order</button></p></div></details>`
+      : o.status !== "Cancelled" && o.status !== "Delivered" ? `<p class="small muted">Need to cancel? This order is already ${o.paid ? "paid" : "confirmed"}, so write to help@kasrat.example and we will sort it out.</p>` : ""}</div>
+    <aside class="stack"><div class="panel stack"><h2>Summary</h2><div class="bill">${billRows(o)}</div>${taxNote(o.tax)}<p class="small muted">Payment: ${PAY[o.method][0]}</p></div>
+      <div class="panel stack tight"><h2>Delivering to</h2><p>${addrText(o.addr)}</p></div>
+      ${st.user ? "" : `<p class="small muted">Bookmark this page. Without an account, this link is the only way back to your order.</p>`}</aside></div></div>`;
+};
+
+const authPage = (title, body) => `<div class="wrap"><div class="narrow stack"><h1 class="page-t">${title}</h1>${body}</div></div>`;
+const login = (_, q) => authPage("Sign in", `<form class="stack" data-act="signin" data-next="${q.get("next") || "account"}">${field("Email", "email", "ananya@example.com", 'type="email" autocomplete="email" required')}
+  ${field("Password", "password", "", 'type="password" autocomplete="current-password"')}<button class="btn block">Sign in</button></form>
+  <p><a href="#forgot">Forgot your password?</a></p><p>New here? <a href="#register">Create an account</a></p><p class="small muted">Items in your cart stay in it when you sign in</p>`);
+const register = () => authPage("Create an account", `<form class="stack" data-go="confirm?sent=1">${field("Email", "email", "", 'type="email" autocomplete="email" required')}
+  <div class="stack tight">${field("Password", "password", "", 'type="password" autocomplete="new-password"')}<p class="help">At least 6 characters, with a capital letter, a number and a symbol</p></div>
+  <button class="btn block">Create account</button></form><p>Already have one? <a href="#login">Sign in</a></p>`);
+const confirm = (_, q) => q.get("sent") ? authPage("Check your email", `<p>We sent a link to confirm your address. Open it to finish creating your account.</p><p><a href="#login">Back to sign in</a></p>`)
+  : authPage("Email confirmed", `<p>Your account is ready</p><p><a class="btn" href="#login">Sign in</a></p>`);
+const forgot = (_, q) => q.get("sent") ? authPage("Check your email", `<p>If that address has an account, a reset link is on its way</p><p><a href="#login">Back to sign in</a></p>`)
+  : authPage("Forgot your password?", `<form class="stack" data-go="forgot?sent=1">${field("Email", "email", "", 'type="email" autocomplete="email" required')}<button class="btn block">Email me a reset link</button></form><p><a href="#login">Back to sign in</a></p>`);
+const reset = () => authPage("Choose a new password", `<form class="stack" data-go="login">${field("New password", "password", "", 'type="password" autocomplete="new-password"')}<button class="btn block">Save password</button></form>`);
+
+const account = (tab) => {
+  if (!st.user) return login(null, new URLSearchParams("next=account"));
+  const tabs = `<div class="spread"><h1 class="page-t">Your account</h1><button class="linkbtn" data-act="signout">Sign out</button></div><p class="muted">${st.user.email}</p>
+    <nav class="tabs"><a href="#account" ${!tab ? 'aria-current="page"' : ""}>Orders</a><a href="#account/addresses" ${tab ? 'aria-current="page"' : ""}>Addresses</a></nav>`;
+  if (tab === "address") return `<div class="wrap"><div class="stack" style="max-width:560px"><p class="small"><a href="#account/addresses">Addresses</a></p><h1 class="page-t">Add an address</h1><form class="stack" data-go="account/addresses">
+    ${field("Label (Home, Office)", "label")}${field("Full name", "fullName", "", 'autocomplete="name" required')}${field("Mobile number", "phone", "", 'type="tel" autocomplete="tel" required')}
+    ${field("Flat, house, street", "line1", "", "required")}${field("Area, landmark (optional)", "line2")}<div class="cols2">${field("City", "city", "", "required")}${field("PIN code", "pincode", "", 'inputmode="numeric" maxlength="6" required')}</div>
+    <div class="field"><label for="f-stateCode">State</label>${stateSelect("stateCode", "", "Choose a state")}</div><p class="row"><button class="btn">Save address</button><a class="btn ghost" href="#account/addresses">Cancel</a></p></form></div></div>`;
+  if (tab === "addresses") return `<div class="wrap stack">${tabs}<div class="addr">${ADDRESSES.map((a) => `<div class="panel stack tight"><b>${a.label}${a.isDefault ? " (default)" : ""}</b><p>${addrText(a)}</p>
+    <p class="row small"><a href="#account/address">Edit</a>${a.isDefault ? "" : `<button class="linkbtn">Make default</button>`}<button class="linkbtn">Delete</button></p></div>`).join("")}</div>
+    <p><a class="btn ghost" href="#account/address">Add an address</a></p></div>`;
+  const o = st.order, rows = [[o.number, o.placed, o.status, o.paid ? "Paid" : o.status === "Cancelled" ? "Nothing owed" : "Unpaid", o.total, o.lines.length],
+    ["1031", "12 Nov 2026", "Delivered", "Paid", 2799, 1], ["1017", "30 Oct 2026", "Cancelled", "Nothing owed", 849, 1]];
+  return `<div class="wrap stack">${tabs}<div class="olist">${rows.map(([n, d, s, pay, total, items]) => `<a href="#order/${o.number}"><b>Order ${n}</b><b>${inr(total)}</b>
+    <span class="small muted">${d}, ${items} ${items === 1 ? "item" : "items"}</span><span class="small dot ${s === "Cancelled" ? "off" : s === "Pending" ? "warn" : ""}">${s}, ${pay.toLowerCase()}</span></a>`).join("")}</div></div>`;
+};
+const notFound = () => `<div class="wrap stack"><h1 class="page-t">We can't find that page</h1><p>The link may be old, or the product may no longer be sold.</p><p><a class="btn" href="#products">Shop all supplements</a></p></div>`;
+const ROUTES = { home, products, product, cart, checkout, order, login, register, confirm, forgot, reset, account };
+
+// ---------- chrome ----------
+const header = () => { const n = priced().count; return `<div class="strip"><div class="wrap">Free delivery on orders over ${inr(S.freeShippingOver)}</div></div>
+  <div class="top"><div class="wrap"><details class="menu"><summary>Menu</summary><nav aria-label="Categories"><a href="#products">All supplements</a>${CATS.map((c) => `<a href="#products?category=${c.slug}">${c.name}</a>${c.children.map((k) => `<a class="sub" href="#products?category=${k.slug}">${k.name}</a>`).join("")}`).join("")}</nav></details>
+    <a class="logo" href="#home">${S.name}</a><nav class="nav" aria-label="Categories">${CATS.map((c) => `<a href="#products?category=${c.slug}">${c.name}</a>`).join("")}</nav>
+    <form class="search" role="search" data-get="products"><input name="q" type="search" placeholder="Search supplements" aria-label="Search supplements"><button class="btn sm">Search</button></form>
+    <a class="t" href="#${st.user ? "account" : "login"}">${st.user ? "Account" : "Sign in"}</a><a class="t" href="#cart">Cart<span class="count" aria-label="${n} items">${num("count", n, "n")}</span></a></div></div>`; };
+const footer = () => `<div class="wrap cols"><div class="stack tight"><span class="logo">${S.name}</span><p>Demo Store Private Limited<br>12 MG Road, Bengaluru, Karnataka 560001<br>GSTIN ${S.gstin}<br>FSSAI licence 10012345000123</p></div>
+  <div><b>Shop</b>${CATS.map((c) => `<a href="#products?category=${c.slug}">${c.name}</a>`).join("")}<a href="#products?collection=bestsellers">Bestsellers</a></div>
+  <div><b>Help</b><a href="#home">Delivery and returns</a><a href="#home">Contact us</a><a href="#home">Privacy</a><a href="#home">Terms</a></div></div>`;
+
+// ---------- motion ----------
+// Motion only answers something: a page arriving, a choice made, a number changing. Nothing loops, nothing bounces, and nothing starts hidden in the HTML.
+// One curve, three durations: 0.15s feedback (CSS), 0.3s a value changing, 0.4s something arriving. All of it is skipped under prefers-reduced-motion.
+const M = window.Motion, still = !M || matchMedia("(prefers-reduced-motion: reduce)").matches, EASE = [0.22, 1, 0.36, 1];
+const all = (sel, root = document) => [...root.querySelectorAll(sel)];
+function snapshot() { // what the screen showed before a re-render, so changes can start from it
+  return { nums: Object.fromEntries(all("[data-tween]").map((el) => [el.dataset.tween, +el.dataset.v])), tint: document.querySelector("[data-tint]")?.dataset.tint,
+    meter: document.querySelector(".meter i")?.style.getPropertyValue("--p") };
+}
+function move(prev) {
+  if (still) return;
+  if (!prev) { // a new page: its blocks fade and rise once, top to bottom (at most six)
+    M.animate(all("#app > .wrap > *").slice(0, 6), { opacity: [0, 1], y: [8, 0] }, { duration: 0.4, ease: EASE, delay: M.stagger(0.05) });
+    const hero = document.querySelector(".hero-p"); // the one composed moment: the tub lands, then its label is laid beside it and the rule is drawn
+    if (hero) { M.animate(hero.querySelector("svg"), { y: [12, 0] }, { duration: 0.5, ease: EASE, delay: 0.1 });
+      M.animate(hero.querySelector(".facts"), { opacity: [0, 1], x: [16, 0] }, { duration: 0.5, ease: EASE, delay: 0.2 });
+      M.animate(hero.querySelector(".bar"), { scaleX: [0, 1] }, { duration: 0.5, ease: EASE, delay: 0.4 }); }
+    const steps = all(".steps i"); // order progress fills step by step, because it is a sequence
+    if (steps.length) M.animate(steps, { scaleX: [0, 1] }, { duration: 0.4, ease: EASE, delay: M.stagger(0.12, { startDelay: 0.2 }) });
+    return;
+  }
+  for (const el of all("[data-tween]")) { // figures count from the old value to the new one
+    const from = prev.nums[el.dataset.tween], to = +el.dataset.v;
+    if (from === undefined || from === to) continue;
+    const show = (v) => { el.textContent = el.dataset.f === "inr" ? inr(Math.round(v)) : Math.round(v); };
+    show(from); // start from the old figure, so the new one never flashes first
+    M.animate(from, to, { duration: 0.3, ease: EASE, onUpdate: show });
+    if (el.dataset.tween === "count") M.animate(el.parentElement, { scale: [1.25, 1] }, { duration: 0.3, ease: EASE });
+  }
+  const tile = document.querySelector("[data-tint]"); // picking a flavour re-colours the tile and the tub together
+  if (tile && prev.tint && prev.tint !== tile.dataset.tint) { const to = tile.dataset.tint;
+    M.animate(0, 100, { duration: 0.3, ease: EASE, onUpdate: (t) => tile.style.setProperty("--c", `color-mix(in srgb, ${to} ${t}%, ${prev.tint})`) }); }
+  const meter = document.querySelector(".meter i"); // free-delivery progress grows from where it was
+  if (meter && prev.meter && prev.meter !== meter.style.getPropertyValue("--p")) M.animate(meter, { scaleX: [+prev.meter, +meter.style.getPropertyValue("--p")] }, { duration: 0.4, ease: EASE });
+}
+
+// ---------- wiring ----------
+const $ = (id) => document.getElementById(id);
+function render(nav) {
+  const prev = nav ? null : snapshot();
+  const [path, qs = ""] = location.hash.slice(1).split("?"), [name, arg] = (path || "home").split("/");
+  $("header").innerHTML = header(); $("footer").innerHTML = footer();
+  $("app").innerHTML = (ROUTES[name] ?? notFound)(arg, new URLSearchParams(qs));
+  document.querySelectorAll("[data-qr]").forEach((el) => { if (typeof qrcode !== "function") return; const q = qrcode(0, "M"); q.addData(el.dataset.qr); q.make(); el.innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); });
+  document.querySelector('[data-mock="status"]').value = st.order.status; document.querySelector('[data-mock="paid"]').checked = st.order.paid; document.querySelector('[data-mock="user"]').checked = !!st.user;
+  const menu = document.querySelector(".menu"); // the mobile menu fades and drops a few pixels from where it opens
+  menu.addEventListener("toggle", () => { if (menu.open && !still) M.animate(menu.querySelector("nav"), { opacity: [0, 1], y: [-6, 0] }, { duration: 0.18, ease: EASE }); });
+  if (nav) scrollTo(0, 0);
+  move(prev);
+}
+function toast(html) { const t = $("toast"); t.innerHTML = html; t.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("on"), 3500); }
+const setQty = (vid, qty) => { const l = st.cart.find((x) => x.vid === vid); if (qty <= 0) st.cart = st.cart.filter((x) => x.vid !== vid); else if (l) l.qty = Math.min(qty, 99); else st.cart.push({ vid, qty }); };
+const ACTS = {
+  opt: (d) => { const p = findP(d.slug), sel = st.sel[d.slug]; sel[d.k] = d.v; // an impossible combination falls back to a variant that has the option just picked
+    if (!p.variants.some((v) => Object.keys(sel).every((k) => v.options[k] === sel[k]))) Object.assign(sel, p.variants.find((v) => v.options[d.k] === d.v).options); },
+  pq: (d) => { st.qty = Math.max(1, Math.min(99, st.qty + +d.d)); },
+  add: (d) => { setQty(d.vid, (st.cart.find((x) => x.vid === d.vid)?.qty ?? 0) + st.qty); st.qty = 1; toast(`Added to cart <a href="#cart">View cart</a>`); },
+  cq: (d) => setQty(d.vid, st.cart.find((x) => x.vid === d.vid).qty + +d.d),
+  rm: (d) => setQty(d.vid, 0),
+  uncode: () => { st.code = ""; },
+  cancel: () => { st.order.status = "Cancelled"; toast("Order cancelled"); },
+  signout: () => { st.user = null; location.hash = "home"; },
+};
+document.addEventListener("click", (e) => { const el = e.target.closest("[data-act]"); if (!el || el.tagName === "FORM") return; ACTS[el.dataset.act](el.dataset); render(); });
+document.addEventListener("submit", (e) => { e.preventDefault(); const f = e.target, data = new FormData(f);
+  if (f.dataset.get) { const q = new URLSearchParams([...data].filter(([, v]) => v !== "" && v !== "newest")); location.hash = f.dataset.get + (q.size ? "?" + q : ""); }
+  else if (f.dataset.go) location.hash = f.dataset.go;
+  else if (f.dataset.act === "code") { st.code = data.get("code").trim(); render(); }
+  else if (f.dataset.act === "signin") { st.user = { email: data.get("email") }; location.hash = f.dataset.next; } // real build: POST /auth/login, then merge the guest cart
+  else if (f.dataset.act === "place") { const b = f.querySelector("aside .btn"); b.disabled = true; b.textContent = "Placing order…"; // real build: the Server Action's pending state
+    setTimeout(() => { const addr = st.user ? ADDRESSES.find((a) => a.id === data.get("addressId")) : { ...Object.fromEntries(data), stateCode: data.get("state") };
+    st.order = makeOrder("1043", data.get("paymentMethod"), addr, st.user?.email ?? data.get("email")); st.cart = []; st.code = ""; location.hash = "order/1043?placed=1"; }, 500); } });
+document.addEventListener("change", (e) => { const el = e.target;
+  if (el.dataset.change === "state") { st.state = el.value; render(); }
+  else if (el.dataset.change === "addr") { st.addr = ADDRESSES.find((a) => a.id === el.value); render(); }
+  else if (el.dataset.mock === "user") { st.user = el.checked ? { email: "ananya@example.com" } : null; render(); }
+  else if (el.dataset.mock === "problem") { setQty("wpi-2-mango", el.checked ? 1 : 0); render(); }
+  else if (el.dataset.mock === "status") { st.order.status = el.value; if (["Shipped", "Delivered"].includes(el.value)) st.order.paid = true; render(); }
+  else if (el.dataset.mock === "paid") { st.order.paid = el.checked; render(); }
+  else if (el.closest("form[data-auto]") && el.type !== "text" && !el.inputMode) el.form.requestSubmit(); });
+addEventListener("hashchange", () => render(true));
+render(true);
+</script>
+</body>
+</html>

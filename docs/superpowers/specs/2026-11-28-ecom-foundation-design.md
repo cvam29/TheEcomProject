@@ -37,13 +37,18 @@
 - **Presets** move into the API project.
 - **The PDF** embeds its own font.
 
+**Revised a fourth time 2026-11-29 (user decision: "add the storefront in same repo"):**
+- **The storefront moves into the template** as `/storefront`, beside `/admin`. Each fork gets it and restyles it. Its design is `docs/superpowers/specs/2026-11-29-storefront-design.md`.
+- This reverses the non-goal "storefront code in the foundation" (§3) and the "separate repo per store" parts of §1, §7.1, §7.4, §7.6 and §8. Where a section below still says otherwise, this note wins.
+- `docs/STOREFRONT.md` stays the API contract the storefront is built against.
+
 ## 1. Intent
 
 Build **our own headless commerce engine**: a .NET API plus its admin panel. **No commercetools, Shopify or other commerce SaaS.**
 
 It lives in one template repo. Each new store **forks the template and owns its copy outright**, with its own database and its own deployment, and changes the code however it needs.
 
-**Storefronts are not part of the foundation.** Each store's storefront is a separate Next.js project, built for that store, that talks to that store's API through a documented contract.
+**The storefront is part of the foundation** (revised 2026-11-29; it was a separate project per store before). It is `/storefront`, a Next.js project that talks to the store's API through a documented contract, and each fork restyles its copy.
 
 The first three stores are **Supplements**, **Pre-owned Cars** and **Kitchen Crockery**.
 
@@ -55,7 +60,7 @@ The first three stores are **Supplements**, **Pre-owned Cars** and **Kitchen Cro
 - **Clean upstream pulls:** pulling foundation fixes into a store (`git pull upstream`) stays low in conflicts.
 
 ## 3. Non-goals (v1)
-- **Storefront code in the foundation.** Each store builds its own.
+- ~~Storefront code in the foundation.~~ Reversed 2026-11-29: the template ships `/storefront`.
 - **Multi-tenancy, cross-store admin, or shared infrastructure** between stores.
 - **Shared packages** (no NuGet or npm publishing) and **plugin or extension systems.**
 - **Third-party commerce platforms**, payment providers (payment is recorded on the order, provider later), carrier shipping, multi-currency, multi-warehouse, reviews, wishlists, stock reservation for items sitting in carts. (Server-side carts were a non-goal until 2026-11-29; the user asked for them, see §7.8.)
@@ -111,6 +116,7 @@ Template layout:
   Ecom.Api.Tests/    WebApplicationFactory + Testcontainers Postgres
   Dockerfile
 /admin               Next.js 16 admin panel (shadcn/ui), types generated from the API's OpenAPI doc
+/storefront          Next.js 16 storefront (added 2026-11-29, see its own spec)
 /infra/main.bicep    everything one store's backend needs (see 7.6)
 /docs/STOREFRONT.md  the storefront contract (7.4)
 docker-compose.yml   postgres + api (+ admin via pnpm dev)
