@@ -1,5 +1,6 @@
 using Ecom.Api.Common;
 using Ecom.Api.Data;
+using Ecom.Api.Features.Orders;
 
 namespace Ecom.Api.Features.Invoices;
 
@@ -24,23 +25,29 @@ public record InvoiceDocument(InvoiceKind Kind, string? Number, DateOnly? Date, 
     public const string ShippingSac = "9965";
 
     /// <summary>
-    /// Built only from the order's snapshot (lines, tax split, shipping tax fields) plus the store's identity, so a re-render always
-    /// prints the same figures. <paramref name="issued"/> null = preview.
+    /// Built only from the order's snapshot (lines, tax split, shipping tax fields) and, once issued, the supplier snapshot on the
+    /// invoice row, so a re-render always prints the same document whatever the store config says now. <paramref name="issued"/>
+    /// null = preview, which uses the live <paramref name="s"/>. A receipt prints no GST, so its rates are 0.
     /// </summary>
     public static InvoiceDocument ForOrder(Order o, Invoice? issued, StoreOptions s)
     {
+        var kind = issued?.Kind ?? (s.Gstin is null ? InvoiceKind.Receipt : InvoiceKind.TaxInvoice);
+        var supplier = issued is null
+            ? new InvoiceParty(s.LegalName ?? s.Name, s.Address, s.Gstin, State(s.StateCode))
+            : new InvoiceParty(issued.SupplierLegalName, issued.SupplierAddress, issued.SupplierGstin, State(issued.SupplierStateCode));
+        decimal Rate(decimal r) => kind == InvoiceKind.Receipt ? 0m : r;
+
         var goods = o.Lines.OrderBy(l => l.Id).ToList(); // cart order
         var lines = goods.Select(l => new InvoiceLine(
             string.IsNullOrWhiteSpace(l.VariantName) ? l.ProductName : $"{l.ProductName} ({l.VariantName})", l.HsnCode, l.Quantity, l.UnitPrice,
-            l.LineDiscount, l.TaxableValue, l.GstRate, l.Cgst, l.Sgst, l.Igst, l.LineTotal - l.LineDiscount)).ToList();
+            l.LineDiscount, l.TaxableValue, Rate(l.GstRate), l.Cgst, l.Sgst, l.Igst, l.LineTotal - l.LineDiscount)).ToList();
         if (o.ShippingTotal != 0)
-            lines.Add(new InvoiceLine("Shipping", ShippingSac, 1, o.ShippingTotal, 0m, o.ShippingTaxable, goods.Max(l => l.GstRate),
-                o.ShippingCgst, o.ShippingSgst, o.ShippingIgst, o.ShippingTotal)); // shipping is taxed at the highest line rate (§7.7)
+            lines.Add(new InvoiceLine("Shipping", ShippingSac, 1, o.ShippingTotal, 0m, o.ShippingTaxable,
+                Rate(GstCalculator.ShippingRate(goods.Select(l => l.GstRate))), o.ShippingCgst, o.ShippingSgst, o.ShippingIgst, o.ShippingTotal));
         var a = o.ShippingAddress;
-        return new InvoiceDocument(
-            issued?.Kind ?? (s.Gstin is null ? InvoiceKind.Receipt : InvoiceKind.TaxInvoice), issued?.Number, issued?.InvoiceDate,
-            o.PlaceOfSupply == s.StateCode,
-            new InvoiceParty(s.LegalName ?? s.Name, s.Address, s.Gstin, State(s.StateCode)),
+        return new InvoiceDocument(kind, issued?.Number, issued?.InvoiceDate,
+            o.PlaceOfSupply == supplier.State?.Code,
+            supplier,
             new InvoiceParty(a.FullName, string.Join(", ", new[] { a.Line1, a.Line2, a.City, a.Pincode }.Where(x => !string.IsNullOrWhiteSpace(x))),
                 o.BuyerGstin, State(a.StateCode)),
             State(o.PlaceOfSupply)!,

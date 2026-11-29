@@ -24,6 +24,12 @@ public class Invoice
     public decimal SgstTotal { get; set; }
     public decimal IgstTotal { get; set; }
     public decimal Total { get; set; }
+    /// <summary>The supplier as it was at issue (Store:LegalName/Name, Address, Gstin, StateCode): an issued document never changes.</summary>
+    public string SupplierLegalName { get; set; } = "";
+    public string? SupplierAddress { get; set; }
+    public string? SupplierGstin { get; set; }
+    /// <summary>Decides CGST+SGST vs IGST on the issued document (against the order's PlaceOfSupply).</summary>
+    public string? SupplierStateCode { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
