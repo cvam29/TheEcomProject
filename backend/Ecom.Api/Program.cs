@@ -3,6 +3,7 @@ using Ecom.Api.Common;
 using Ecom.Api.Data;
 using Ecom.Api.Data.Seed;
 using Ecom.Api.Features.Catalog;
+using Ecom.Api.Features.Discounts;
 using Ecom.Api.Features.Staff;
 using Ecom.Api.Features.Uploads;
 using Azure.Storage.Blobs;
@@ -92,6 +93,7 @@ CategoryEndpoints.Map(admin);
 ProductTypeEndpoints.Map(admin);
 ProductEndpoints.Map(admin);
 CollectionEndpoints.Map(admin);
+DiscountEndpoints.Map(admin);
 UploadEndpoints.Map(admin);
 
 app.Run();
