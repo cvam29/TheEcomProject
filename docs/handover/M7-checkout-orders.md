@@ -61,7 +61,7 @@ Statuses: Pending, Confirmed, Shipped, Delivered, Cancelled. Payment: Unpaid, Pa
 
 **Saved addresses: `/store/me/addresses`** (customer only): `GET` list (default first), `POST`, `PUT /{id}`, `DELETE /{id}`, `POST /{id}/default`. Item `{id, label, fullName, phone, line1, line2, city, stateCode, pincode, isDefault}`. The first address is the default; max 50.
 
-**GST state list:** there is no `GET /store/states` yet (M8). Until then a storefront needs its own list of GST state codes (01 to 24, 26, 27, 29 to 38, 97).
+**GST state list:** `GET /store/states` (added in M8) returns the GST state codes and names for a storefront's state picker.
 
 **Admin list: `GET /admin/orders?q=&status=&paymentStatus=&from=&to=&page=&pageSize=`** (`orders.view`). `from` and `to` are IST days (`yyyy-MM-dd`), inclusive.
 

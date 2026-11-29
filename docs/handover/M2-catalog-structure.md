@@ -50,6 +50,7 @@ None in this part.
 - With several matching hidden "Activity" copies of a page mounted, `getByLabel` can match the hidden one: tests use `getByRole`, which skips hidden elements.
 
 ## Notes for the next module
+- **The preset seeds on first boot only** (final review I-1). `Seed:Preset` is applied only while the store has no product types; after that, startup never re-creates a type, attribute, category or demo product the owner deleted (on ACA, every cold start runs the seeder). Within that first run the seeding is still idempotent per key (type name, attribute key, category slug, product slug and SKU), so a run that stopped halfway can be finished by calling `PresetSeeder.RunAsync` by hand. To re-apply a preset, start on an empty database. A fork that seeds its own catalog must keep this rule: deleted data stays deleted.
 - The product form (M3) can read `GET /admin/categories` and `GET /admin/product-types[/{id}]` with `products.view`.
 - Use `MoveButtons` for any ordered list (variants, images), `formError()` for form actions, and `SelectField` for selects.
 - `Seed__Preset` is not set in any compose file; set it in `docker-compose.e2e.yml` if a test needs seeded data.

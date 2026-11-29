@@ -65,9 +65,9 @@ None in this part. Backend untouched.
 ## Deviations from the plan (and why)
 - **No Guest chip in the orders list.** `AdminOrderItem` doesn't say whether an order has a customer, and the backend was out of scope. The chip is on the order page instead (header and Customer card), where `customer` is null for a guest. **API gap:** add `customerId` (or `isGuest`) to `AdminOrderItem`, and the list can show it with one line.
 - **The date range is sent as IST days (`yyyy-MM-dd`), not as UTC instants.** The list API takes `from` and `to` as `DateOnly` IST days and converts them itself, so UTC instants would not bind.
-- **"Cancel dialog" is a URL step** (`?cancel=1`), which swaps the Status card for a confirming card. It works without JavaScript and needs no new kit component. The refund amount is read-only, because the API always refunds exactly what is held.
+- **"Cancel dialog" is a URL step** (`?cancel=1`), which swaps the Status card for a confirming card. It works without JavaScript and needs no new kit component. The refund amount is read-only, because the API always refunds exactly what is held. The card posts the amount it showed (`expectedHeld`); if more money landed since, the API answers 409 `concurrency` instead of refunding an amount nobody confirmed (final review m-1).
 - **Notes card becomes Timeline**: a composer above the events, newest first, each with its time in IST and `byEmail` (spec: append-only).
-- **Returns and Invoice tabs aren't shown.** They come with returns (M8.6) and invoices (M9).
+- **The Returns tab isn't shown.** It comes with returns (M8.6). The Invoice tab came with invoices in M8.5.
 - **Item rows don't link to their products.** The order line snapshot has no product id.
 - **Amount label** is "Amount", not the mock-up's "Total", for a payment.
 - **Dashboard figures:** the mock-up's three figures, plus today's count in the orders label. `ordersToday` has no figure of its own.
@@ -80,4 +80,4 @@ None in this part. Backend untouched.
 
 ## Notes for the next module
 - Returns (M8.6): add a `?tab=returns` view to `orders/[number]/page.tsx` (add it to `TABS`). Follow the same pattern as payments: a Server Action in `actions.ts` using `fail()` and `done()`, and a form in `order-forms.tsx` keyed by a count so it starts empty after a save.
-- Invoice (M9): the same, plus the PDF download as a route handler like `upi-qr/route.ts`.
+- Invoice (built in M8.5): the same, plus the PDF download as a route handler like `upi-qr/route.ts`.

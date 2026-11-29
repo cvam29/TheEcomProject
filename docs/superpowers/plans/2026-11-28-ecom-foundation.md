@@ -1003,7 +1003,7 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
     - Log Analytics;
     - ACA environment (Consumption);
     - PostgreSQL Flexible Server B1ms v17 with database `ecom`, and server parameter `azure.extensions = PG_TRGM,CITEXT` (M5 search needs pg_trgm; M2 product type names use citext);
-    - a storage account with public-read container `images`;
+    - a storage account with public-read container `images`; the Container App sets `Blob__Container=images` and `Blob__PublicBaseUrl` (the container's public base URL), since `UploadEndpoints` defaults to `media` and refuses uploads without a public base URL (final review m-8);
     - the Container App: ingress 8080, `/health` probes, 0–3 replicas, everything secret as ACA secrets, and `Seed__DemoUsers=false`.
     
     Outputs: `apiUrl`.
@@ -1041,6 +1041,23 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
   - `CHANGELOG.md` gets a `v1.0.0` entry.
 - [ ] **5. Deploy to a real sandbox (needs the user's Azure + Vercel access; ask before running).** Run the Bicep with the `supplements` preset, push to trigger CI, deploy the admin to Vercel, then run `smoke.sh` plus Playwright `auth.spec.ts` against the deployed admin with `PLAYWRIGHT_SKIP_WEBSERVER=1`.
 - [ ] **6. Write the handover** `M9-deploy.md` (URLs; secret names only), then commit `chore(m9): deploy, ci, docs` and tag `m9` and `v1.0.0`.
+
+**Carried from the foundation review** (`.superpowers/sdd/2026-11-28-ecom-foundation/final-review.md`, triage table; line numbers at `a843954` plus the final-fix commits). Do these before the Bicep:
+- [ ] #35 / I-2 pool sizing: the login row lock is gone (the hash no longer holds a connection), but Npgsql's default pool is 100 per replica and B1ms allows about 50 connections. Put `Maximum Pool Size=15` (3 replicas × 15 < 50, with headroom for the migration bundle and admin tools) in the connection-string secret in `infra/main.bicep`, and document it there.
+- [ ] #5 repo root: no `.gitattributes`. Add `* text=auto eol=lf` (plus `*.png binary`, `*.pdf binary`) so Linux CI and Windows forks don't merge CRLF noise.
+- [ ] #10 `FORKING.md` security notes: one line saying the Owner guard (`StaffEndpoints.cs:43,72`) protects only the Owner role: other roles (Manager, custom ones) are not guarded the same way, so give `staff.manage` only to people you would trust with them.
+- [ ] #26 `admin/e2e/isolation.spec.ts:14` `client_ip_forwarded` reads the API log and can flake on log timing: poll the log until the line appears (bounded) before asserting, so it can gate PRs in `admin-e2e.yml`.
+- [ ] #29 `docker-compose.yml:16,21` (and `docker-compose.e2e.yml`): pin the `azurite` and `mailpit` images to a version tag (or digest) for reproducible CI.
+- [ ] #62 `AdminOrderEndpoints.cs:304`: an amount over `Checkout.MaxMoney` says "Enter an amount above 0". Split the message: `<= 0` keeps it, `> MaxMoney` says the limit.
+- [ ] #66 `OrderManagementTests.cs:423` `ConcurrentPayments_OneWins_NoOverpayment` passes even when the two requests serialise. Add a deterministic two-DbContext xmin test (load the order in both, save one, the other must get 409 `concurrency`).
+- [ ] #67 `admin/src/app/(admin)/orders/[number]/order-forms.tsx:275` `CopyButton` shows "Link copied" when `navigator.clipboard` is missing (an http LAN admin). Show it only after `writeText` resolves; otherwise say "Select the link to copy it".
+- [ ] #69 `admin/e2e/payments.spec.ts`: add no-JavaScript variants of `cancel_with_deposit_requires_refund` (:9) and `overpayment_shows_balance_error_and_keeps_input` (:48), the highest-stakes no-JS money paths.
+- [ ] #72 `admin/src/app/(admin)/orders/page.tsx:36`: an impossible date in `from`/`to` is dropped silently and shows "No orders match". Show a notice that the date was ignored.
+- [ ] #76 `admin/e2e/dashboard.spec.ts:6` `dashboard_shows_low_stock_and_latest` can flake under parallel workers (other tests' orders push its order off "latest"). Find its order by number, or run the file serially, before `admin-e2e.yml` gates PRs.
+- [ ] #79 `admin/src/app/(admin)/products/actions.ts:12`: the concurrency copy says "changed this stock" but the conflict can be a price; say "changed this product's variants". Also assert in `products.spec.ts` (`stale_stock_edit_shows_conflict_message`) that the typed value is kept.
+- [ ] #83 `admin/src/app/(admin)/collections/collection-form.tsx`: Add, Move and Remove on the product list save at once and reload, so unsaved name/description edits are lost. Add one help line ("Save details before changing products").
+- [ ] #84 `docs/handover/M4-collections.md` Known gaps: record that the product editor always posts `collectionIds` as the exact set (`products/actions.ts`, `collectionIds: d.collectionIds`), so a product added to a collection from the collection page while its editor is open is removed again when the editor saves (M345u #8).
+- [ ] #88 reorder failures: verified already handled at `a843954` (`categories/actions.ts:37-40`, `product-types/actions.ts:60-65` and `collections/actions.ts:50-57` redirect with `withFailure`). Close after a no-JS check of the error flash.
 
 ---
 
