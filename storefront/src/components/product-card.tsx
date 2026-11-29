@@ -1,20 +1,20 @@
 import Link from "next/link";
 import type { ProductItem } from "@/lib/catalog";
-import { markFor, NEUTRAL_TINT, store } from "@/content/store";
+import { markFor, store, tintFor } from "@/content/store";
 import { Mark } from "./mark";
 import { Price } from "./price";
 import { ProductImage } from "./product-image";
 
 /**
- * A product in a grid. A listing item doesn't say which variant it shows, so the tile stays neutral grey
- * (spec §7.2, §8 item 7); "From" shows when the product has more than one variant.
+ * A product in a grid, on the colour of the variant its "From" price is (the listing item's `options`, the cheapest
+ * variant's); grey when that has no colour. "From" shows when the product has more than one variant.
  */
 export function ProductCard({ item }: { item: ProductItem }) {
   const markValue = item.attributes[store.mark.attribute];
   const mark = markFor(store.mark.attribute, markValue);
   return (
     <Link className="pcard" href={`/products/${item.slug}`}>
-      <ProductImage className="shot" image={item.image} name={item.name} tint={NEUTRAL_TINT} />
+      <ProductImage className="shot" image={item.image} name={item.name} tint={tintFor(item.options)} />
       <span className="stack tight">
         <span className="name">{item.name}</span>
         {mark && (

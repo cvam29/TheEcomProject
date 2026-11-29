@@ -14,4 +14,5 @@ services:
     environment:
       Blob__PublicBaseUrl: http://localhost:30000/devstoreaccount1
       Store__FlatShipping: "79"
-      Store__FreeShippingOver: "999"
+      # cart.spec.ts recreates the API with SF_FREE_SHIPPING_OVER=0 to check a store without a free-delivery threshold.
+      Store__FreeShippingOver: "${SF_FREE_SHIPPING_OVER:-999}"

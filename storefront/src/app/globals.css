@@ -179,8 +179,9 @@ section + section { margin-top: 48px; }
 .opt.na { color: var(--muted); text-decoration: line-through; }
 .opt .sw { flex: none; width: 14px; height: 14px; border-radius: 50%; background: var(--c); border: 1px solid var(--line-2); }
 .qty { display: inline-flex; align-items: center; border: 1.5px solid var(--line-2); border-radius: 8px; background: var(--paper); }
-.qty button { width: 44px; height: 44px; border: 0; border-radius: 6px; background: none; color: inherit; cursor: pointer; display: grid; place-items: center; transition: background-color .15s var(--ease); }
-.qty button:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.qty button, .qty a { width: 44px; height: 44px; border: 0; border-radius: 6px; background: none; color: inherit; cursor: pointer; display: grid; place-items: center; transition: background-color .15s var(--ease); }
+.qty button:hover:not(:disabled), .qty a:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.qty button:disabled { color: var(--muted); cursor: not-allowed; }
 .qty span { min-width: 32px; text-align: center; font-weight: 600; }
 .buy { display: flex; gap: 12px; position: sticky; bottom: 0; z-index: 3; background: var(--chalk); padding: 12px 0; }
 @media (min-width: 900px) { .buy { position: static; padding: 0; } }
@@ -188,6 +189,30 @@ section + section { margin-top: 48px; }
 .terms { list-style: none; padding: 0; border-top: 1px solid var(--line); font-size: .875rem; }
 .terms li { padding: 8px 0; border-bottom: 1px solid var(--line); }
 .prose { max-width: 38em; display: grid; gap: 12px; }
+.row.nowrap { flex-wrap: nowrap; }
+.row.nowrap > .input { flex: 1; } /* min-width 44px (above) lets it shrink beside its button */
+
+/* Cart */
+.two { display: grid; gap: 24px; align-items: start; }
+@media (min-width: 900px) { .two { grid-template-columns: 1fr 380px; gap: 40px; } .two > aside { position: sticky; top: 16px; } }
+.lines { display: grid; }
+.line { display: grid; grid-template-columns: 72px 1fr; gap: 12px 16px; padding: 16px 0; border-top: 1px solid var(--line); }
+.line:first-child { border-top: 0; padding-top: 0; }
+.line .shot { width: 72px; height: 72px; border-radius: 8px; overflow: hidden; display: grid; place-items: center; background: color-mix(in srgb, var(--c) 24%, var(--paper)); }
+.line .shot > .pimg { display: contents; } /* the tub or photo sits in the tile's grid itself */
+.line .shot svg { width: 52%; }
+.line .shot img { width: 100%; height: 100%; object-fit: cover; }
+.bill { display: grid; grid-template-columns: 1fr auto; gap: 8px 0; }
+.bill > :nth-child(odd) { padding-right: 16px; }
+.bill > :nth-child(even) { text-align: right; }
+.bill .tot { font-weight: 600; font-size: 1.25rem; border-top: 2px solid var(--ink); padding-top: 12px; }
+.meter { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--ink); transform-origin: left; transform: scaleX(var(--p)); }
+
+/* "Added to cart": visible in the server HTML; with JavaScript it fades out (and leaves the accessibility tree). */
+.toast { position: fixed; left: 50%; bottom: 88px; translate: -50% 8px; opacity: 0; visibility: hidden; pointer-events: none; background: var(--ink); color: var(--paper); padding: 4px 20px; border-radius: 8px; display: flex; gap: 16px; align-items: center; z-index: 20; white-space: nowrap; transition: opacity .15s var(--ease), translate .15s var(--ease), visibility 0s .15s; }
+@media (min-width: 900px) { .toast { bottom: 24px; } }
+.toast.on { opacity: 1; visibility: visible; translate: -50% 0; pointer-events: auto; transition-delay: 0s; }
 
 footer { background: var(--ink); color: var(--paper); padding: 40px 0; font-size: .9375rem; }
 footer .cols { display: grid; gap: 24px; }

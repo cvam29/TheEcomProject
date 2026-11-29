@@ -17,7 +17,7 @@ public class StorefrontFieldsTests(ApiFactory f)
     /// An Active product (admin API) whose variants carry <paramref name="options"/> (dictionaries keep their key case; the client
     /// camel-cases anonymous objects); returns the product id, slug and variant ids.
     /// </summary>
-    private async Task<(Guid Id, string Slug, Guid[] Variants)> NewProduct(object[] options, string[]? images = null, string? name = null)
+    private async Task<(Guid Id, string Slug, Guid[] Variants)> NewProduct(object[] options, string[]? images = null, string? name = null, decimal[]? prices = null)
     {
         var o = await f.ClientAs("owner@demo.local");
         var type = await ProductHelpers.NewType(o);
@@ -26,7 +26,7 @@ public class StorefrontFieldsTests(ApiFactory f)
         {
             productTypeId = type, categoryId = cat, name = name ?? Uniq("Product"), status = "Active", attributes = new { },
             images = images ?? Array.Empty<string>(), hsnCode = "2106", gstRate = 18m,
-            variants = options.Select(opt => new { sku = Uniq("SKU"), name = "V", options = opt, price = 100m, stock = 10, trackInventory = true }).ToArray(),
+            variants = options.Select((opt, i) => new { sku = Uniq("SKU"), name = "V", options = opt, price = prices?[i] ?? 100m, stock = 10, trackInventory = true }).ToArray(),
         });
         return (p.GetProperty("id").GetGuid(), p.GetProperty("slug").GetString()!,
             p.GetProperty("variants").EnumerateArray().Select(v => v.GetProperty("id").GetGuid()).ToArray());
@@ -47,6 +47,19 @@ public class StorefrontFieldsTests(ApiFactory f)
         var list = await Ok(f.Anonymous().GetAsync($"/store/products?q={Uri.EscapeDataString(name)}"));
         var item = Assert.Single(list.GetProperty("items").EnumerateArray());
         Assert.Equal(2, item.GetProperty("variantCount").GetInt32());
+    }
+
+    [Fact]
+    public async Task StoreProducts_ListItem_HasCheapestVariantOptions()
+    {
+        var name = Uniq("Cheapest");
+        Dictionary<string, string> Opt(string size, string flavour) => new() { ["Size"] = size, ["Flavour"] = flavour };
+        // the cheapest price, and on a tie the first variant in order
+        await NewProduct([Opt("2 kg", "Mango"), Opt("1 kg", "Chocolate"), Opt("1 kg", "Vanilla")], name: name, prices: [200m, 100m, 100m]);
+        var list = await Ok(f.Anonymous().GetAsync($"/store/products?q={Uri.EscapeDataString(name)}"));
+        var item = Assert.Single(list.GetProperty("items").EnumerateArray());
+        Assert.Equal(100m, item.GetProperty("priceFrom").GetDecimal());
+        AssertOptions(item.GetProperty("options"), ("Size", "1 kg"), ("Flavour", "Chocolate"));
     }
 
     [Fact]

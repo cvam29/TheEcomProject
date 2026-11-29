@@ -2,7 +2,8 @@ import { Fragment, type CSSProperties } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, unstable_rethrow } from "next/navigation";
-import { Minus, Plus } from "lucide-react";
+import { AddedNotice } from "@/components/added-notice";
+import { CartForm } from "@/components/cart-form";
 import { Failure } from "@/components/failure";
 import { categoryHref } from "@/components/header";
 import { LabelPanel } from "@/components/label-panel";
@@ -12,11 +13,14 @@ import { Tint } from "@/components/motion/tint";
 import { Price } from "@/components/price";
 import { ProductCard } from "@/components/product-card";
 import { ProductImage } from "@/components/product-image";
+import { QtyLinks } from "@/components/qty-stepper";
+import { SubmitButton } from "@/components/submit-button";
 import { failureView } from "@/lib/api";
 import { getProduct, getProducts, getSettings, type Settings } from "@/lib/catalog";
 import { inr } from "@/lib/money";
 import { optionGroups, resolveVariant, type Variant } from "@/lib/variants";
 import { markFor, store, tintFor } from "@/content/store";
+import { addToCartAction } from "./actions";
 
 const AVAILABILITY: Record<string, [string, string]> = {
   InStock: ["In stock", ""],
@@ -82,126 +86,129 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
   const out = !variant || variant.availability === "OutOfStock";
   // The mock-up's rule: a single option with a single value is no choice, so no picker.
   const picker = variant && !(groups.length === 1 && groups[0].values.length < 2) ? groups : [];
-  const href = (options: Record<string, string>) => `/products/${encodeURIComponent(product.slug)}?${new URLSearchParams(options)}`;
+  // The quantity before Add to cart, 1 to 99 (`?qty=`; anything else is 1). Option links start again at 1.
+  const asked = Number([sp.qty ?? []].flat()[0]);
+  const qty = Number.isInteger(asked) && asked >= 1 && asked <= 99 ? asked : 1;
+  const href = (options: Record<string, string>, n = 1) =>
+    `/products/${encodeURIComponent(product.slug)}?${new URLSearchParams(n > 1 ? { ...options, qty: String(n) } : options)}`;
+  const added = [sp.added ?? []].flat()[0] === "1";
   const byline = store.product.byline.flatMap((key) => product.attributes.filter((a) => a.key === key));
 
   return (
-    <PageEnter className="wrap stack">
-      <p className="small">
-        <Link href={categoryHref(product.category.slug)}>{product.category.name}</Link>
-      </p>
+    <>
+      <PageEnter className="wrap stack">
+        <p className="small">
+          <Link href={categoryHref(product.category.slug)}>{product.category.name}</Link>
+        </p>
 
-      <div className="pdp">
-        <Tint colour={tintFor(variant?.options)} className="gallery">
-          <ProductImage image={product.images[0]} name={product.name} />
-        </Tint>
-        <div className="stack">
-          <div className="stack tight">
-            <h1 className="page-t">{product.name}</h1>
-            {byline.length > 0 && (
-              <p className="muted">
-                {byline.map((a, i) => {
-                  const value = String(a.value ?? "");
-                  const mark = markFor(a.key, a.value);
-                  return (
-                    <Fragment key={a.key}>
-                      {i > 0 && ", "}
-                      {mark ? <Mark kind={mark}>{value}</Mark> : value}
-                    </Fragment>
-                  );
-                })}
-              </p>
-            )}
-          </div>
-          {variant && (
-            <>
-              <p style={{ fontSize: "1.5rem" }}>
-                <Price price={variant.price} compareAtPrice={variant.compareAtPrice} count />
-              </p>
-              <p className="small muted" style={{ marginTop: -12 }}>
-                Price includes GST
-              </p>
-            </>
-          )}
-          {variant &&
-            picker.map(({ name, values }) => (
-              <div key={name} className="stack tight">
-                <span className="lbl">
-                  {name}: {variant.options[name] ?? ""}
-                </span>
-                <div className="opts">
-                  {values.map((value) => {
-                    const want = { ...variant.options, [name]: value };
-                    const match = exact(variants, want);
+        <div className="pdp">
+          <Tint colour={tintFor(variant?.options)} className="gallery">
+            <ProductImage image={product.images[0]} name={product.name} />
+          </Tint>
+          <div className="stack">
+            <div className="stack tight">
+              <h1 className="page-t">{product.name}</h1>
+              {byline.length > 0 && (
+                <p className="muted">
+                  {byline.map((a, i) => {
+                    const value = String(a.value ?? "");
+                    const mark = markFor(a.key, a.value);
                     return (
-                      <Link
-                        key={value}
-                        className={!match || match.availability === "OutOfStock" ? "opt na" : "opt"}
-                        // Always a real variant: a combination that doesn't exist falls back to one with this value.
-                        href={href(resolveVariant(variants, want, name).options)}
-                        scroll={false}
-                        aria-current={variant.options[name] === value ? "true" : undefined}
-                      >
-                        {name === store.tintOption && <i className="sw" style={{ "--c": tintFor({ [name]: value }) } as CSSProperties} />}
-                        {value}
-                      </Link>
+                      <Fragment key={a.key}>
+                        {i > 0 && ", "}
+                        {mark ? <Mark kind={mark}>{value}</Mark> : value}
+                      </Fragment>
                     );
                   })}
-                </div>
-              </div>
-            ))}
-          <p>
-            <span className={`dot ${tone}`}>{availability}</span>
-          </p>
-          {/* Add to cart arrives with the cart (SF2). With no action, a submit reloads this variant. */}
-          <form className="buy">
-            <div className="qty" role="group" aria-label="Quantity">
-              <button type="button" aria-label="One fewer">
-                <Minus className="ico" aria-hidden="true" />
-              </button>
-              <span>1</span>
-              <button type="button" aria-label="One more">
-                <Plus className="ico" aria-hidden="true" />
-              </button>
+                </p>
+              )}
             </div>
-            {variant && Object.entries(variant.options).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
-            {out ? (
-              <button className="btn" type="button" disabled>
-                Out of stock
-              </button>
-            ) : (
-              <button className="btn" type="submit">
-                Add to cart
-              </button>
+            {variant && (
+              <>
+                <p style={{ fontSize: "1.5rem" }}>
+                  <Price price={variant.price} compareAtPrice={variant.compareAtPrice} count />
+                </p>
+                <p className="small muted" style={{ marginTop: -12 }}>
+                  Price includes GST
+                </p>
+              </>
             )}
-          </form>
-          <ul className="terms">
-            <li>{deliveryTerms(settings)}</li>
-            {settings.paymentMethods.includes("COD") && <li>Cash on delivery available</li>}
-            {settings.gstin && <li>GST invoice with every order</li>}
-          </ul>
-        </div>
-      </div>
-
-      <section className="pdp">
-        <div className="stack">
-          <h2>About this product</h2>
-          {/* The API sanitises descriptions when they are saved (DescriptionSanitizer). */}
-          <div className="prose" dangerouslySetInnerHTML={{ __html: product.description }} />
-        </div>
-        <LabelPanel attributes={product.attributes} foot={store.product.labelFoot} />
-      </section>
-
-      {more.length > 0 && (
-        <section className="stack" aria-labelledby="more">
-          <h2 id="more">More in {product.category.name}</h2>
-          <div className="grid four">
-            {more.map((p) => (
-              <ProductCard key={p.id} item={p} />
-            ))}
+            {variant &&
+              picker.map(({ name, values }) => (
+                <div key={name} className="stack tight">
+                  <span className="lbl">
+                    {name}: {variant.options[name] ?? ""}
+                  </span>
+                  <div className="opts">
+                    {values.map((value) => {
+                      const want = { ...variant.options, [name]: value };
+                      const match = exact(variants, want);
+                      return (
+                        <Link
+                          key={value}
+                          className={!match || match.availability === "OutOfStock" ? "opt na" : "opt"}
+                          // Always a real variant: a combination that doesn't exist falls back to one with this value.
+                          href={href(resolveVariant(variants, want, name).options)}
+                          scroll={false}
+                          aria-current={variant.options[name] === value ? "true" : undefined}
+                        >
+                          {name === store.tintOption && <i className="sw" style={{ "--c": tintFor({ [name]: value }) } as CSSProperties} />}
+                          {value}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            <p>
+              <span className={`dot ${tone}`}>{availability}</span>
+            </p>
+            {/* Sticks to the bottom of a phone's screen until the shopper scrolls to it (CSS only). */}
+            <CartForm action={addToCartAction} className="buy">
+              <QtyLinks qty={qty} href={(n) => href(variant?.options ?? {}, n)} />
+              <input type="hidden" name="slug" value={product.slug} />
+              <input type="hidden" name="qty" value={qty} />
+              {variant && <input type="hidden" name="variantId" value={variant.id} />}
+              {/* The variant's options, so Add to cart comes back to it (actions.ts reads the "o:" prefix). */}
+              {variant && Object.entries(variant.options).map(([k, v]) => <input key={k} type="hidden" name={`o:${k}`} value={v} />)}
+              {out ? (
+                <button className="btn" type="button" disabled>
+                  Out of stock
+                </button>
+              ) : (
+                <SubmitButton pendingLabel="Adding…">Add to cart</SubmitButton>
+              )}
+            </CartForm>
+            <ul className="terms">
+              <li>{deliveryTerms(settings)}</li>
+              {settings.paymentMethods.includes("COD") && <li>Cash on delivery available</li>}
+              {settings.gstin && <li>GST invoice with every order</li>}
+            </ul>
           </div>
+        </div>
+
+        <section className="pdp">
+          <div className="stack">
+            <h2>About this product</h2>
+            {/* The API sanitises descriptions when they are saved (DescriptionSanitizer). */}
+            <div className="prose" dangerouslySetInnerHTML={{ __html: product.description }} />
+          </div>
+          <LabelPanel attributes={product.attributes} foot={store.product.labelFoot} />
         </section>
-      )}
-    </PageEnter>
+
+        {more.length > 0 && (
+          <section className="stack" aria-labelledby="more">
+            <h2 id="more">More in {product.category.name}</h2>
+            <div className="grid four">
+              {more.map((p) => (
+                <ProductCard key={p.id} item={p} />
+              ))}
+            </div>
+          </section>
+        )}
+      </PageEnter>
+      {/* Outside the page blocks: it is fixed to the screen, not one of the blocks that fade in. */}
+      {added && <AddedNotice />}
+    </>
   );
 }

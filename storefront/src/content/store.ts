@@ -49,7 +49,7 @@ export const store = {
   ],
 };
 
-/** The neutral tile colour: unknown option values, and tiles that don't know their variant (listing cards). */
+/** The neutral tile colour: options without a tint option, or a value with no colour here. */
 export const NEUTRAL_TINT = "#b9bdd0";
 
 /** The tile colour for a variant's options. */

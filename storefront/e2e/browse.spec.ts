@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { COMPOSE, noJs, ownerApi, ROOT, storeApi } from "./helpers";
+import { addToCart, COMPOSE, noJs, ownerApi, ROOT, storeApi } from "./helpers";
 
 // SF1: browse. SF1a built the app foundation and the home page; SF1b the listing (/products) and the product page.
 // Runs with one worker, phone project first (playwright.config.ts): the first test here must make the build's first
@@ -300,8 +300,9 @@ test("no_api_key_in_client_bundles", async ({ request }) => {
 
 test("no_sideways_scroll_and_44px_targets", async ({ page }) => {
   only("phone");
+  await addToCart(page, "/products/whey-protein-isolate"); // so /cart has a line, its stepper and its forms
   for (const width of [375, 768, 1024])
-    for (const path of ["/", "/products", "/products/whey-protein-isolate"]) {
+    for (const path of ["/", "/products", "/products/whey-protein-isolate", "/cart"]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(path);
       await expect(h1(page)).toBeVisible();
@@ -441,6 +442,18 @@ test("browse_works_with_javascript_off", async ({ browser }) => {
   await expect(desk.locator(".filters").getByRole("checkbox", { name: "Muscle gain" })).toBeVisible();
   await expect(desk.getByRole("button", { name: "Apply filters" })).toBeVisible();
   await wide.close();
+});
+
+test("cards_are_tinted_by_flavour", async ({ page }) => {
+  // A listing item carries its cheapest variant's options, so a card shows that variant's flavour colour.
+  const tint = (name: string) => page.locator(".pcard", { hasText: name }).first().locator(".shot").evaluate((el) => getComputedStyle(el).getPropertyValue("--c").trim());
+  await page.goto("/");
+  await expect(page.getByRole("region", { name: "Bestsellers" }).locator(".pcard").first()).toContainText("Whey Protein Isolate");
+  expect(await tint("Whey Protein Isolate")).toBe("#6b3f2a"); // 1 kg Chocolate
+  await page.goto("/products?category=whey-protein");
+  expect(await tint("Whey Protein Isolate")).toBe("#6b3f2a");
+  await page.goto("/products?category=vitamins");
+  expect(await tint("Daily Multivitamin")).toBe("#b9bdd0"); // a Pack option and no Flavour: the grey fallback
 });
 
 test("home_without_collections_shows_newest_products", async ({ page }) => {
