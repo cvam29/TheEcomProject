@@ -27,12 +27,18 @@ public class SmtpTransport(IOptions<EmailOptions> options) : IEmailTransport
     }
 }
 
-/// <summary>No SMTP configured: the email is written to the log (recipient, subject and the text part).</summary>
-public class LogTransport(ILogger<LogTransport> log) : IEmailTransport
+/// <summary>
+/// No SMTP: the email is written to the log. In Development the text part too; elsewhere only the recipient and subject, since the
+/// body carries reset and confirmation codes and order access tokens.
+/// </summary>
+public class LogTransport(ILogger<LogTransport> log, IHostEnvironment env) : IEmailTransport
 {
     public Task SendAsync(MimeMessage m, CancellationToken ct)
     {
-        log.LogInformation("Email (no Email:Smtp:Host set, so not sent) to {To}: {Subject}\n{Text}", m.To.ToString(), m.Subject, m.TextBody);
+        if (env.IsDevelopment())
+            log.LogInformation("Email (not sent: no SMTP) to {To}: {Subject}\n{Text}", m.To.ToString(), m.Subject, m.TextBody);
+        else
+            log.LogInformation("Email (not sent: no SMTP) to {To}: {Subject}", m.To.ToString(), m.Subject);
         return Task.CompletedTask;
     }
 }

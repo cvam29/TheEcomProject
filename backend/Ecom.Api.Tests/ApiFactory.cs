@@ -34,6 +34,7 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         ["Logging:LogLevel:Microsoft.EntityFrameworkCore"] = "Warning", // no SQL in test output
         ["RateLimit:PermitLimit"] = "100000",
         // Emails: links go to the storefront and the admin, never to the API (spec §7.2).
+        ["Email:Transport"] = "Log", // no SMTP outside Development must be chosen; tests then swap in MemoryTransport
         ["Store:StorefrontUrl"] = Storefront,
         ["Email:From"] = "Demo Store <orders@example.test>",
         ["Email:CustomerConfirmUrl"] = Storefront + "/account/confirm",
