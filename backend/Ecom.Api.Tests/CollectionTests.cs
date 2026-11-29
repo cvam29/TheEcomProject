@@ -115,6 +115,82 @@ public class CollectionTests(ApiFactory f)
     }
 
     [Fact]
+    public async Task ProductPost_WithCollectionIds_AddsMemberships()
+    {
+        var o = await Owner();
+        var type = await NewType(o); var cat = await NewCategory(o);
+        var c1 = (await NewCollection(o)).GetProperty("id").GetGuid();
+        var c2 = (await NewCollection(o)).GetProperty("id").GetGuid();
+        var other = await NewProduct(o);
+        await o.PutAsJsonAsync($"/admin/collections/{c1}/products", new { productIds = new[] { other } });
+        object Post(Guid[] ids) => new
+        {
+            productTypeId = type, categoryId = cat, name = Uniq("P"), status = "Active", attributes = new { }, images = Array.Empty<string>(),
+            hsnCode = "2106", gstRate = 18m, collectionIds = ids, variants = new[] { Variant() },
+        };
+        var res = await o.PostAsJsonAsync("/admin/products", Post([c1, c2, c1])); // duplicate id is collapsed
+        Assert.Equal(HttpStatusCode.Created, res.StatusCode);
+        var p = await res.Json();
+        var id = p.GetProperty("id").GetGuid();
+        Assert.Equal(new[] { c1, c2 }.Order(), p.GetProperty("collectionIds").EnumerateArray().Select(x => x.GetGuid()));
+        Assert.Equal([other, id], ProductIds(await (await o.GetAsync($"/admin/collections/{c1}")).Json())); // appended
+        Assert.Equal([id], ProductIds(await (await o.GetAsync($"/admin/collections/{c2}")).Json()));
+        Assert.Equal(2, (await (await o.GetAsync($"/admin/products/{id}")).Json()).GetProperty("collectionIds").GetArrayLength());
+        // unknown collection: 400, and nothing was created
+        Assert.Equal(HttpStatusCode.BadRequest, (await o.PostAsJsonAsync("/admin/products", Post([Guid.NewGuid()]))).StatusCode);
+    }
+
+    [Fact]
+    public async Task ProductPut_OmittingCollectionIds_LeavesMembershipsAlone()
+    {
+        var o = await Owner();
+        var type = await NewType(o); var cat = await NewCategory(o);
+        var p = await Create(o, Body(type, cat));
+        var id = p.GetProperty("id").GetGuid();
+        var c = (await NewCollection(o)).GetProperty("id").GetGuid();
+        await o.PutAsJsonAsync($"/admin/collections/{c}/products", new { productIds = new[] { id } });
+        var v = p.GetProperty("variants")[0];
+        var body = new
+        {
+            productTypeId = type, categoryId = cat, name = "Renamed " + Guid.NewGuid().ToString("N")[..6], slug = p.GetProperty("slug").GetString(), status = "Active",
+            attributes = new { }, images = Array.Empty<string>(), hsnCode = "2106", gstRate = 18m, // no collectionIds
+            variants = new[] { Variant(v.GetProperty("sku").GetString(), 10, v.GetProperty("id").GetGuid(), v.GetProperty("version").GetUInt32()) },
+        };
+        var res = await o.PutAsJsonAsync($"/admin/products/{id}", body);
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        Assert.Equal([c], (await res.Json()).GetProperty("collectionIds").EnumerateArray().Select(x => x.GetGuid()));
+        Assert.Equal([id], ProductIds(await (await o.GetAsync($"/admin/collections/{c}")).Json()));
+    }
+
+    [Fact]
+    public async Task CollectionPut_UpdatesFields()
+    {
+        var o = await Owner();
+        var a = await NewCollection(o); var b = await NewCollection(o);
+        var id = a.GetProperty("id").GetGuid();
+        var res = await o.PutAsJsonAsync($"/admin/collections/{id}", new { name = "  New name ", description = "desc", imageUrl = "https://x.test/a.png", isActive = false });
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var got = await res.Json();
+        Assert.Equal("New name", got.GetProperty("name").GetString());
+        Assert.Equal(a.GetProperty("slug").GetString(), got.GetProperty("slug").GetString()); // slug omitted keeps it
+        Assert.Equal("desc", got.GetProperty("description").GetString());
+        Assert.False(got.GetProperty("isActive").GetBoolean());
+        await AssertConflict(await o.PutAsJsonAsync($"/admin/collections/{id}", new { name = "X", slug = b.GetProperty("slug").GetString() }), "duplicate", "slug");
+        Assert.Equal(HttpStatusCode.BadRequest, (await o.PutAsJsonAsync($"/admin/collections/{id}", new { name = " " })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Collection_Unknown_404()
+    {
+        var o = await Owner();
+        var id = Guid.NewGuid();
+        Assert.Equal(HttpStatusCode.NotFound, (await o.GetAsync($"/admin/collections/{id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await o.PutAsJsonAsync($"/admin/collections/{id}", new { name = "X" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await o.DeleteAsync($"/admin/collections/{id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await o.PutAsJsonAsync($"/admin/collections/{id}/products", new { productIds = Array.Empty<Guid>() })).StatusCode);
+    }
+
+    [Fact]
     public async Task Staff_CannotManageCollections_403()
     {
         var o = await Owner();

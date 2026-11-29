@@ -12,8 +12,12 @@ public partial class AppDbContext
 
     private static void OnModelCreatingProducts(ModelBuilder b)
     {
+        b.HasPostgresExtension("pg_trgm"); // Azure Postgres must allow-list it (azure.extensions)
+        b.HasDbFunction(typeof(Features.Catalog.AttrSql).GetMethod(nameof(Features.Catalog.AttrSql.Num))!).HasName("attr_num").HasParameter("attributes").HasStoreType("jsonb"); // created by the CatalogSearch migration
         b.Entity<Product>(e =>
         {
+            e.HasIndex(x => x.Name).HasMethod("gin").HasOperators("gin_trgm_ops").HasDatabaseName("IX_Products_Name_trgm"); // store search: ILIKE '%q%'
+
             e.Property(x => x.Id).ValueGeneratedNever();
             e.Property(x => x.Name).HasMaxLength(200);
             e.Property(x => x.Slug).HasMaxLength(200);

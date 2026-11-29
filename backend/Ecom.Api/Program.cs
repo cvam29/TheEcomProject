@@ -8,6 +8,8 @@ using Ecom.Api.Features.Uploads;
 using Azure.Storage.Blobs;
 using Ecom.Api.Features.StoreSettings;
 using Microsoft.EntityFrameworkCore;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -39,6 +41,24 @@ builder.Services.AddOptions<TaxOptions>().Configure(o =>
 builder.Services.AddSingleton(sp => new BlobServiceClient(sp.GetRequiredService<IConfiguration>()["Blob:ConnectionString"]
     ?? throw new InvalidOperationException("Blob:ConnectionString is not set")));
 builder.Services.AddAuth();
+// Fixed window per client IP on the public surfaces (/store, /auth); the limit is read per request so tests can vary it.
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    o.OnRejected = (ctx, _) =>
+    {
+        if (ctx.Lease.TryGetMetadata(MetadataName.RetryAfter, out var after)) ctx.HttpContext.Response.Headers.RetryAfter = ((int)after.TotalSeconds).ToString();
+        return new ValueTask(Results.Problem(statusCode: StatusCodes.Status429TooManyRequests, title: "Too many requests").ExecuteAsync(ctx.HttpContext));
+    };
+    o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
+    {
+        var path = ctx.Request.Path;
+        if (!path.StartsWithSegments("/store") && !path.StartsWithSegments("/auth")) return RateLimitPartition.GetNoLimiter("open");
+        var limit = ctx.RequestServices.GetRequiredService<IConfiguration>().GetValue("RateLimit:PermitLimit", 120);
+        return RateLimitPartition.GetFixedWindowLimiter(ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = limit, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 });
+    });
+});
 
 var app = builder.Build();
 
@@ -53,6 +73,7 @@ using (var scope = app.Services.CreateScope())
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseMiddleware<ApiKeyMiddleware>();
+app.UseRateLimiter(); // after the key check, so RemoteIpAddress is the forwarded client IP
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -60,6 +81,7 @@ app.MapHealthChecks("/health");
 app.MapOpenApi();
 if (app.Environment.IsDevelopment()) app.MapScalarApiReference();
 StoreSettingsEndpoints.Map(app);
+StoreCatalogEndpoints.Map(app);
 app.MapGroup("/auth").MapIdentityApi<AppUser>();
 
 var admin = app.MapAdmin();

@@ -6,6 +6,7 @@ using Ecom.Api.Common;
 using Ecom.Api.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Npgsql;
 
 namespace Ecom.Api.Features.Catalog;
 
@@ -44,7 +45,7 @@ public static partial class ProductEndpoints
             var query = db.Products.AsQueryable();
             if (!string.IsNullOrWhiteSpace(q))
             {
-                var like = $"%{q.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_")}%";
+                var like = $"%{StoreCatalogEndpoints.EscapeLike(q.Trim())}%";
                 query = query.Where(p => EF.Functions.ILike(p.Name, like) || p.Variants.Any(v => EF.Functions.ILike(v.Sku, like)));
             }
             if (categoryId is { } c) query = query.Where(p => p.CategoryId == c);
@@ -75,7 +76,7 @@ public static partial class ProductEndpoints
             var (error, _) = await Apply(p, req, db, store.Value, tax.Value, creating: true);
             if (error is not null) return error;
             db.Products.Add(p);
-            var cids = req.CollectionIds?.Distinct().Order().ToArray() ?? [];
+            var cids = Wanted(req) ?? [];
             return await Save(db, () => Results.Created($"/admin/products/{p.Id}", Detail(p, [], cids)));
         }).RequireAuthorization(manage);
 
@@ -85,7 +86,7 @@ public static partial class ProductEndpoints
             if (p is null) return Results.NotFound();
             var (error, dropped) = await Apply(p, req, db, store.Value, tax.Value, creating: false);
             if (error is not null) return error;
-            var cids = req.CollectionIds?.Distinct().Order().ToArray() ?? await CollectionIdsOf(db, p.Id);
+            var cids = Wanted(req) ?? await CollectionIdsOf(db, p.Id);
             return await Save(db, () => Results.Ok(Detail(p, dropped, cids)));
         }).RequireAuthorization(manage);
 
@@ -112,6 +113,9 @@ public static partial class ProductEndpoints
     {
         try { await db.SaveChangesAsync(); }
         catch (DbUpdateConcurrencyException) { return Problems.Conflict("concurrency", "This product was changed by someone else. Reload and try again."); }
+        // a collection deleted between the existence check and the INSERT
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation, ConstraintName: { } c } && c.Contains("CollectionId"))
+        { return Problems.Invalid("collectionIds", "Unknown collection id"); }
         return ok();
     }
 
@@ -175,7 +179,7 @@ public static partial class ProductEndpoints
             if (v.Id is not null && p.Variants.All(x => x.Id != v.Id)) Err($"{at}.id", "Unknown variant id");
             else if (v.Id is not null && v.Version is null) Err($"{at}.version", "Send the version you read with each existing variant");
         }
-        var wanted = req.CollectionIds?.Distinct().ToArray();
+        var wanted = Wanted(req);
         if (wanted is not null && await db.Collections.CountAsync(c => wanted.Contains(c.Id)) != wanted.Length) Err("collectionIds", "Unknown collection id");
         if (errors.Count > 0) return (Results.ValidationProblem(errors.ToDictionary(e => e.Key, e => e.Value.ToArray())), []);
 
@@ -218,6 +222,9 @@ public static partial class ProductEndpoints
         return (null, dropped);
     }
 
+    /// <summary>The requested collection ids (distinct, ordered), or null when the request leaves memberships alone.</summary>
+    private static Guid[]? Wanted(ProductRequest req) => req.CollectionIds?.Distinct().Order().ToArray();
+
     private static async Task<Guid[]> CollectionIdsOf(AppDbContext db, Guid productId) =>
         await db.CollectionProducts.Where(x => x.ProductId == productId).Select(x => x.CollectionId).OrderBy(x => x).ToArrayAsync();
 
@@ -228,6 +235,7 @@ public static partial class ProductEndpoints
         db.CollectionProducts.RemoveRange(current.Where(x => !wanted.Contains(x.CollectionId)));
         foreach (var cid in wanted.Where(w => current.All(x => x.CollectionId != w)))
         {
+            // ponytail: max+1 is unguarded, so two concurrent adds to one collection can tie on SortOrder (harmless: order within the tie is then by product id); lock or retry if exact order ever matters.
             var max = await db.CollectionProducts.Where(x => x.CollectionId == cid).MaxAsync(x => (int?)x.SortOrder) ?? -1;
             db.CollectionProducts.Add(new CollectionProduct { CollectionId = cid, ProductId = productId, SortOrder = max + 1 });
         }
