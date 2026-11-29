@@ -37,10 +37,10 @@ public static class DashboardEndpoints
 
             var latest = (await orders.OrderByDescending(o => o.CreatedAt).ThenByDescending(o => o.Id).Take(5)
                     .Select(o => new { o.Id, o.Number, o.CreatedAt, o.Email, o.ShippingAddress, o.Status, o.PaymentStatus, o.PaymentMethod, o.Total,
-                        o.ReturnedTotal, o.AmountPaid, Items = o.Lines.Sum(l => l.Quantity) })
+                        o.ReturnedTotal, o.AmountPaid, IsGuest = o.UserId == null, Items = o.Lines.Sum(l => l.Quantity) })
                     .ToListAsync())
                 .Select(o => new AdminOrderItem(o.Id, o.Number, o.CreatedAt, o.Email, o.ShippingAddress.FullName, o.Status, o.PaymentStatus, o.PaymentMethod,
-                    o.Total, Order.Due(o.Status, o.Total, o.ReturnedTotal, o.AmountPaid), o.Items))
+                    o.Total, Order.Due(o.Status, o.Total, o.ReturnedTotal, o.AmountPaid), o.Items, o.IsGuest))
                 .ToList();
 
             return new DashboardDto(
