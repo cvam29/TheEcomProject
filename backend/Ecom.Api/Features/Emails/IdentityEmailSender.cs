@@ -18,28 +18,36 @@ namespace Ecom.Api.Features.Emails;
 /// MapIdentityApi resolves this sender once, at startup, so it is a singleton that takes <see cref="Emails"/> from a fresh scope.
 /// </summary>
 public class IdentityEmailSender(IServiceScopeFactory scopes, IHttpContextAccessor http, IOptions<EmailOptions> email,
-    IOptions<Common.StoreOptions> store)
+    IOptions<Common.StoreOptions> store, ILogger<IdentityEmailSender> log)
     : IEmailSender<AppUser>
 {
-    public async Task SendConfirmationLinkAsync(AppUser user, string address, string confirmationLink)
-    {
-        // Identity passes the link HTML-encoded.
-        var q = QueryHelpers.ParseQuery(new Uri(WebUtility.HtmlDecode(confirmationLink)).Query);
-        (string, string)[] query = q.TryGetValue("changedEmail", out var changed)
-            ? [("userId", q["userId"].ToString()), ("code", q["code"].ToString()), ("changedEmail", changed.ToString())]
-            : [("userId", q["userId"].ToString()), ("code", q["code"].ToString())];
-        var link = Emails.Link(email.Value.CustomerConfirmUrl, query);
-        var register = http.HttpContext?.Request.Path.Value?.EndsWith("/register", StringComparison.OrdinalIgnoreCase) == true;
-        await SendAsync(EmailKeys.Welcome, address, user, "confirm_link", link, register ? null : "Confirm your email");
-    }
+    public Task SendConfirmationLinkAsync(AppUser user, string address, string confirmationLink) =>
+        GuardAsync(EmailKeys.Welcome, address, () =>
+        {
+            // Identity passes the link HTML-encoded.
+            var q = QueryHelpers.ParseQuery(new Uri(WebUtility.HtmlDecode(confirmationLink)).Query);
+            (string, string)[] query = q.TryGetValue("changedEmail", out var changed)
+                ? [("userId", q["userId"].ToString()), ("code", q["code"].ToString()), ("changedEmail", changed.ToString())]
+                : [("userId", q["userId"].ToString()), ("code", q["code"].ToString())];
+            var link = Emails.Link(email.Value.CustomerConfirmUrl, query);
+            var register = http.HttpContext?.Request.Path.Value?.EndsWith("/register", StringComparison.OrdinalIgnoreCase) == true;
+            return SendAsync(EmailKeys.Welcome, address, user, "confirm_link", link, register ? null : "Confirm your email");
+        });
 
     public Task SendPasswordResetCodeAsync(AppUser user, string address, string resetCode) =>
-        SendAsync(EmailKeys.PasswordReset, address, user, "reset_link",
+        GuardAsync(EmailKeys.PasswordReset, address, () => SendAsync(EmailKeys.PasswordReset, address, user, "reset_link",
             Emails.Link(user.IsStaff ? email.Value.StaffResetUrl : email.Value.CustomerResetUrl, ("email", address), ("code", WebUtility.HtmlDecode(resetCode))),
-            null);
+            null));
 
     /// <summary>MapIdentityApi only uses the code variant above.</summary>
     public Task SendPasswordResetLinkAsync(AppUser user, string address, string resetLink) => Task.CompletedTask;
+
+    /// <summary>The user row is already saved when Identity calls in, so nothing here may fail the request (register, forgotPassword).</summary>
+    private async Task GuardAsync(string key, string to, Func<Task> send)
+    {
+        try { await send(); }
+        catch (Exception ex) { log.LogError(ex, "Email {Key} to {To} was not sent", key, to); }
+    }
 
     private async Task SendAsync(string key, string to, AppUser user, string linkName, string? link, string? subject)
     {

@@ -66,8 +66,14 @@ builder.Services.AddSingleton(sp => new BlobServiceClient(sp.GetRequiredService<
 builder.Services.AddAuth();
 // Spec §7.2 "Emails": SMTP (MailKit) when Email:Smtp:Host is set, else the log. Links go to the storefront or the admin, never the API,
 // so with SMTP on every link base must be set: a store that sends real mail with broken buttons fails at startup instead.
+// Without SMTP the log stands in, which is only safe to fall into in Development: elsewhere it must be chosen (Email:Transport=Log),
+// so a deploy that forgets the SMTP settings fails at startup instead of silently sending nothing.
 var smtpOn = !string.IsNullOrWhiteSpace(builder.Configuration["Email:Smtp:Host"]);
+var logChosen = string.Equals(builder.Configuration["Email:Transport"], "Log", StringComparison.OrdinalIgnoreCase);
+var devEnv = builder.Environment.IsDevelopment();
 builder.Services.AddOptions<EmailOptions>().Bind(builder.Configuration.GetSection("Email"))
+    .Validate(_ => smtpOn || logChosen || devEnv,
+        "Email:Smtp:Host is not set. Set the SMTP settings, or Email:Transport=Log to write emails to the log instead of sending them")
     .Validate(o => !smtpOn || MimeKit.MailboxAddress.TryParse(o.From ?? "", out _), "Email:From must be an email address when Email:Smtp:Host is set")
     .Validate(o => new[] { builder.Configuration["Store:StorefrontUrl"], o.CustomerConfirmUrl, o.CustomerResetUrl, o.StaffResetUrl }
             .All(u => string.IsNullOrWhiteSpace(u) ? !smtpOn : Uri.TryCreate(u, UriKind.Absolute, out var x) && x.Scheme is "http" or "https"),

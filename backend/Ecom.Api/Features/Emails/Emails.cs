@@ -14,12 +14,20 @@ namespace Ecom.Api.Features.Emails;
 /// </summary>
 public class Emails(AppDbContext db, IEmailTransport transport, IOptions<EmailOptions> email, IOptions<StoreOptions> store, ILogger<Emails> log)
 {
-    public async Task TrySendAsync(string key, string to, IReadOnlyDictionary<string, string> values, EmailContext ctx)
+    public Task TrySendAsync(string key, string to, IReadOnlyDictionary<string, string> values, EmailContext ctx) =>
+        TryAsync(key, to, () => (values, ctx));
+
+    /// <summary>
+    /// The guard every event send goes through: building the content, rendering and sending all happen inside it, so nothing can
+    /// throw back into an action that has already committed (a 500 there would invite a retry, and a second order).
+    /// </summary>
+    private async Task TryAsync(string key, string to, Func<(IReadOnlyDictionary<string, string> Values, EmailContext Ctx)> compose)
     {
         try
         {
             var t = await db.EmailTemplates.AsNoTracking().FirstOrDefaultAsync(x => x.Key == key);
             if (t is not { IsEnabled: true }) return;
+            var (values, ctx) = compose();
             await SendAsync(t, to, values, ctx);
         }
         catch (Exception ex)
@@ -45,13 +53,9 @@ public class Emails(AppDbContext db, IEmailTransport transport, IOptions<EmailOp
     /// An order email to the order's address. <paramref name="amount"/> is the payment just recorded (PaymentReceived, as
     /// <c>amount_paid</c>) or the money refunded (OrderCancelled, ReturnRecorded, as <c>refund_amount</c>).
     /// </summary>
-    public Task OrderAsync(string key, Order o, decimal? amount = null)
-    {
-        var (values, ctx) = OrderContent(key, o, amount);
-        return TrySendAsync(key, o.Email, values, ctx);
-    }
+    public Task OrderAsync(string key, Order o, decimal? amount = null) => TryAsync(key, o.Email, () => OrderContent(key, o, amount));
 
-    public (Dictionary<string, string> Values, EmailContext Ctx) OrderContent(string key, Order o, decimal? amount = null)
+    public (IReadOnlyDictionary<string, string> Values, EmailContext Ctx) OrderContent(string key, Order o, decimal? amount = null)
     {
         var s = store.Value;
         var link = string.IsNullOrWhiteSpace(s.StorefrontUrl) ? null
@@ -98,7 +102,7 @@ public class Emails(AppDbContext db, IEmailTransport transport, IOptions<EmailOp
     }
 
     /// <summary>The sample a preview or test send is filled with: order #1042 for the order emails, sample links for the account ones.</summary>
-    public (Dictionary<string, string> Values, EmailContext Ctx) Sample(string key)
+    public (IReadOnlyDictionary<string, string> Values, EmailContext Ctx) Sample(string key)
     {
         var s = store.Value;
         if (key == EmailKeys.Welcome || key == EmailKeys.PasswordReset)
