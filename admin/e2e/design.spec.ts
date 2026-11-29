@@ -289,8 +289,13 @@ test.describe("reduced motion", () => {
 
 /** Opens the owner's staff detail page from the staff list. */
 async function openOwnerDetail(page: Page) {
-  await page.goto("/staff");
-  await page.getByRole("main").getByRole("row", { name: "owner@demo.local" }).getByRole("link").click();
+  // Newest staff come first, so on a long-lived stack (E2E_KEEP=1) the owner can be on a later page.
+  const row = page.getByRole("main").getByRole("row", { name: "owner@demo.local" });
+  for (let n = 1; n < 50; n++) {
+    await page.goto(`/staff?page=${n}`);
+    if (await row.count()) break;
+  }
+  await row.getByRole("link").click();
   await expect(page).toHaveURL(/\/staff\/[^/?]+$/);
 }
 

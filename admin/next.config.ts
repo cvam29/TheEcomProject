@@ -5,6 +5,8 @@ const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR ?? ".next",
   // The dev-only "N" badge defaults to bottom-left, on top of the sidebar's Log out button.
   devIndicators: { position: "bottom-right" },
+  // Product and collection forms post their image files through a Server Action (the API takes up to 5 MB each).
+  experimental: { serverActions: { bodySizeLimit: "12mb" } },
   turbopack: {
     rules: {
       "*.css": {

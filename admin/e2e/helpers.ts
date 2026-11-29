@@ -22,7 +22,7 @@ export async function loginAs(page: Page, email: string, landing = "/") {
 }
 
 // Direct API setup (owner token) for tests that only need data, not the UI flow.
-async function ownerApi(path: string, body: unknown) {
+export async function ownerApi<T = unknown>(path: string, body?: unknown, method = body === undefined ? "GET" : "POST"): Promise<T> {
   const login = await fetch(`${API_URL}/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Api-Key": API_KEY },
@@ -30,11 +30,35 @@ async function ownerApi(path: string, body: unknown) {
   });
   const { accessToken } = await login.json();
   const res = await fetch(`${API_URL}${path}`, {
-    method: "POST",
+    method,
     headers: { "Content-Type": "application/json", "X-Api-Key": API_KEY, Authorization: `Bearer ${accessToken}` },
-    body: JSON.stringify(body),
+    body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!res.ok) throw new Error(`${path}: ${res.status} ${await res.text()}`);
+  return (res.status === 204 ? undefined : await res.json()) as T;
+}
+
+/** The public store API (as a storefront calls it): returns the status code. */
+export async function storeStatus(path: string) {
+  return (await fetch(`${API_URL}${path}`, { headers: { "X-Api-Key": API_KEY } })).status;
+}
+
+/** A Draft product of the seeded "Supplement" type (in category Vitamins) with one variant; returns its id and name. */
+export async function createProduct(name = uniq("Prod"), stock = 10) {
+  const [types, cats] = await Promise.all([
+    ownerApi<{ id: string; name: string }[]>("/admin/product-types"),
+    ownerApi<{ id: string; slug: string }[]>("/admin/categories"),
+  ]);
+  const p = await ownerApi<{ id: string; slug: string }>("/admin/products", {
+    productTypeId: types.find((t) => t.name === "Supplement")!.id,
+    categoryId: cats.find((c) => c.slug === "vitamins")!.id,
+    name,
+    hsnCode: "2106",
+    gstRate: 18,
+    attributes: { brand: "Test brand" },
+    variants: [{ sku: uniq("SKU"), name: "Default", price: 499, stock }],
+  });
+  return { id: p.id, slug: p.slug, name };
 }
 
 /** Creates a role with the given permissions and a staff member holding only it; returns the email. */

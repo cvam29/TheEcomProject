@@ -129,6 +129,12 @@ const { tab } = await searchParams;
 {onDelete && <DeleteCard action={onDelete} label="Delete category" help="Move its sub-categories elsewhere first." />}
 ```
 
+**RichTextField / RichTextView** (`src/components/rich-text.tsx`): a description field. Server HTML (and no JavaScript) is a plain `<textarea name>` of HTML; after hydration a toolbar (bold, italic, heading, lists, link, clear) edits a box that writes back into the hidden textarea. Only the tags the API keeps are offered; the API sanitises anyway. `RichTextView` shows saved HTML read-only.
+
+**Intent buttons** (the product form): a form that grows or changes shape (add a row, a new product type, an upload) posts the whole form with `name="intent" value="add-variant"` (`formNoValidate`), and the action returns the parsed values as state, so the page re-renders with them, with or without JavaScript. `ActionForm` includes the pressed button in its data and its `onData` sees the data first (to show the right button as pending). A select or file input that submits on change does so with `form.requestSubmit(hiddenIntentButton)`; without JavaScript a `<noscript>` button does the same. Put such hidden buttons after Save, which must stay the form's first submit button (Enter submits the first one).
+
+**Wide tables in a form:** grids around a scrolling table need `grid-cols-1` (`minmax(0, 1fr)`) so the table scrolls inside its card instead of widening the page (`FormPage` does this). A `sr-only` element inside a scrolling box needs a `relative` ancestor inside it, or it escapes and widens the page.
+
 **Failures of plain form posts** (reorder buttons, bulk status): the action redirects with `withFailure(path, response.status)` (`lib/flash.ts`) and the page shows `failureMessage(searchParams.failed)` in a danger `Notice`. A 403 reads as a permission problem. Form actions pass the status to `formError(error, response.status)` for the same reason.
 
 **EmptyState**: one sentence that says what to do, plus the primary action.

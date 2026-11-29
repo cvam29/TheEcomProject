@@ -48,12 +48,15 @@ test("duplicate_type_name_shows_the_field", async ({ page }) => {
   await expect(main.getByLabel("Name")).toHaveAccessibleDescription(/already in use/i);
 });
 
-// M3 gives types products; until then nothing can make a type "in use".
-test.fixme("delete_type_in_use_shows_reason", async ({ page }) => {
+// The seeded "Supplement" type has the preset's demo products.
+test("delete_type_in_use_shows_reason", async ({ page }) => {
+  const main = page.getByRole("main");
   await loginAs(page, "owner@demo.local");
   await page.goto("/product-types");
-  // Open a type that has products, press Delete product type, expect the 409 "in_use" message in the alert.
-  await expect(page.getByRole("alert")).toContainText("products");
+  await main.getByRole("link", { name: "Supplement", exact: true }).click();
+  await main.getByRole("button", { name: "Delete product type" }).click();
+  await expect(main.getByRole("alert")).toContainText(/products use this product type/i);
+  await expect(page).toHaveURL(/\/product-types\/[0-9a-f-]{36}$/);
 });
 
 test("attributes_reorder_without_javascript", async ({ browser, baseURL }) => {
