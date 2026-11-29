@@ -16,7 +16,7 @@ public record VariantRequest(
 public record ProductRequest(
     Guid ProductTypeId, Guid CategoryId, [Required, StringLength(200, MinimumLength = 1)] string Name, [StringLength(200)] string? Slug,
     string? Description, ProductStatus? Status, JsonObject? Attributes, string[]? Images, [StringLength(8)] string? HsnCode, decimal? GstRate,
-    List<VariantRequest>? Variants);
+    List<VariantRequest>? Variants, Guid[]? CollectionIds = null);
 
 public record BulkStatusRequest([Required] Guid[] Ids, ProductStatus Status);
 
@@ -25,7 +25,7 @@ public record VariantDto(Guid Id, string Sku, string Name, JsonObject Options, d
 
 public record ProductDetail(Guid Id, Guid ProductTypeId, Guid CategoryId, string Name, string Slug, string Description, ProductStatus Status,
     JsonObject Attributes, string[] Images, string? HsnCode, decimal GstRate, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
-    List<VariantDto> Variants, string[] DroppedAttributes);
+    List<VariantDto> Variants, string[] DroppedAttributes, Guid[] CollectionIds);
 
 public record ProductListItem(Guid Id, string Name, string Slug, ProductStatus Status, Guid ProductTypeId, string ProductTypeName,
     Guid CategoryId, string CategoryName, string? Image, int VariantCount, decimal MinPrice, decimal MaxPrice, int TotalStock, DateTimeOffset UpdatedAt);
@@ -66,7 +66,7 @@ public static partial class ProductEndpoints
 
         g.MapGet("/{id:guid}", async (Guid id, AppDbContext db) =>
             await db.Products.Include(p => p.Variants).AsNoTracking().FirstOrDefaultAsync(p => p.Id == id) is { } p
-                ? Results.Ok(Detail(p, [])) : Results.NotFound())
+                ? Results.Ok(Detail(p, [], await CollectionIdsOf(db, p.Id))) : Results.NotFound())
             .RequireAuthorization(view);
 
         g.MapPost("/", async (ProductRequest req, AppDbContext db, IOptions<StoreOptions> store, IOptions<TaxOptions> tax) =>
@@ -75,7 +75,8 @@ public static partial class ProductEndpoints
             var (error, _) = await Apply(p, req, db, store.Value, tax.Value, creating: true);
             if (error is not null) return error;
             db.Products.Add(p);
-            return await Save(db, () => Results.Created($"/admin/products/{p.Id}", Detail(p, [])));
+            var cids = req.CollectionIds?.Distinct().Order().ToArray() ?? [];
+            return await Save(db, () => Results.Created($"/admin/products/{p.Id}", Detail(p, [], cids)));
         }).RequireAuthorization(manage);
 
         g.MapPut("/{id:guid}", async (Guid id, ProductRequest req, AppDbContext db, IOptions<StoreOptions> store, IOptions<TaxOptions> tax) =>
@@ -84,7 +85,8 @@ public static partial class ProductEndpoints
             if (p is null) return Results.NotFound();
             var (error, dropped) = await Apply(p, req, db, store.Value, tax.Value, creating: false);
             if (error is not null) return error;
-            return await Save(db, () => Results.Ok(Detail(p, dropped)));
+            var cids = req.CollectionIds?.Distinct().Order().ToArray() ?? await CollectionIdsOf(db, p.Id);
+            return await Save(db, () => Results.Ok(Detail(p, dropped, cids)));
         }).RequireAuthorization(manage);
 
         g.MapDelete("/{id:guid}", async (Guid id, AppDbContext db) =>
@@ -170,6 +172,8 @@ public static partial class ProductEndpoints
             if (v.Id is not null && p.Variants.All(x => x.Id != v.Id)) Err("variants", "Unknown variant id");
             else if (v.Id is not null && v.Version is null) Err("variants", "Send the version you read with each existing variant");
         }
+        var wanted = req.CollectionIds?.Distinct().ToArray();
+        if (wanted is not null && await db.Collections.CountAsync(c => wanted.Contains(c.Id)) != wanted.Length) Err("collectionIds", "Unknown collection id");
         if (errors.Count > 0) return (Results.ValidationProblem(errors.ToDictionary(e => e.Key, e => e.Value.ToArray())), []);
 
         // friendly duplicate checks (the unique indexes still catch races via DuplicateKey)
@@ -206,15 +210,31 @@ public static partial class ProductEndpoints
             v.Stock = vr.Stock; v.TrackInventory = vr.TrackInventory ?? true; v.LowStockThreshold = vr.LowStockThreshold ?? 5; v.SortOrder = i;
             if (vr.Id is null) p.Variants.Add(v);
         }
+        if (wanted is not null) await SyncCollections(p.Id, wanted, db);
         return (null, dropped);
+    }
+
+    private static async Task<Guid[]> CollectionIdsOf(AppDbContext db, Guid productId) =>
+        await db.CollectionProducts.Where(x => x.ProductId == productId).Select(x => x.CollectionId).OrderBy(x => x).ToArrayAsync();
+
+    /// <summary>Makes the product a member of exactly <paramref name="wanted"/>; new memberships go to the end of each collection.</summary>
+    private static async Task SyncCollections(Guid productId, Guid[] wanted, AppDbContext db)
+    {
+        var current = await db.CollectionProducts.Where(x => x.ProductId == productId).ToListAsync();
+        db.CollectionProducts.RemoveRange(current.Where(x => !wanted.Contains(x.CollectionId)));
+        foreach (var cid in wanted.Where(w => current.All(x => x.CollectionId != w)))
+        {
+            var max = await db.CollectionProducts.Where(x => x.CollectionId == cid).MaxAsync(x => (int?)x.SortOrder) ?? -1;
+            db.CollectionProducts.Add(new CollectionProduct { CollectionId = cid, ProductId = productId, SortOrder = max + 1 });
+        }
     }
 
     private static decimal Money(decimal x) => Math.Round(x, 2, MidpointRounding.AwayFromZero);
 
-    private static ProductDetail Detail(Product p, string[] dropped) => new(p.Id, p.ProductTypeId, p.CategoryId, p.Name, p.Slug, p.Description, p.Status,
+    private static ProductDetail Detail(Product p, string[] dropped, Guid[] collectionIds) => new(p.Id, p.ProductTypeId, p.CategoryId, p.Name, p.Slug, p.Description, p.Status,
         p.Attributes, p.Images, p.HsnCode, p.GstRate, p.CreatedAt, p.UpdatedAt,
         p.Variants.OrderBy(v => v.SortOrder).Select(v => new VariantDto(v.Id, v.Sku, v.Name, v.Options, v.Price, v.CompareAtPrice, v.Stock,
-            v.TrackInventory, v.LowStockThreshold, StockRules.Availability(v), v.Version)).ToList(), dropped);
+            v.TrackInventory, v.LowStockThreshold, StockRules.Availability(v), v.Version)).ToList(), dropped, collectionIds);
 
     [GeneratedRegex("^[0-9]{4,8}$")]
     private static partial Regex HsnPattern();
