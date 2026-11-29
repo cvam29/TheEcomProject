@@ -55,6 +55,7 @@ None in this part.
 - `document.execCommand` drives the toolbar. It is deprecated but works in every current browser; swap in a small editor library if it ever stops.
 
 ## Notes for the next module
+- **Demo products come only with the first boot's preset** (final review I-1; see the M2 handover). Deleting one, or wiping the dev catalog's types, doesn't bring them back on restart: drop the database (`docker compose down -v`) to get the demo data again.
 - The side column's **Collections** card lists the store's collections as checkboxes and always posts `collectionIds` (the API's "exact set"); M4 adds the screens that create collections.
 - Reuse the intent-button pattern (DESIGN.md) for any form that adds rows.
 - e2e: `createProduct()` and `ownerApi()` in `e2e/helpers.ts` make test data through the API; `storeStatus()` calls the public store API.
