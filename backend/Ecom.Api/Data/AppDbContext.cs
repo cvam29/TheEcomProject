@@ -21,6 +21,7 @@ public partial class AppDbContext(DbContextOptions<AppDbContext> options)
         OnModelCreatingCollections(b);
         OnModelCreatingDiscounts(b);
         OnModelCreatingOrders(b);
+        OnModelCreatingPayments(b);
         OnModelCreatingStore(b); // last, so a store can also adjust foundation entities
     }
 

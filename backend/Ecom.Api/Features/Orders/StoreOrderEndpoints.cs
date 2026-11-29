@@ -24,7 +24,7 @@ public record OrderTaxDto(decimal TaxableTotal, decimal CgstTotal, decimal SgstT
 public record OrderDetail(string Number, DateTimeOffset CreatedAt, string Email, OrderStatus Status, PaymentStatus PaymentStatus, string PaymentMethod,
     List<OrderLineDto> Lines, decimal Subtotal, string? DiscountCode, decimal DiscountTotal, decimal ShippingTotal, decimal Total,
     decimal AmountPaid, decimal AmountRefunded, decimal ReturnedTotal, decimal BalanceDue,
-    ShippingAddress ShippingAddress, string? BuyerGstin, string PlaceOfSupply, OrderTaxDto Tax);
+    ShippingAddress ShippingAddress, string? BuyerGstin, string PlaceOfSupply, OrderTaxDto Tax, string? UpiLink = null);
 public record OrderSummary(string Number, DateTimeOffset CreatedAt, OrderStatus Status, PaymentStatus PaymentStatus, decimal Total, decimal BalanceDue, int ItemCount);
 
 /// <summary>Storefront checkout (spec §7.2 "Pricing", "Guest checkout", §7.7): quote, place order, guest lookup and the customer's own orders.</summary>
@@ -38,16 +38,17 @@ public static partial class StoreOrderEndpoints
             var state = string.IsNullOrWhiteSpace(req.StateCode) ? null : req.StateCode.Trim();
             if (state is not null && !IndianStates.IsValid(state)) return Problems.Invalid("stateCode", "Unknown state code");
             var priced = await Checkout.PriceAsync(db, req.Lines ?? [], req.DiscountCode, state, store.Value, DateTimeOffset.UtcNow);
+            if (Checkout.TooLarge(priced.Quote)) return Problems.Invalid("lines", "This order is too large");
             return Results.Ok(priced.Quote);
         });
 
         app.MapPost("/store/orders", PlaceAsync);
 
         // A wrong number and a wrong token give the same 404.
-        app.MapGet("/store/orders/{number}", async (string number, string? token, AppDbContext db) =>
+        app.MapGet("/store/orders/{number}", async (string number, string? token, AppDbContext db, IOptions<StoreOptions> store) =>
         {
             var o = await db.Orders.AsNoTracking().Include(x => x.Lines).FirstOrDefaultAsync(x => x.Number == number);
-            return o is not null && TokenMatches(o.AccessToken, token) ? Results.Ok(Detail(o)) : Results.NotFound();
+            return o is not null && TokenMatches(o.AccessToken, token) ? Results.Ok(Detail(o) with { UpiLink = UpiLink.Of(o, store.Value) }) : Results.NotFound();
         });
 
         var me = app.MapCustomer();
@@ -63,11 +64,11 @@ public static partial class StoreOrderEndpoints
             return new Paged<OrderSummary>(rows.Select(o => new OrderSummary(o.Number, o.CreatedAt, o.Status, o.PaymentStatus, o.Total,
                 Order.Due(o.Status, o.Total, o.ReturnedTotal, o.AmountPaid), o.Items)).ToList(), total, pg, size);
         });
-        me.MapGet("/orders/{number}", async (string number, ClaimsPrincipal user, AppDbContext db) =>
+        me.MapGet("/orders/{number}", async (string number, ClaimsPrincipal user, AppDbContext db, IOptions<StoreOptions> store) =>
         {
             var uid = user.UserId();
             var o = await db.Orders.AsNoTracking().Include(x => x.Lines).FirstOrDefaultAsync(x => x.Number == number && x.UserId == uid);
-            return o is null ? Results.NotFound() : Results.Ok(Detail(o));
+            return o is null ? Results.NotFound() : Results.Ok(Detail(o) with { UpiLink = UpiLink.Of(o, store.Value) });
         });
     }
 
@@ -116,7 +117,7 @@ public static partial class StoreOrderEndpoints
                     ["lines"] = quote.Errors,
                 });
         if (quote.DiscountError is { } reason) return DiscountInvalid(reason);
-        if (quote.Total > Checkout.MaxMoney || quote.Lines.Any(l => l.LineTotal > Checkout.MaxMoney))
+        if (Checkout.TooLarge(quote))
             return Problems.Invalid("lines", "This order is too large");
 
         // Fixed order (by variant id) so two multi-line orders can't deadlock on each other's rows.
@@ -127,7 +128,7 @@ public static partial class StoreOrderEndpoints
             return DiscountInvalid("used_up");
 
         var tax = priced.Tax!;
-        var number = (await db.Database.SqlQueryRaw<long>($"SELECT nextval('{AppDbContext.OrderNumberSequence}') AS \"Value\"").SingleAsync()).ToString();
+        var number = (await db.Database.SqlQueryRaw<long>(NextOrderNumberSql).SingleAsync()).ToString();
         // Line ids are sorted so ORDER BY Id (in SQL or in memory: v7 GUIDs compare the same way) gives the cart order back.
         var lineIds = quote.Lines.Select(_ => Guid.CreateVersion7()).Order().ToArray();
         var order = new Order
@@ -153,12 +154,14 @@ public static partial class StoreOrderEndpoints
         return Results.Created($"/store/orders/{number}", new PlacedOrder(number, order.AccessToken, order.Total));
     }
 
+    private const string NextOrderNumberSql = "SELECT nextval('" + AppDbContext.OrderNumberSequence + "') AS \"Value\"";
+
     private static IResult DiscountInvalid(string reason) =>
         Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "This discount code can't be used",
             extensions: new Dictionary<string, object?> { ["code"] = "discount_invalid", ["reason"] = reason });
 
     /// <summary>Constant-time compare (length aside), so response timing doesn't leak how much of a token was right.</summary>
-    private static bool TokenMatches(string expected, string? given) =>
+    internal static bool TokenMatches(string expected, string? given) =>
         !string.IsNullOrEmpty(given) && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(expected), Encoding.UTF8.GetBytes(given));
 
     private static string Base64Url(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');

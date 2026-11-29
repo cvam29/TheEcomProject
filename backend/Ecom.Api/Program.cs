@@ -4,6 +4,7 @@ using Ecom.Api.Data;
 using Ecom.Api.Data.Seed;
 using Ecom.Api.Features.Catalog;
 using Ecom.Api.Features.Customers;
+using Ecom.Api.Features.Dashboard;
 using Ecom.Api.Features.Discounts;
 using Ecom.Api.Features.Orders;
 using Ecom.Api.Features.Staff;
@@ -91,6 +92,7 @@ StoreSettingsEndpoints.Map(app);
 StoreCatalogEndpoints.Map(app);
 StoreOrderEndpoints.Map(app);
 AddressEndpoints.Map(app);
+UpiLink.Map(app);
 app.MapGroup("/auth").MapIdentityApi<AppUser>();
 
 var admin = app.MapAdmin();
@@ -103,6 +105,9 @@ ProductEndpoints.Map(admin);
 CollectionEndpoints.Map(admin);
 DiscountEndpoints.Map(admin);
 OrderEndpoints.Map(admin);
+AdminOrderEndpoints.Map(admin);
+CustomerEndpoints.Map(admin);
+DashboardEndpoints.Map(admin);
 UploadEndpoints.Map(admin);
 
 app.Run();

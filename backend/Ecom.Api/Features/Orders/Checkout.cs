@@ -24,6 +24,9 @@ public static class Checkout
     public const int MaxLines = 100;
     public const int MaxQty = 10_000;
 
+    /// <summary>True when any amount would overflow numeric(12,2): the subtotal, the total or a line (quote and place-order give 400 lines).</summary>
+    public static bool TooLarge(Quote q) => q.Subtotal > MaxMoney || q.Total > MaxMoney || q.Lines.Any(l => l.LineTotal > MaxMoney);
+
     /// <summary>Shape check shared by quote and place-order; null when fine.</summary>
     public static string? LinesError(List<QuoteLine>? lines, bool required) =>
         lines is null || lines.Count == 0 ? (required ? "Add at least one item" : null)

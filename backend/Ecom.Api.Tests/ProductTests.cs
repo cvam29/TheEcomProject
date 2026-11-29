@@ -189,7 +189,7 @@ public class ProductTests(ApiFactory f)
                 attributes: new { goal = "Energy", servings = 12 }));
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         var body = await res.Json();
-        Assert.Equal(["goal"], body.GetProperty("droppedAttributes").EnumerateArray().Select(x => x.GetString()).ToArray());
+        Assert.Equal(["goal"], body.GetProperty("droppedAttributes").EnumerateArray().Select(x => x.GetString()!).ToArray());
         Assert.False(body.GetProperty("attributes").TryGetProperty("goal", out _));
         Assert.Equal(12, body.GetProperty("attributes").GetProperty("servings").GetInt32());
         Assert.Equal(typeB, body.GetProperty("productTypeId").GetGuid());
