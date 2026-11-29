@@ -40,7 +40,13 @@ services:
       Email__Smtp__Port: "1025"
       Store__Name: Demo Store
       Store__Currency: INR
-      Store__PaymentMethods: COD,BankTransfer
+      Store__Gstin: 29ABCDE1234F1Z5
+      Store__StateCode: "29"
+      Store__LegalName: Demo Store Private Limited
+      Store__Address: 12 MG Road, Bengaluru, Karnataka 560001
+      Store__PaymentMethods: COD,BankTransfer,UPI
+      Store__UpiId: demostore@okhdfcbank
+      Store__UpiPayee: Demo Store
 
 volumes:
   pgdata:
