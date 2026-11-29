@@ -4550,6 +4550,7 @@ export interface components {
             attributes: components["schemas"]["JsonObject"];
             /** Format: int32 */
             variantCount: number | string;
+            options: components["schemas"]["JsonObject"];
         };
         StoreSettingsDto: {
             name: string;

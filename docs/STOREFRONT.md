@@ -26,7 +26,7 @@ Anonymous apart from the key. Only Active products and public attributes are ret
 | `GET /store/categories` | the category tree: `[{id, name, slug, description, imageUrl, children:[…]}]` |
 | `GET /store/collections` | active collections: `[{name, slug, description, imageUrl}]` |
 | `GET /store/attributes?productType=` | filter definitions `[{key, label, kind, options}]`. Pass `productType` on a single-type listing. Without it you get all of them, merged by key. |
-| `GET /store/products?category=&collection=&productType=&q=&minPrice=&maxPrice=&sort=&page=&pageSize=&attr[key]=value` | `{items:[{id, slug, name, image, priceFrom, compareAtPrice, availability, attributes, variantCount}], total, page, pageSize}`. `variantCount` is the product's number of variants. `sort` is `newest`, `price_asc`, `price_desc` or `name`. `pageSize` defaults to 20 (max 100). |
+| `GET /store/products?category=&collection=&productType=&q=&minPrice=&maxPrice=&sort=&page=&pageSize=&attr[key]=value` | `{items:[{id, slug, name, image, priceFrom, compareAtPrice, availability, attributes, variantCount, options}], total, page, pageSize}`. `variantCount` is the product's number of variants. `options` are the options of the variant `priceFrom` comes from (the cheapest; on a tie the first in order; `{}` without variants), so a card can show that variant's colour. `sort` is `newest`, `price_asc`, `price_desc` or `name`. `pageSize` defaults to 20 (max 100). |
 | `GET /store/products/{slug}` | the product with its variants (below) |
 
 ```json
@@ -42,9 +42,11 @@ GET /store/products/daily-multivitamin
 ```json
 GET /store/products?collection=bestsellers&pageSize=2
 {"items":[{"id":"01a22688-…","slug":"whey-protein-isolate","name":"Whey Protein Isolate","image":null,"priceFrom":3499.00,"compareAtPrice":3999.00,
-           "availability":"InStock","attributes":{"diet":"Veg","goal":"Muscle gain","brand":"Demo Labs","expiry":"08/2028","servings":30},"variantCount":5},
+           "availability":"InStock","attributes":{"diet":"Veg","goal":"Muscle gain","brand":"Demo Labs","expiry":"08/2028","servings":30},"variantCount":5,
+           "options":{"Size":"1 kg","Flavour":"Chocolate"}},
           {"id":"01a22688-…","slug":"creatine-monohydrate","name":"Creatine Monohydrate","image":null,"priceFrom":849.00,"compareAtPrice":null,
-           "availability":"InStock","attributes":{"diet":"Veg","goal":"Muscle gain","brand":"Demo Labs","expiry":"11/2028","servings":83},"variantCount":1}],
+           "availability":"InStock","attributes":{"diet":"Veg","goal":"Muscle gain","brand":"Demo Labs","expiry":"11/2028","servings":83},"variantCount":1,
+           "options":{"Size":"250 g"}}],
  "total":4,"page":1,"pageSize":2}
 ```
 - `description` is HTML the API has already sanitised. Render it as HTML.

@@ -3,6 +3,7 @@ import { unstable_rethrow } from "next/navigation";
 import { brand } from "@/brand";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
+import { cartCount } from "@/lib/cart";
 import { getCategories, getCollections, getSettings } from "@/lib/catalog";
 import "./globals.css";
 
@@ -23,12 +24,22 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: { default: name, template: `%s | ${name}` } };
 }
 
+/** The header's cart count; 0 when the cart can't be read (the page shows any failure). */
+async function count() {
+  try {
+    return await cartCount();
+  } catch (e) {
+    unstable_rethrow(e);
+    return 0;
+  }
+}
+
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const c = await chrome();
+  const [c, n] = await Promise.all([chrome(), count()]);
   return (
     <html lang="en" className={brand.font.variable}>
       <body>
-        <Header name={c.name} categories={c.categories} flatShipping={c.flatShipping} freeShippingOver={c.freeShippingOver} />
+        <Header name={c.name} categories={c.categories} flatShipping={c.flatShipping} freeShippingOver={c.freeShippingOver} count={n} />
         <main>{children}</main>
         <Footer name={c.name} gstin={c.gstin} categories={c.categories} collections={c.collections} />
       </body>

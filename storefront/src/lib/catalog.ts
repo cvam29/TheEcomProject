@@ -10,12 +10,16 @@ export type Category = components["schemas"]["StoreCategory"];
 export type Collection = components["schemas"]["StoreCollection"];
 /** GET /store/attributes (untyped in the OpenAPI document). */
 export type AttributeDef = { key: string; label: string; kind: string; options: string[] };
-export type ProductItem = Omit<components["schemas"]["StoreProductItem"], "priceFrom" | "compareAtPrice" | "variantCount" | "attributes"> & {
+export type ProductItem = Omit<components["schemas"]["StoreProductItem"], "priceFrom" | "compareAtPrice" | "variantCount" | "attributes" | "options"> & {
   priceFrom: number | null;
   compareAtPrice: number | null;
   variantCount: number;
   attributes: Record<string, unknown>;
+  /** The options of the variant priceFrom comes from (the cheapest); {} without variants. */
+  options: Record<string, string>;
 };
+/** GET /store/states: India's states and union territories by GST code. */
+export type State = components["schemas"]["StateItem"];
 export type ProductPage = { items: ProductItem[]; total: number; page: number; pageSize: number };
 /** GET /store/products/{slug} (untyped in the OpenAPI document). */
 export type Product = {
@@ -106,6 +110,8 @@ export const getSettings = cached("settings", async (c) => {
   return { ...s, flatShipping: Number(s.flatShipping), freeShippingOver: Number(s.freeShippingOver) } satisfies Settings;
 });
 
+export const getStates = cached("states", async (c) => ok<State[]>(await c.GET("/store/states")));
+
 export const getCategories = cached("categories", async (c) => ok<Category[]>(await c.GET("/store/categories")));
 
 /** Active collections, ordered by name. */
@@ -130,6 +136,7 @@ export const getProducts = cached("products", async (c, q: ProductQuery) => {
       compareAtPrice: p.compareAtPrice === null ? null : Number(p.compareAtPrice),
       variantCount: Number(p.variantCount),
       attributes: p.attributes as Record<string, unknown>,
+      options: (p.options ?? {}) as Record<string, string>,
     })),
     total: Number(page.total),
     page: Number(page.page),

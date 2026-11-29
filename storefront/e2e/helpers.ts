@@ -1,5 +1,6 @@
+import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
-import type { Browser } from "@playwright/test";
+import { expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
 
 // The storefront's isolated e2e stack (see playwright.config.ts and compose.ports.yml). Never ecom-e2e or the dev stack.
 export const ROOT = resolve(__dirname, "../..");
@@ -34,3 +35,40 @@ export async function ownerApi<T = unknown>(path: string, body?: unknown, method
 
 /** A context with JavaScript off, at phone width unless told otherwise. */
 export const noJs = (browser: Browser, viewport = { width: 390, height: 844 }) => browser.newContext({ javaScriptEnabled: false, viewport });
+
+/** The header's cart count. */
+export const cartCount = (page: Page) => page.getByRole("banner").locator(".count");
+
+/** Opens a product page and presses Add to cart; resolves once the page is back with the "Added to cart" notice. */
+export async function addToCart(page: Page, path: string) {
+  await page.goto(path);
+  await page.locator("form.buy").getByRole("button", { name: "Add to cart" }).click();
+  await expect(page).toHaveURL(/[?&]added=1$/);
+}
+
+/** The guest cart's {id, token} from the httpOnly sf_cart cookie. */
+export async function cartRef(context: BrowserContext): Promise<{ id: string; token: string }> {
+  const cookie = (await context.cookies()).find((c) => c.name === "sf_cart");
+  if (!cookie) throw new Error("no sf_cart cookie");
+  return JSON.parse(decodeURIComponent(cookie.value));
+}
+
+/** A guest cart call straight to the API (as the storefront would make it), for set-up. */
+export async function cartApi(ref: { id: string; token: string }, method: string, path: string, body?: unknown) {
+  const res = await fetch(`${API_URL}/store/carts/${ref.id}${path}`, {
+    method,
+    headers: { "Content-Type": "application/json", "X-Api-Key": API_KEY, "X-Cart-Token": ref.token },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${await res.text()}`);
+  return res.json();
+}
+
+/** Recreates the e2e API with another free-delivery threshold (compose.ports.yml reads SF_FREE_SHIPPING_OVER). */
+export function recreateApiWithFreeShippingOver(value: number) {
+  execFileSync("docker", [...COMPOSE, "up", "-d", "--no-deps", "--wait", "api"], {
+    cwd: ROOT,
+    stdio: "inherit",
+    env: { ...process.env, SF_FREE_SHIPPING_OVER: String(value) },
+  });
+}

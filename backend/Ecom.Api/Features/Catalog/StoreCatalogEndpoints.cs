@@ -8,7 +8,8 @@ namespace Ecom.Api.Features.Catalog;
 public record StoreCategory(Guid Id, string Name, string Slug, string? Description, string? ImageUrl, List<StoreCategory> Children);
 public record StoreCollection(string Name, string Slug, string? Description, string? ImageUrl);
 public record StoreAttributeDef(string Key, string Label, AttributeKind Kind, string[] Options);
-public record StoreProductItem(Guid Id, string Slug, string Name, string? Image, decimal? PriceFrom, decimal? CompareAtPrice, string Availability, JsonObject Attributes, int VariantCount);
+public record StoreProductItem(Guid Id, string Slug, string Name, string? Image, decimal? PriceFrom, decimal? CompareAtPrice, string Availability, JsonObject Attributes, int VariantCount,
+    JsonObject Options);
 public record StoreAttributeValue(string Key, string Label, JsonNode? Value);
 public record StoreVariant(Guid Id, string Name, JsonObject Options, decimal Price, decimal? CompareAtPrice, string Availability);
 public record StoreCategoryRef(string Name, string Slug);
@@ -104,9 +105,10 @@ public static class StoreCatalogEndpoints
             var publicKeys = types.ToDictionary(t => t.Id, t => t.Attributes.Where(a => a.IsPublic).Select(a => a.Key).ToHashSet());
             return Results.Ok(new Paged<StoreProductItem>(rows.Select(p =>
             {
-                var cheapest = p.Variants.OrderBy(v => v.Price).FirstOrDefault();
+                // Options are the cheapest variant's (the one priceFrom comes from), so a card can show its flavour colour.
+                var cheapest = p.Variants.OrderBy(v => v.Price).ThenBy(v => v.SortOrder).FirstOrDefault();
                 return new StoreProductItem(p.Id, p.Slug, p.Name, p.Images.FirstOrDefault(), cheapest?.Price, cheapest?.CompareAtPrice,
-                    Availability(p.Variants), PublicOnly(p, publicKeys), p.Variants.Count);
+                    Availability(p.Variants), PublicOnly(p, publicKeys), p.Variants.Count, cheapest?.Options.DeepClone().AsObject() ?? []);
             }).ToList(), total, pg, size));
         }).Produces<Paged<StoreProductItem>>();
 
