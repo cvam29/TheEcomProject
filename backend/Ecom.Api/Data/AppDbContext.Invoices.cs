@@ -15,6 +15,10 @@ public partial class AppDbContext
             e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.Number).HasMaxLength(16);
             e.Property(x => x.FinancialYear).HasMaxLength(5);
+            e.Property(x => x.SupplierLegalName).HasMaxLength(200);
+            e.Property(x => x.SupplierAddress).HasMaxLength(500);
+            e.Property(x => x.SupplierGstin).HasMaxLength(15);
+            e.Property(x => x.SupplierStateCode).HasMaxLength(2);
             foreach (var p in new[] { nameof(Invoice.TaxableTotal), nameof(Invoice.CgstTotal), nameof(Invoice.SgstTotal), nameof(Invoice.IgstTotal), nameof(Invoice.Total) })
                 e.Property(p).HasColumnType("numeric(12,2)");
             e.HasIndex(x => x.Number).IsUnique();

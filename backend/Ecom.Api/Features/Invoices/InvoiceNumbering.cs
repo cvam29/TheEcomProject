@@ -38,6 +38,8 @@ public static class InvoiceNumbering
             OrderId = o.Id, Kind = kind, Number = await NextAsync(db, date, tax.InvoicePrefix), InvoiceDate = date,
             FinancialYear = IndiaTime.FinancialYear(date), TaxableTotal = o.TaxableTotal, CgstTotal = o.CgstTotal, SgstTotal = o.SgstTotal,
             IgstTotal = o.IgstTotal, Total = o.Total, CreatedAt = now,
+            SupplierLegalName = store.LegalName ?? store.Name, SupplierAddress = store.Address, SupplierGstin = store.Gstin,
+            SupplierStateCode = store.StateCode,
         };
         db.Invoices.Add(invoice);
         OrderEvents.Add(db, o, OrderEventKind.Invoice,

@@ -248,7 +248,9 @@ public static class AdminOrderEndpoints
             await db.SaveChangesAsync();
             if (tx is not null) await tx.CommitAsync(); // a 409 below leaves tx uncommitted: disposed = rolled back
         }
-        catch (DbUpdateConcurrencyException)
+        catch (Exception ex) when (ex is DbUpdateConcurrencyException
+            // a racing ship can also lose on the one-invoice-per-order index first; same race, same answer
+            || ex.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_Invoices_OrderId" })
         {
             return Problems.Conflict("concurrency", "Someone else changed this order at the same time. Reload it and try again.");
         }

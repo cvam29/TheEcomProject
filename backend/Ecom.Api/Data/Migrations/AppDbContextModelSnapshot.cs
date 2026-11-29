@@ -401,6 +401,23 @@ namespace Ecom.Api.Data.Migrations
                     b.Property<decimal>("SgstTotal")
                         .HasColumnType("numeric(12,2)");
 
+                    b.Property<string>("SupplierAddress")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("SupplierGstin")
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)");
+
+                    b.Property<string>("SupplierLegalName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("SupplierStateCode")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)");
+
                     b.Property<decimal>("TaxableTotal")
                         .HasColumnType("numeric(12,2)");
 

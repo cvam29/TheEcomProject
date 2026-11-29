@@ -111,7 +111,9 @@ public class InvoiceTests(ApiFactory f)
             await Mgmt.Is(await Mgmt.SetStatus(c, n, "Confirmed"), HttpStatusCode.OK);
             var results = await Task.WhenAll(Mgmt.SetStatus(c, n, "Shipped"), Mgmt.SetStatus(c, n, "Shipped"));
             Assert.Single(results, r => r.StatusCode == HttpStatusCode.OK);
-            Assert.Single(results, r => r.StatusCode == HttpStatusCode.Conflict);
+            var loser = Assert.Single(results, r => r.StatusCode == HttpStatusCode.Conflict);
+            // Lost the xmin race ("concurrency") or loaded after the winner committed ("invalid_transition"); never "duplicate".
+            Assert.Contains((await loser.Json()).Str("code"), new[] { "concurrency", "invalid_transition" });
             Assert.Equal(1, await Invoices(n));
         }
     }
@@ -171,6 +173,12 @@ public class InvoiceTests(ApiFactory f)
         Assert.Equal(totals.Dec("sgst"), lines.Sum(l => l.Dec("sgst")));
         Assert.Equal(totals.Dec("total"), totals.Dec("taxable") + totals.Dec("cgst") + totals.Dec("sgst") + totals.Dec("igst"));
         Assert.Equal(placed.Dec("total"), d.GetProperty("payment").Dec("balanceDue"));
+
+        var vo = await v.ClientAs("owner@demo.local");
+        await Mgmt.Ship(vo, n);
+        var text = PdfText(await Pdf(await vo.GetAsync($"/admin/orders/{n}/invoice.pdf"), InvoiceNumber(await Doc(vo, n))));
+        Assert.Contains("Shipping" + InvoiceDocument.ShippingSac, text); // description then SAC, on the shipping row
+        Assert.Contains(Squash("₹49.99"), text);
     }
 
     [Fact]
@@ -229,6 +237,39 @@ public class InvoiceTests(ApiFactory f)
         Assert.DoesNotContain("SGST", text);
     }
 
+    /// <summary>Review M8.5b #1: an issued invoice is a fixed legal document; later store-config changes never alter it.</summary>
+    [Fact]
+    public async Task IssuedInvoice_StoreConfigChanged_KeepsSupplierAndSplit()
+    {
+        var (n, _) = await NewOrder(state: "29", buyerGstin: BuyerIntra);
+        await Mgmt.Ship(await Mgmt.Owner(f), n);
+
+        await using var moved = f.Variant(new Dictionary<string, string?>
+        {
+            ["Store:LegalName"] = "Renamed Traders LLP", ["Store:Address"] = "5 Marine Drive, Mumbai 400002",
+            ["Store:Gstin"] = "27ABCDE1234F1Z5", ["Store:StateCode"] = "27",
+        });
+        var c = await moved.ClientAs("owner@demo.local");
+        var d = await Doc(c, n);
+        var supplier = d.GetProperty("supplier");
+        Assert.Equal("Demo Store Private Limited", supplier.Str("name"));
+        Assert.Equal("12 MG Road, Bengaluru, Karnataka 560001", supplier.Str("address"));
+        Assert.Equal("29ABCDE1234F1Z5", supplier.Str("gstin"));
+        Assert.Equal("29", supplier.GetProperty("state").Str("code"));
+        Assert.True(d.GetProperty("intraState").GetBoolean());
+
+        var text = PdfText(await Pdf(await c.GetAsync($"/admin/orders/{n}/invoice.pdf"), InvoiceNumber(d)));
+        foreach (var s in new[] { "Demo Store Private Limited", "29ABCDE1234F1Z5", "CGST", "SGST", "₹90.00" }) Assert.Contains(Squash(s), text);
+        Assert.DoesNotContain("IGST", text);
+        Assert.DoesNotContain("Renamed", text);
+
+        // A preview still follows the live config.
+        var (fresh, _) = await NewOrder(state: "29");
+        var p = await Doc(c, fresh);
+        Assert.Equal("Renamed Traders LLP", p.GetProperty("supplier").Str("name"));
+        Assert.False(p.GetProperty("intraState").GetBoolean());
+    }
+
     [Fact]
     public async Task GuestInvoicePdf_WrongToken_404()
     {
@@ -260,10 +301,16 @@ public class InvoiceTests(ApiFactory f)
     [Fact]
     public async Task NoGstinStore_IssuesReceipt()
     {
-        await using var v = f.Variant(new Dictionary<string, string?> { ["Store:Gstin"] = "" });
+        await using var v = f.Variant(new Dictionary<string, string?>
+        {
+            ["Store:Gstin"] = "", ["Store:FlatShipping"] = "50", ["Store:FreeShippingOver"] = "0",
+        });
         var (n, _) = await NewOrder(via: v);
         var c = await v.ClientAs("owner@demo.local");
-        Assert.Equal("Receipt", (await Doc(c, n)).Str("kind"));
+        var preview = await Doc(c, n);
+        Assert.Equal("Receipt", preview.Str("kind"));
+        Assert.Equal(2, preview.GetProperty("lines").GetArrayLength()); // goods + shipping
+        Assert.All(preview.GetProperty("lines").EnumerateArray(), l => Assert.Equal(0m, l.Dec("rate")));
         await Mgmt.Ship(c, n);
         var d = await Doc(c, n);
         Assert.Equal("Receipt", d.Str("kind"));
@@ -271,7 +318,7 @@ public class InvoiceTests(ApiFactory f)
         Assert.Equal(1, await Invoices(n));
         var text = PdfText(await Pdf(await c.GetAsync($"/admin/orders/{n}/invoice.pdf"), InvoiceNumber(d)));
         Assert.Contains("Receipt", text);
-        Assert.Contains(Squash("₹1,180.00"), text);
+        Assert.Contains(Squash("₹1,230.00"), text);
         Assert.DoesNotContain("Taxinvoice", text);
         Assert.DoesNotContain("GST", text);
     }
