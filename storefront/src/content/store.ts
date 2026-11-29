@@ -14,6 +14,8 @@ export const store = {
   },
   /** The "Shop by …" links on the home page: one per option of this filterable attribute. */
   shopBy: { attribute: "goal", title: "Shop by goal" },
+  /** The product page: the attributes in the line under its name (in order), and the label panel's closing line. */
+  product: { byline: ["brand", "diet"], labelFoot: "Check the pack for the full ingredient list" },
   /** Words for the whole catalogue: "Shop all supplements", the search box. */
   words: { all: "All supplements", shopAll: "Shop all supplements", search: "Search supplements" },
   /** The variant option that tints product tiles, and the colour for each of its values. */

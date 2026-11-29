@@ -1,0 +1,207 @@
+import { Fragment, type CSSProperties } from "react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound, unstable_rethrow } from "next/navigation";
+import { Minus, Plus } from "lucide-react";
+import { Failure } from "@/components/failure";
+import { categoryHref } from "@/components/header";
+import { LabelPanel } from "@/components/label-panel";
+import { Mark } from "@/components/mark";
+import { PageEnter } from "@/components/motion/page-enter";
+import { Tint } from "@/components/motion/tint";
+import { Price } from "@/components/price";
+import { ProductCard } from "@/components/product-card";
+import { ProductImage } from "@/components/product-image";
+import { failureView } from "@/lib/api";
+import { getProduct, getProducts, getSettings, type Settings } from "@/lib/catalog";
+import { inr } from "@/lib/money";
+import { optionGroups, resolveVariant, type Variant } from "@/lib/variants";
+import { markFor, store, tintFor } from "@/content/store";
+
+const AVAILABILITY: Record<string, [string, string]> = {
+  InStock: ["In stock", ""],
+  Low: ["Only a few left", "warn"],
+  OutOfStock: ["Out of stock", "off"],
+};
+
+/** The variant whose options are exactly these. */
+const exact = (variants: Variant[], options: Record<string, string>) =>
+  variants.find((v) => Object.entries(v.options).every(([k, value]) => options[k] === value));
+
+/** The delivery line, with the home page's rules for no shipping charge and no free-delivery threshold. */
+const deliveryTerms = ({ flatShipping, freeShippingOver }: Settings) =>
+  flatShipping > 0
+    ? freeShippingOver > 0
+      ? `Delivery ${inr(flatShipping)}, free on orders over ${inr(freeShippingOver)}`
+      : `Delivery ${inr(flatShipping)} on every order`
+    : "Free delivery on every order";
+
+export async function generateMetadata({ params }: PageProps<"/products/[slug]">): Promise<Metadata> {
+  try {
+    const product = await getProduct((await params).slug);
+    return product ? { title: product.name } : {};
+  } catch (e) {
+    unstable_rethrow(e);
+    return {};
+  }
+}
+
+/**
+ * Spec §7.1 product. The chosen variant lives in the URL (`?Size=1 kg&Flavour=Mango`), so every option is a plain
+ * link to a real variant and the page works without JavaScript.
+ */
+export default async function ProductPage({ params, searchParams }: PageProps<"/products/[slug]">) {
+  const [{ slug }, sp] = await Promise.all([params, searchParams]);
+  let data;
+  try {
+    const [product, settings] = await Promise.all([getProduct(slug), getSettings()]);
+    const inCategory = product ? (await getProducts({ category: product.category.slug, attrs: {} })).items : [];
+    data = { product, settings, more: inCategory.filter((p) => p.slug !== slug).slice(0, 4) };
+  } catch (e) {
+    unstable_rethrow(e);
+    return <Failure view={failureView(e)} retry={`/products/${encodeURIComponent(slug)}`} />;
+  }
+  const { product, settings, more } = data;
+  if (!product) notFound();
+
+  const { variants } = product;
+  const groups = optionGroups(variants);
+  // Only option names count as a selection; the first value of each.
+  const selection: Record<string, string> = {};
+  for (const { name } of groups) {
+    const value = [sp[name] ?? []].flat()[0];
+    if (value) selection[name] = value;
+  }
+  const variant: Variant | undefined =
+    variants.length === 0
+      ? undefined
+      : Object.keys(selection).length === 0
+        ? (variants.find((v) => v.availability !== "OutOfStock") ?? variants[0])
+        : resolveVariant(variants, selection);
+  const [availability, tone] = AVAILABILITY[variant?.availability ?? "OutOfStock"] ?? AVAILABILITY.OutOfStock;
+  const out = !variant || variant.availability === "OutOfStock";
+  // The mock-up's rule: a single option with a single value is no choice, so no picker.
+  const picker = variant && !(groups.length === 1 && groups[0].values.length < 2) ? groups : [];
+  const href = (options: Record<string, string>) => `/products/${encodeURIComponent(product.slug)}?${new URLSearchParams(options)}`;
+  const byline = store.product.byline.flatMap((key) => product.attributes.filter((a) => a.key === key));
+
+  return (
+    <PageEnter className="wrap stack">
+      <p className="small">
+        <Link href={categoryHref(product.category.slug)}>{product.category.name}</Link>
+      </p>
+
+      <div className="pdp">
+        <Tint colour={tintFor(variant?.options)} className="gallery">
+          <ProductImage image={product.images[0]} name={product.name} />
+        </Tint>
+        <div className="stack">
+          <div className="stack tight">
+            <h1 className="page-t">{product.name}</h1>
+            {byline.length > 0 && (
+              <p className="muted">
+                {byline.map((a, i) => {
+                  const value = String(a.value ?? "");
+                  const mark = markFor(a.key, a.value);
+                  return (
+                    <Fragment key={a.key}>
+                      {i > 0 && ", "}
+                      {mark ? <Mark kind={mark}>{value}</Mark> : value}
+                    </Fragment>
+                  );
+                })}
+              </p>
+            )}
+          </div>
+          {variant && (
+            <>
+              <p style={{ fontSize: "1.5rem" }}>
+                <Price price={variant.price} compareAtPrice={variant.compareAtPrice} count />
+              </p>
+              <p className="small muted" style={{ marginTop: -12 }}>
+                Price includes GST
+              </p>
+            </>
+          )}
+          {variant &&
+            picker.map(({ name, values }) => (
+              <div key={name} className="stack tight">
+                <span className="lbl">
+                  {name}: {variant.options[name] ?? ""}
+                </span>
+                <div className="opts">
+                  {values.map((value) => {
+                    const want = { ...variant.options, [name]: value };
+                    const match = exact(variants, want);
+                    return (
+                      <Link
+                        key={value}
+                        className={!match || match.availability === "OutOfStock" ? "opt na" : "opt"}
+                        // Always a real variant: a combination that doesn't exist falls back to one with this value.
+                        href={href(resolveVariant(variants, want, name).options)}
+                        scroll={false}
+                        aria-current={variant.options[name] === value ? "true" : undefined}
+                      >
+                        {name === store.tintOption && <i className="sw" style={{ "--c": tintFor({ [name]: value }) } as CSSProperties} />}
+                        {value}
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          <p>
+            <span className={`dot ${tone}`}>{availability}</span>
+          </p>
+          {/* Add to cart arrives with the cart (SF2). With no action, a submit reloads this variant. */}
+          <form className="buy">
+            <div className="qty" role="group" aria-label="Quantity">
+              <button type="button" aria-label="One fewer">
+                <Minus className="ico" aria-hidden="true" />
+              </button>
+              <span>1</span>
+              <button type="button" aria-label="One more">
+                <Plus className="ico" aria-hidden="true" />
+              </button>
+            </div>
+            {variant && Object.entries(variant.options).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+            {out ? (
+              <button className="btn" type="button" disabled>
+                Out of stock
+              </button>
+            ) : (
+              <button className="btn" type="submit">
+                Add to cart
+              </button>
+            )}
+          </form>
+          <ul className="terms">
+            <li>{deliveryTerms(settings)}</li>
+            {settings.paymentMethods.includes("COD") && <li>Cash on delivery available</li>}
+            {settings.gstin && <li>GST invoice with every order</li>}
+          </ul>
+        </div>
+      </div>
+
+      <section className="pdp">
+        <div className="stack">
+          <h2>About this product</h2>
+          {/* The API sanitises descriptions when they are saved (DescriptionSanitizer). */}
+          <div className="prose" dangerouslySetInnerHTML={{ __html: product.description }} />
+        </div>
+        <LabelPanel attributes={product.attributes} foot={store.product.labelFoot} />
+      </section>
+
+      {more.length > 0 && (
+        <section className="stack" aria-labelledby="more">
+          <h2 id="more">More in {product.category.name}</h2>
+          <div className="grid four">
+            {more.map((p) => (
+              <ProductCard key={p.id} item={p} />
+            ))}
+          </div>
+        </section>
+      )}
+    </PageEnter>
+  );
+}

@@ -4,13 +4,49 @@ import { join, resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { COMPOSE, noJs, ownerApi, ROOT, storeApi } from "./helpers";
 
-// SF1a: the app foundation and the home page. The listing and product tests arrive with SF1b.
+// SF1: browse. SF1a built the app foundation and the home page; SF1b the listing (/products) and the product page.
 // Runs with one worker, phone project first (playwright.config.ts): the first test here must make the build's first
-// catalog calls, and the last one changes shared data.
+// catalog calls, and the last one changes shared data. Products made here (Vitamins, ₹999, no goal) get a unique slug
+// per project and stay in the catalog, so listing counts are only asserted for filtered views.
 
 const HEADLINE = "Read the label before you buy";
 const only = (project: string) => test.skip(test.info().project.name !== project, `${project} project only`);
 const wordmark = (page: Page) => page.getByRole("banner").getByRole("link", { name: "Demo Store", exact: true });
+const h1 = (page: Page) => page.getByRole("heading", { level: 1 });
+/** The listing's "<n> products" line under its title. */
+const count = (page: Page) => page.locator(".page-t + p");
+const names = async (page: Page) => (await page.locator(".grid .pcard .name").allTextContents()).sort();
+/** Opens "Filter and sort" where it is a closed <details> (phone widths); on desktop the form always shows. */
+async function openFilters(page: Page) {
+  const details = page.locator("details.filters");
+  if ((await details.locator("> summary").isVisible()) && !(await details.evaluate((d) => (d as HTMLDetailsElement).open)))
+    await details.locator("> summary").click();
+}
+/** The product page's top block: gallery, price, picker, availability, buy row. */
+const top = (page: Page) => page.locator("div.pdp");
+
+type Node = { id: string; slug: string; children: Node[] };
+/** An Active Supplement in Vitamins at ₹999 with a unique slug, made through the admin API (no goal, so filtered counts hold). */
+async function createProduct(name: string, attributes: Record<string, unknown> = {}) {
+  const stamp = `${test.info().project.name}-${Date.now()}`;
+  const type = (await ownerApi<{ id: string; name: string }[]>("/admin/product-types")).find((t) => t.name === "Supplement")!;
+  const vitamins = (await ownerApi<Node[]>("/admin/categories")).flatMap((c) => [c, ...c.children]).find((c) => c.slug === "vitamins")!;
+  const slug = `${name.toLowerCase().replace(/\W+/g, "-")}-${stamp}`;
+  await ownerApi("/admin/products", {
+    productTypeId: type.id,
+    categoryId: vitamins.id,
+    name,
+    slug,
+    description: "<p>Made by the storefront e2e tests.</p>",
+    status: "Active",
+    attributes,
+    images: [],
+    hsnCode: "2106",
+    gstRate: 18,
+    variants: [{ sku: `E2E-${stamp}`, options: { Flavour: "Plain" }, price: 999, stock: 10 }],
+  });
+  return { slug };
+}
 
 test("shopper_ip_is_forwarded", async ({ browser }) => {
   only("phone");
@@ -80,6 +116,173 @@ test("unknown_product_slug_is_the_not_found_page", async ({ page }) => {
   await expect(page.getByRole("main").getByRole("link", { name: "Shop all supplements" })).toHaveAttribute("href", "/products");
 });
 
+test("listing_filters_by_attribute_and_category_through_the_url", async ({ page }) => {
+  await page.goto("/products");
+  await expect(h1(page)).toHaveText("All supplements");
+  const all = await count(page).textContent();
+  const phone = test.info().project.name === "phone";
+  const summary = page.locator(".filters > summary");
+  await expect(summary).toBeVisible({ visible: phone });
+
+  await openFilters(page);
+  const muscle = page.locator(".filters").getByRole("checkbox", { name: "Muscle gain" });
+  await muscle.check(); // with JavaScript the form submits itself
+  await expect(page).toHaveURL(/[?&]goal=Muscle\+gain/);
+  await expect(count(page)).toHaveText("4 products");
+  expect(await names(page)).toEqual(["Creatine Monohydrate", "Pea and Rice Protein", "Whey Protein Concentrate", "Whey Protein Isolate"]);
+  const chip = page.getByRole("link", { name: "Remove filter Muscle gain" });
+  await expect(chip).toHaveText("Muscle gain");
+  if (phone) await expect(summary).toHaveText("Filter and sort (1)");
+
+  await chip.click();
+  await expect(page).not.toHaveURL(/goal=/);
+  await expect(count(page)).toHaveText(all!);
+  await expect(muscle).not.toBeChecked(); // the form follows the URL
+  await expect(page.locator(".chips")).toHaveCount(0);
+
+  await openFilters(page);
+  const whey = page.locator(".filters").getByRole("link", { name: "Whey protein", exact: true });
+  await expect(whey).toHaveAttribute("href", "/products?category=whey-protein");
+  await whey.click();
+  await expect(page).toHaveURL(/\/products\?category=whey-protein$/);
+  await expect(h1(page)).toHaveText("Whey protein");
+  await expect(whey).toHaveAttribute("aria-current", "page");
+});
+
+test("listing_price_and_sort_params_reach_the_api", async ({ page }) => {
+  await page.goto("/products?sort=price_asc");
+  await expect(page.locator(".grid .pcard .name").first()).toHaveText("Daily Multivitamin");
+  await expect(page.locator('select[name="sort"]')).toHaveValue("price_asc");
+
+  await page.goto("/products?minPrice=800&maxPrice=900");
+  await expect(count(page)).toHaveText("2 products");
+  expect(await names(page)).toEqual(["Creatine Monohydrate", "Fish Oil Omega-3"]);
+  await expect(page.getByRole("link", { name: "Remove filter From ₹800" })).toHaveText("From ₹800");
+  await expect(page.getByRole("link", { name: "Remove filter Up to ₹900" })).toHaveText("Up to ₹900");
+  await expect(page.locator('input[name="minPrice"]')).toHaveValue("800");
+  await expect(page.locator('input[name="maxPrice"]')).toHaveValue("900");
+  await expect(page.locator(".chips").getByRole("link", { name: "Clear all" })).toHaveAttribute("href", "/products");
+  await expect(page.getByRole("main")).toContainText("Showing 1 to 2 of 2");
+});
+
+test("listing_search_no_results_shows_the_empty_state", async ({ page }) => {
+  await page.goto("/products?q=zinc");
+  await expect(h1(page)).toHaveText("Results for “zinc”");
+  await expect(count(page)).toHaveText("0 products");
+  const notice = page.locator(".notice");
+  await expect(notice.locator("b")).toHaveText("Nothing matches these filters");
+  await expect(notice.getByRole("link", { name: "see all supplements" })).toHaveAttribute("href", "/products");
+  await expect(page.locator('input[type="hidden"][name="q"]')).toHaveValue("zinc"); // a filter keeps the search
+});
+
+test("listing_unknown_filter_key_is_ignored_not_an_error", async ({ page }) => {
+  await page.goto("/products");
+  const all = await count(page).textContent();
+  for (const url of [
+    "/products?nope=1",
+    "/products?brand=Demo+Labs&goal=&sort=bogus&minPrice=abc&page=-3",
+    // numbers the API can't bind (int32 overflow, exponent form) are dropped too, not sent for a 400
+    "/products?page=3000000000&minPrice=1e30&maxPrice=0.0000001",
+    "/products?page=1e21",
+  ]) {
+    const res = await page.goto(url);
+    expect(res?.status(), url).toBe(200);
+    await expect(h1(page)).toHaveText("All supplements");
+    await expect(page.locator(".chips")).toHaveCount(0);
+    await expect(count(page)).toHaveText(all!);
+  }
+  // a page past the last one keeps the count, has no 'Nothing matches' notice and links back to the last page
+  await page.goto("/products?page=9");
+  await expect(count(page)).toHaveText(all!);
+  await expect(page.locator(".notice")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Previous", exact: true })).toHaveAttribute("href", "/products");
+});
+
+test("product_option_links_change_url_price_and_image_tint", async ({ page }) => {
+  await page.goto("/products/whey-protein-isolate");
+  await expect(h1(page)).toHaveText("Whey Protein Isolate");
+  const price = top(page).locator(".price").first();
+  const gallery = page.locator(".gallery");
+  const opt = (name: string) => top(page).locator(".opts").getByRole("link", { name, exact: true });
+  await expect(price).toContainText("₹3,499");
+  await expect(price.locator(".was")).toHaveText("₹3,999");
+  await expect(price.locator(".save")).toHaveText("Save ₹500");
+  await expect(gallery).toHaveAttribute("data-tint", "#6b3f2a");
+  await expect(opt("Chocolate")).toHaveAttribute("aria-current", "true");
+  await expect(opt("1 kg")).toHaveAttribute("aria-current", "true");
+  await expect(opt("Mango")).not.toHaveAttribute("aria-current");
+
+  await gallery.evaluate((el) => el.setAttribute("data-kept", "1"));
+  await opt("Mango").click();
+  await expect(page).toHaveURL(/\?Size=1\+kg&Flavour=Mango$/);
+  await expect(gallery).toHaveAttribute("data-tint", "#f2a20c");
+  // The page stays mounted across option links, so the tile and the price change from their old values.
+  await expect(gallery).toHaveAttribute("data-kept", "1");
+
+  await opt("Chocolate").click();
+  await expect(gallery).toHaveAttribute("data-tint", "#6b3f2a");
+  await opt("2 kg").click();
+  await expect(page).toHaveURL(/\?Size=2\+kg&Flavour=Chocolate$/);
+  await expect(price).toContainText("₹6,499");
+  await expect(price.locator(".was")).toHaveCount(0);
+
+  await page.goto("/products/whey-protein-isolate?Size=1+kg&Flavour=Kesar+pista");
+  await expect(opt("2 kg")).toHaveAttribute("href", /\?Size=2\+kg&Flavour=Chocolate$/); // 2 kg Kesar pista doesn't exist
+  await expect(top(page).locator(".lbl", { hasText: "Flavour" })).toHaveText("Flavour: Kesar pista");
+});
+
+test("product_out_of_stock_variant_disables_add_to_cart", async ({ page }) => {
+  const buy = top(page).locator("form.buy");
+  await page.goto("/products/whey-protein-isolate?Size=2+kg&Flavour=Mango");
+  await expect(top(page).locator(".dot")).toHaveText("Out of stock");
+  await expect(buy.locator(".btn")).toHaveText("Out of stock");
+  await expect(buy.locator(".btn")).toBeDisabled();
+
+  await page.goto("/products/bcaa-recovery");
+  await expect(buy.locator(".btn")).toHaveText("Out of stock");
+  await expect(buy.locator(".btn")).toBeDisabled();
+
+  await page.goto("/products/whey-protein-isolate?Size=1+kg&Flavour=Kesar+pista");
+  await expect(top(page).locator(".dot")).toHaveText("Only a few left");
+
+  await page.goto("/products/whey-protein-isolate");
+  await expect(top(page).locator(".dot")).toHaveText("In stock");
+  await expect(buy.getByRole("button", { name: "Add to cart" })).toBeEnabled();
+});
+
+test("product_label_panel_lists_public_attributes_only", async ({ page }) => {
+  const type = (await ownerApi<{ id: string; name: string }[]>("/admin/product-types")).find((t) => t.name === "Supplement")!;
+  // A private attribute on the type (added once per stack), with a value on a product: never on the page.
+  const { attributes } = await ownerApi<{ attributes: { key: string }[] }>(`/admin/product-types/${type.id}`);
+  if (!attributes.some((a) => a.key === "batch_code"))
+    await ownerApi(`/admin/product-types/${type.id}/attributes`, { key: "batch_code", label: "Batch code", kind: "Text", isFilterable: false, isPublic: false });
+  const { slug } = await createProduct("Batch Check", { brand: "Demo Labs", diet: "Veg", servings: 10, batch_code: "BATCH-SECRET-42" });
+
+  await page.goto(`/products/${slug}`);
+  await expect(page.locator(".facts dt")).toHaveText(["Brand", "Diet", "Servings"]);
+  expect(await (await page.request.get(`/products/${slug}`)).text()).not.toContain("BATCH-SECRET-42");
+
+  await page.goto("/products/whey-protein-isolate");
+  const facts = page.locator(".facts");
+  await expect(facts.locator("dt")).toHaveText(["Brand", "Goal", "Diet", "Servings", "Expiry"]);
+  await expect(facts.locator("dl > div", { has: page.locator("dt", { hasText: "Diet" }) }).locator('[data-mark="veg"]')).toHaveCount(1);
+  await expect(facts.locator(".foot")).toHaveText("Check the pack for the full ingredient list");
+});
+
+test("product_without_variants_or_images_renders", async ({ page }) => {
+  // The API refuses a product with no variants, so this is the barest one it takes: one variant with an uncoloured
+  // option, no images and no diet (so no mark).
+  const { slug } = await createProduct("Plain Powder");
+  const res = await page.goto(`/products/${slug}`);
+  expect(res?.status()).toBe(200);
+  await expect(h1(page)).toHaveText("Plain Powder");
+  await expect(page.locator(".gallery").getByRole("img", { name: "Plain Powder" })).toBeVisible();
+  await expect(page.locator(".gallery")).toHaveAttribute("data-tint", "#b9bdd0");
+  await expect(page.locator(".pdp [data-mark]")).toHaveCount(0);
+  await expect(page.locator(".opts")).toHaveCount(0);
+  await expect(top(page).locator(".price").first()).toContainText("₹999");
+});
+
 test("no_api_key_in_client_bundles", async ({ request }) => {
   only("phone");
   const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : [join(dir, e.name)]));
@@ -97,43 +300,67 @@ test("no_api_key_in_client_bundles", async ({ request }) => {
 
 test("no_sideways_scroll_and_44px_targets", async ({ page }) => {
   only("phone");
-  for (const width of [375, 768, 1024]) {
-    await page.setViewportSize({ width, height: 900 });
-    await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(HEADLINE);
-    const { scrollWidth, innerWidth, small } = await page.evaluate(() => ({
-      scrollWidth: document.documentElement.scrollWidth,
-      innerWidth: window.innerWidth,
-      small: [...document.querySelectorAll("a, button, input, select, summary")]
-        .map((el) => ({ el, r: el.getBoundingClientRect() }))
-        .filter(({ el, r }) => r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden")
-        .filter(({ r }) => r.width < 44 || r.height < 44)
-        .map(({ el, r }) => `${el.outerHTML.slice(0, 80)} ${Math.round(r.width)}x${Math.round(r.height)}`),
-    }));
-    expect(scrollWidth, `sideways scroll at ${width}`).toBeLessThanOrEqual(innerWidth);
-    expect(small, `targets under 44px at ${width}`).toEqual([]);
-  }
+  for (const width of [375, 768, 1024])
+    for (const path of ["/", "/products", "/products/whey-protein-isolate"]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(path);
+      await expect(h1(page)).toBeVisible();
+      await openFilters(page); // measure the filter form too where it starts folded
+      const { scrollWidth, innerWidth, small } = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+        small: [...document.querySelectorAll("a, button, input, select, summary")]
+          // A checkbox's target is its whole label.
+          .map((el) => (el.matches("input[type=checkbox]") ? (el.closest("label.check") ?? el) : el))
+          .map((el) => ({ el, r: el.getBoundingClientRect() }))
+          .filter(({ el, r }) => r.width > 0 && r.height > 0 && el.checkVisibility() && getComputedStyle(el).visibility !== "hidden")
+          .filter(({ r }) => r.width < 44 || r.height < 44)
+          .map(({ el, r }) => `${el.outerHTML.slice(0, 80)} ${Math.round(r.width)}x${Math.round(r.height)}`),
+      }));
+      expect(scrollWidth, `sideways scroll on ${path} at ${width}`).toBeLessThanOrEqual(innerWidth);
+      expect(small, `targets under 44px on ${path} at ${width}`).toEqual([]);
+      if (path === "/products" && width >= 900) await expect(page.locator(".filters > summary")).toBeHidden();
+    }
 });
 
 test("reduced_motion_shows_the_final_state_at_once", async ({ browser }) => {
   const context = await browser.newContext({ reducedMotion: "reduce", viewport: test.info().project.use.viewport });
   const page = await context.newPage();
+  /** Every page block (and the hero's parts) fully opaque and untransformed at 0, 100 and 300ms. */
+  const settled = async (min: number) => {
+    let at = 0;
+    for (const ms of [0, 100, 300]) {
+      await page.waitForTimeout(ms - at);
+      at = ms;
+      const styles = await page.evaluate(() =>
+        [...document.querySelectorAll("main [data-page] > *, .hero-p svg, .hero-p .facts, .hero-p .facts .bar")].map((el) => {
+          const s = getComputedStyle(el);
+          return `${el.tagName}.${el.getAttribute("class") ?? ""}: ${s.opacity} ${s.transform}`;
+        }),
+      );
+      expect(styles.length).toBeGreaterThanOrEqual(min);
+      expect(styles.filter((s) => !s.endsWith(": 1 none")), `${page.url()} at ${ms}ms`).toEqual([]);
+    }
+  };
   await page.goto("/missing");
   await wordmark(page).click(); // a client-side navigation, which is when blocks would animate in
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(HEADLINE);
-  let at = 0;
-  for (const ms of [0, 100, 300]) {
-    await page.waitForTimeout(ms - at);
-    at = ms;
-    const styles = await page.evaluate(() =>
-      [...document.querySelectorAll("main [data-page] > *, .hero-p svg, .hero-p .facts, .hero-p .facts .bar")].map((el) => {
-        const s = getComputedStyle(el);
-        return `${el.tagName}.${el.getAttribute("class") ?? ""}: ${s.opacity} ${s.transform}`;
-      }),
-    );
-    expect(styles.length).toBeGreaterThan(4);
-    expect(styles.filter((s) => !s.endsWith(": 1 none")), `at ${ms}ms`).toEqual([]);
-  }
+  await expect(h1(page)).toHaveText(HEADLINE);
+  await settled(5);
+
+  await page.getByRole("main").getByRole("link", { name: "Shop all supplements" }).click();
+  await expect(h1(page)).toHaveText("All supplements");
+  await settled(2);
+
+  await page.locator(".pcard", { hasText: "Whey Protein Isolate" }).click();
+  await expect(h1(page)).toHaveText("Whey Protein Isolate");
+  await settled(4);
+
+  await top(page).locator(".opts").getByRole("link", { name: "2 kg" }).click();
+  await expect(top(page).locator(".lbl").first()).toHaveText("Size: 2 kg"); // the new variant is on the page
+  // No retrying from here: the figure and the tile colour must already be final.
+  expect(await top(page).locator(".price").first().textContent()).toContain("₹6,499");
+  const tint = await page.locator(".gallery").evaluate((el) => ({ c: (el as HTMLElement).style.getPropertyValue("--c"), t: el.getAttribute("data-tint") }));
+  expect(tint.c).toBe(tint.t);
   await context.close();
 });
 
@@ -169,6 +396,51 @@ test("home_works_with_javascript_off", async ({ browser }) => {
   const html = await (await page.request.get("/")).text();
   expect(html).not.toMatch(/style="[^"]*opacity:\s*0/);
   await context.close();
+});
+
+test("browse_works_with_javascript_off", async ({ browser }) => {
+  only("phone");
+  const context = await noJs(browser);
+  const page = await context.newPage();
+  await page.goto("/");
+  await page.getByRole("main").getByRole("link", { name: "Shop all supplements" }).click();
+  await expect(page).toHaveURL(/\/products$/);
+  await expect(h1(page)).toHaveText("All supplements");
+
+  await page.locator(".filters > summary").click();
+  await page.locator(".filters").getByRole("checkbox", { name: "Muscle gain" }).check();
+  await expect(page).toHaveURL(/\/products$/); // nothing submits by itself
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page).toHaveURL(/[?&]goal=Muscle\+gain/);
+  await expect(count(page)).toHaveText("4 products");
+
+  await page.locator(".pcard", { hasText: "Whey Protein Isolate" }).click();
+  await expect(h1(page)).toHaveText("Whey Protein Isolate");
+  await top(page).locator(".opts").getByRole("link", { name: "Mango" }).click();
+  await expect(page).toHaveURL(/Flavour=Mango/);
+  await expect(page.locator(".gallery")).toHaveAttribute("data-tint", "#f2a20c");
+
+  // Page elements, not the shapes inside the drawn tub; a disabled button is meant to look faded.
+  for (const url of ["/products?goal=Muscle+gain", "/products/whey-protein-isolate?Size=2+kg&Flavour=Mango"]) {
+    await page.goto(url);
+    const faded = await page.evaluate(() =>
+      [...document.querySelectorAll("main, main *")]
+        .filter((el) => !el.parentElement?.closest("svg") && !el.matches("button:disabled") && parseFloat(getComputedStyle(el).opacity) < 1)
+        .map((el) => el.outerHTML.slice(0, 80)),
+    );
+    expect(faded, url).toEqual([]);
+    expect(await (await page.request.get(url)).text()).not.toMatch(/style="[^"]*opacity:\s*0/);
+  }
+  await context.close();
+
+  // Wide screens show the form in the sidebar without opening anything, even with no JavaScript.
+  const wide = await noJs(browser, { width: 1024, height: 900 });
+  const desk = await wide.newPage();
+  await desk.goto("/products");
+  await expect(desk.locator(".filters > summary")).toBeHidden();
+  await expect(desk.locator(".filters").getByRole("checkbox", { name: "Muscle gain" })).toBeVisible();
+  await expect(desk.getByRole("button", { name: "Apply filters" })).toBeVisible();
+  await wide.close();
 });
 
 test("home_without_collections_shows_newest_products", async ({ page }) => {

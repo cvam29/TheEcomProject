@@ -10,6 +10,7 @@ export const labelLines = (name: string): [string, string] => {
 /**
  * A product's picture on its tinted tile colour (`--c`): the API's photo, or, when there is none, the drawn tub
  * from the mock-up (lid with ridges, a body in the tile colour, a printed label), so a tile is never empty.
+ * Without `tint` it inherits `--c` from its parent (the product page's Tint), so tile and tub change colour together.
  */
 export function ProductImage({
   image,
@@ -21,12 +22,12 @@ export function ProductImage({
   image: string | null | undefined;
   name: string;
   lines?: [string, string];
-  tint: string;
+  tint?: string;
   className?: string;
 }) {
   const shade = useId();
   return (
-    <span className={`pimg ${className}`} style={{ "--c": tint } as CSSProperties}>
+    <span className={`pimg ${className}`} style={tint ? ({ "--c": tint } as CSSProperties) : undefined}>
       {image ? (
         <Image src={image} alt={name} width={600} height={600} sizes="(min-width: 900px) 25vw, 50vw" />
       ) : (
