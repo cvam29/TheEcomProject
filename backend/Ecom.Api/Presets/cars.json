@@ -20,5 +20,64 @@
     { "name": "Sedan", "slug": "sedan" },
     { "name": "SUV", "slug": "suv" }
   ],
-  "products": []
+  "products": [
+    {
+      "type": "Car",
+      "category": "hatchback",
+      "name": "2019 Hatchback, 32,000 km",
+      "slug": "demo-hatchback-2019",
+      "description": "<p>Single-owner hatchback, full service history.</p>",
+      "hsnCode": "8703",
+      "gstRate": 18,
+      "attributes": {
+        "make": "Demo",
+        "model": "Hatch",
+        "year": 2019,
+        "km_driven": 32000,
+        "fuel": "Petrol",
+        "transmission": "Manual",
+        "owners": 1,
+        "registration_state": "KA",
+        "vin": "DEMOVIN0000000001"
+      },
+      "variants": [
+        {
+          "sku": "CAR-HATCH-2019",
+          "name": "Unit",
+          "options": {},
+          "price": 525000,
+          "stock": 1
+        }
+      ]
+    },
+    {
+      "type": "Car",
+      "category": "suv",
+      "name": "2021 SUV, 18,000 km",
+      "slug": "demo-suv-2021",
+      "description": "<p>Low-mileage <strong>SUV</strong>.</p>",
+      "hsnCode": "8703",
+      "gstRate": 18,
+      "attributes": {
+        "make": "Demo",
+        "model": "Trail",
+        "year": 2021,
+        "km_driven": 18000,
+        "fuel": "Diesel",
+        "transmission": "Automatic",
+        "owners": 1,
+        "registration_state": "MH",
+        "vin": "DEMOVIN0000000002"
+      },
+      "variants": [
+        {
+          "sku": "CAR-SUV-2021",
+          "name": "Unit",
+          "options": {},
+          "price": 1450000,
+          "stock": 1
+        }
+      ]
+    }
+  ]
 }

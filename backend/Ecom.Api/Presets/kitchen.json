@@ -16,5 +16,67 @@
     { "name": "Plates and Bowls", "slug": "plates-and-bowls" },
     { "name": "Mugs and Cups", "slug": "mugs-and-cups" }
   ],
-  "products": []
+  "products": [
+    {
+      "type": "Crockery",
+      "category": "dinner-sets",
+      "name": "Stoneware Dinner Set (24 pc)",
+      "slug": "stoneware-dinner-set-24",
+      "description": "<p>Service for six in <strong>stoneware</strong>.</p>",
+      "hsnCode": "6911",
+      "gstRate": 18,
+      "attributes": {
+        "material": "Stoneware",
+        "piece_count": 24,
+        "dishwasher_safe": true,
+        "microwave_safe": true,
+        "color": "White"
+      },
+      "variants": [
+        {
+          "sku": "DS-24-WHT",
+          "name": "White",
+          "options": {
+            "Colour": "White"
+          },
+          "price": 4999,
+          "stock": 8
+        },
+        {
+          "sku": "DS-24-BLU",
+          "name": "Blue",
+          "options": {
+            "Colour": "Blue"
+          },
+          "price": 5299,
+          "stock": 5
+        }
+      ]
+    },
+    {
+      "type": "Crockery",
+      "category": "mugs-and-cups",
+      "name": "Ceramic Mug Set (6 pc)",
+      "slug": "ceramic-mug-set-6",
+      "description": "<p>Six everyday mugs.</p>",
+      "hsnCode": "6911",
+      "gstRate": 18,
+      "attributes": {
+        "material": "Ceramic",
+        "piece_count": 6,
+        "dishwasher_safe": true,
+        "microwave_safe": true,
+        "color": "Assorted"
+      },
+      "variants": [
+        {
+          "sku": "MUG-6",
+          "name": "Set of 6",
+          "options": {},
+          "price": 899,
+          "stock": 40
+        }
+      ]
+    }
+  ]
 }

@@ -72,6 +72,7 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseEnvironment("Test"); // migrates + seeds on startup, like Development
         builder.UseSetting("ConnectionStrings:Db", _pg.GetConnectionString());
         builder.UseSetting("Blob:ConnectionString", _blob.GetConnectionString());
+        builder.UseSetting("Blob:PublicBaseUrl", new Azure.Storage.Blobs.BlobServiceClient(_blob.GetConnectionString()).Uri.ToString().TrimEnd('/')); // browser-reachable base, like compose
         foreach (var (k, v) in _settings) builder.UseSetting(k, v);
     }
 

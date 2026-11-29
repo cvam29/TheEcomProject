@@ -4,8 +4,12 @@ using Ecom.Api.Data;
 using Ecom.Api.Data.Seed;
 using Ecom.Api.Features.Catalog;
 using Ecom.Api.Features.Staff;
+using Ecom.Api.Features.Uploads;
+using Azure.Storage.Blobs;
 using Ecom.Api.Features.StoreSettings;
 using Microsoft.EntityFrameworkCore;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -24,7 +28,37 @@ builder.Services.AddOptions<StoreOptions>().Bind(builder.Configuration.GetSectio
         o.PaymentMethods = csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     if (string.IsNullOrWhiteSpace(o.Gstin)) o.Gstin = null;
 });
+// Not Bind(): the binder would append a JSON array to the default rates. Env vars give CSV (Tax__GstRates=0,5,18,40),
+// appsettings a JSON array; either replaces the defaults.
+builder.Services.AddOptions<TaxOptions>().Configure(o =>
+{
+    var section = builder.Configuration.GetSection("Tax:GstRates");
+    var items = section.GetChildren().Select(c => c.Value).Concat(section.Value?.Split(',') ?? [])
+        .Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => decimal.Parse(x!.Trim(), System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+    if (items.Length > 0) o.GstRates = items;
+});
+// Built on first use, so an API without blob storage still starts.
+builder.Services.AddSingleton(sp => new BlobServiceClient(sp.GetRequiredService<IConfiguration>()["Blob:ConnectionString"]
+    ?? throw new InvalidOperationException("Blob:ConnectionString is not set")));
 builder.Services.AddAuth();
+// Fixed window per client IP on the public surfaces (/store, /auth); the limit is read per request so tests can vary it.
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    o.OnRejected = (ctx, _) =>
+    {
+        if (ctx.Lease.TryGetMetadata(MetadataName.RetryAfter, out var after)) ctx.HttpContext.Response.Headers.RetryAfter = ((int)after.TotalSeconds).ToString();
+        return new ValueTask(Results.Problem(statusCode: StatusCodes.Status429TooManyRequests, title: "Too many requests").ExecuteAsync(ctx.HttpContext));
+    };
+    o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
+    {
+        var path = ctx.Request.Path;
+        if (!path.StartsWithSegments("/store") && !path.StartsWithSegments("/auth")) return RateLimitPartition.GetNoLimiter("open");
+        var limit = ctx.RequestServices.GetRequiredService<IConfiguration>().GetValue("RateLimit:PermitLimit", 120);
+        return RateLimitPartition.GetFixedWindowLimiter(ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = limit, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 });
+    });
+});
 
 var app = builder.Build();
 
@@ -39,6 +73,7 @@ using (var scope = app.Services.CreateScope())
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseMiddleware<ApiKeyMiddleware>();
+app.UseRateLimiter(); // after the key check, so RemoteIpAddress is the forwarded client IP
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -46,6 +81,7 @@ app.MapHealthChecks("/health");
 app.MapOpenApi();
 if (app.Environment.IsDevelopment()) app.MapScalarApiReference();
 StoreSettingsEndpoints.Map(app);
+StoreCatalogEndpoints.Map(app);
 app.MapGroup("/auth").MapIdentityApi<AppUser>();
 
 var admin = app.MapAdmin();
@@ -54,6 +90,9 @@ StaffEndpoints.Map(admin);
 RoleEndpoints.Map(admin);
 CategoryEndpoints.Map(admin);
 ProductTypeEndpoints.Map(admin);
+ProductEndpoints.Map(admin);
+CollectionEndpoints.Map(admin);
+UploadEndpoints.Map(admin);
 
 app.Run();
 
