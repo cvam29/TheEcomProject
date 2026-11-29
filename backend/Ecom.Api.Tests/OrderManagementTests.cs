@@ -355,6 +355,20 @@ public class OrderManagementTests(ApiFactory f)
     }
 
     [Fact]
+    public async Task AdminDetail_OrdersViewOnly_NoSavedAddresses()
+    {
+        var (cust, email) = await NewCustomer(f);
+        await Mgmt.Is(await cust.PostAsJsonAsync("/store/me/addresses", new
+        {
+            label = "Home", fullName = "Asha Rao", phone = "9876543210", line1 = "1 Lake Road", city = "Bengaluru", stateCode = "29", pincode = "560001",
+        }), HttpStatusCode.Created);
+        var (n, _, _) = await Mgmt.NewOrder(f, client: cust, email: email);
+        Assert.Equal(0, (await Mgmt.Detail(await UserWith(f, "orders.view"), n)).GetProperty("savedAddresses").GetArrayLength());
+        Assert.Equal(1, (await Mgmt.Detail(await UserWith(f, "orders.view", "customers.view"), n)).GetProperty("savedAddresses").GetArrayLength());
+        Assert.Equal(1, (await Mgmt.Detail(await UserWith(f, "orders.manage"), n)).GetProperty("savedAddresses").GetArrayLength());
+    }
+
+    [Fact]
     public async Task ShippingAddress_AfterShipped_409()
     {
         var (n, _, _) = await Mgmt.NewOrder(f);
