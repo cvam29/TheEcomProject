@@ -130,14 +130,14 @@ public static class CartEndpoints
         // transaction, guarded by Status = Active AND the xmin read with the lines: a concurrent checkout (blocks on the row lock, then
         // matches nothing: 409 cart_closed) or an edit that committed since the cart was read (409 concurrency) both refuse, and the
         // refusal rolls everything back. So one cart makes one order, and the order is exactly the cart that was converted.
-        g.MapPost("/checkout", async (CartCheckoutRequest req, HttpContext http, AppDbContext db, IOptions<StoreOptions> store) =>
+        g.MapPost("/checkout", async (CartCheckoutRequest req, HttpContext http, AppDbContext db, IOptions<StoreOptions> store, Emails.Emails emails) =>
         {
             if (await load(http, db) is not { } cart) return Results.NotFound();
             if (cart.Status != CartStatus.Active) return CartClosed();
             var (id, version) = (cart.Id, cart.Version);
             var lines = cart.Lines.OrderBy(l => l.AddedAt).ThenBy(l => l.VariantId).Select(l => new QuoteLine(l.VariantId, l.Qty)).ToList();
             var order = new PlaceOrderRequest(lines, req.Email, req.Address, req.AddressId, req.PaymentMethod, cart.DiscountCode, req.BuyerGstin);
-            return await StoreOrderEndpoints.PlaceAsync(order, http.User, db, store.Value,
+            return await StoreOrderEndpoints.PlaceAsync(order, http.User, db, store.Value, emails,
                 claim: async () =>
                 {
                     if (await db.Carts.Where(c => c.Id == id && c.Status == CartStatus.Active && c.Version == version).ExecuteUpdateAsync(s => s

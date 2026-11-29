@@ -7,12 +7,14 @@ using Ecom.Api.Features.Catalog;
 using Ecom.Api.Features.Customers;
 using Ecom.Api.Features.Dashboard;
 using Ecom.Api.Features.Discounts;
+using Ecom.Api.Features.Emails;
 using Ecom.Api.Features.Invoices;
 using Ecom.Api.Features.Orders;
 using Ecom.Api.Features.Staff;
 using Ecom.Api.Features.Uploads;
 using Azure.Storage.Blobs;
 using Ecom.Api.Features.StoreSettings;
+
 using Microsoft.EntityFrameworkCore;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
@@ -62,6 +64,20 @@ builder.Services.AddOptions<TaxOptions>().Configure(o =>
 builder.Services.AddSingleton(sp => new BlobServiceClient(sp.GetRequiredService<IConfiguration>()["Blob:ConnectionString"]
     ?? throw new InvalidOperationException("Blob:ConnectionString is not set")));
 builder.Services.AddAuth();
+// Spec §7.2 "Emails": SMTP (MailKit) when Email:Smtp:Host is set, else the log. Links go to the storefront or the admin, never the API,
+// so with SMTP on every link base must be set: a store that sends real mail with broken buttons fails at startup instead.
+var smtpOn = !string.IsNullOrWhiteSpace(builder.Configuration["Email:Smtp:Host"]);
+builder.Services.AddOptions<EmailOptions>().Bind(builder.Configuration.GetSection("Email"))
+    .Validate(o => !smtpOn || MimeKit.MailboxAddress.TryParse(o.From ?? "", out _), "Email:From must be an email address when Email:Smtp:Host is set")
+    .Validate(o => new[] { builder.Configuration["Store:StorefrontUrl"], o.CustomerConfirmUrl, o.CustomerResetUrl, o.StaffResetUrl }
+            .All(u => string.IsNullOrWhiteSpace(u) ? !smtpOn : Uri.TryCreate(u, UriKind.Absolute, out var x) && x.Scheme is "http" or "https"),
+        "Store:StorefrontUrl, Email:CustomerConfirmUrl, Email:CustomerResetUrl and Email:StaffResetUrl must be absolute http(s) URLs, and are required when Email:Smtp:Host is set")
+    .ValidateOnStart();
+if (smtpOn) builder.Services.AddSingleton<IEmailTransport, SmtpTransport>();
+else builder.Services.AddSingleton<IEmailTransport, LogTransport>();
+builder.Services.AddScoped<Emails>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<Microsoft.AspNetCore.Identity.IEmailSender<AppUser>, IdentityEmailSender>(); // replaces Identity's no-op sender
 builder.Services.AddHostedService<CartCleanup>(); // daily: stale guest carts and old closed carts (Carts:GuestTtlDays)
 // Fixed window per client IP on the public surfaces (/store, /auth); the limit is read per request so tests can vary it.
 builder.Services.AddRateLimiter(o =>
@@ -125,6 +141,7 @@ InvoiceEndpoints.Map(app, admin);
 CustomerEndpoints.Map(admin);
 DashboardEndpoints.Map(admin);
 UploadEndpoints.Map(admin);
+EmailTemplateEndpoints.Map(admin);
 
 app.Run();
 

@@ -9,6 +9,7 @@
   <ItemGroup>
     <PackageReference Include="Azure.Storage.Blobs" Version="12.30.2" />
     <PackageReference Include="HtmlSanitizer" Version="11.0.74" />
+    <PackageReference Include="MailKit" Version="4.18.2" />
     <PackageReference Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" Version="10.0.15" />
     <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.15" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
@@ -25,6 +26,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Presets/*.json" LogicalName="Presets.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Features/Invoices/Fonts/*.ttf" LogicalName="Fonts.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Features/Emails/EmailLayout.html" LogicalName="Emails.EmailLayout.html" />
   </ItemGroup>
 
 </Project>

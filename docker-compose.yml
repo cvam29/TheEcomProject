@@ -38,6 +38,13 @@ services:
       Blob__PublicBaseUrl: http://localhost:10000/devstoreaccount1
       Email__Smtp__Host: mailpit
       Email__Smtp__Port: "1025"
+      Email__Smtp__UseTls: "false" # Mailpit takes plain SMTP; real providers keep the default (TLS)
+      Email__From: "Demo Store <orders@demo.local>"
+      # Links in emails go to the storefront and the admin, never to the API (spec 7.2)
+      Store__StorefrontUrl: http://localhost:3000
+      Email__CustomerConfirmUrl: http://localhost:3000/account/confirm
+      Email__CustomerResetUrl: http://localhost:3000/account/reset
+      Email__StaffResetUrl: http://localhost:3001/reset-password
       Store__Name: Demo Store
       Store__Currency: INR
       Store__Gstin: 29ABCDE1234F1Z5
