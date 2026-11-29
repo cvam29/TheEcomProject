@@ -3,6 +3,7 @@ import { Search } from "lucide-react";
 import { api } from "@/lib/api";
 import { requirePermission } from "@/lib/auth";
 import { istDate, money } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/data-table";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -114,7 +115,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
         columns={[
           { header: "Order", cell: (o) => `#${o.number}` },
           { header: "Placed", className: "max-md:hidden", cell: (o) => <span className="text-ink-muted">{istDate(o.createdAt)}</span> },
-          { header: "Customer", cell: (o) => o.email },
+          { header: "Customer", cell: (o) => o.email, suffix: (o) => o.isGuest && <Badge>Guest</Badge> },
           { header: "Status", cell: (o) => <StatusDot tone={STATUS_TONE[o.status]}>{o.status}</StatusDot> },
           { header: "Payment", className: "max-md:hidden", cell: (o) => <StatusDot tone={PAYMENT[o.paymentStatus].tone}>{PAYMENT[o.paymentStatus].label}</StatusDot> },
           { header: "Total", className: "text-right tabular-nums", cell: (o) => money(o.total) },

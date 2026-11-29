@@ -136,6 +136,21 @@ public class CustomerOrderTests(ApiFactory f)
     }
 
     [Fact]
+    public async Task AdminOrders_IsGuest_TrueOnlyWithoutAccount()
+    {
+        var v = await OneVariant(f);
+        var (c, email) = await NewCustomer(f);
+        var mine = (await Place(c, Body([Line(v)], email: email))).GetProperty("number").GetString()!;
+        var (guest, _) = await GuestOrder();
+        var owner = await f.ClientAs("owner@demo.local");
+
+        async Task<bool> IsGuest(string number) =>
+            (await (await owner.GetAsync($"/admin/orders?q=%23{number}")).Json()).GetProperty("items")[0].GetProperty("isGuest").GetBoolean();
+        Assert.False(await IsGuest(mine));
+        Assert.True(await IsGuest(guest));
+    }
+
+    [Fact]
     public async Task AdminOrders_SearchByEmail()
     {
         var email = $"Search-{Guid.NewGuid():N}@Example.com";

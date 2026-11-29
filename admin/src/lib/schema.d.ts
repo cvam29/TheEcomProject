@@ -2485,6 +2485,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/orders/{number}/invoice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    number: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["InvoiceDocument"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/orders/{number}/invoice.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    number: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/orders/{number}/status": {
         parameters: {
             query?: never;
@@ -2924,6 +2996,80 @@ export interface components {
             placeOfSupply?: string;
             tax?: components["schemas"]["OrderTaxDto"];
             upiLink?: null | string;
+            invoice?: null | components["schemas"]["InvoiceRef"];
+        };
+        InvoiceRef: {
+            number: string;
+            /** Format: date */
+            date: string;
+            kind: components["schemas"]["InvoiceKind"];
+        };
+        InvoiceKind: "TaxInvoice" | "Receipt" | "CreditNote";
+        InvoiceState: {
+            code: string;
+            name: string;
+        };
+        InvoiceParty: {
+            name: string;
+            address?: null | string;
+            gstin?: null | string;
+            state?: null | components["schemas"]["InvoiceState"];
+        };
+        InvoiceLine: {
+            description: string;
+            hsn?: null | string;
+            /** Format: int32 */
+            qty: number | string;
+            /** Format: double */
+            unitPrice: number | string;
+            /** Format: double */
+            discount: number | string;
+            /** Format: double */
+            taxable: number | string;
+            /** Format: double */
+            rate: number | string;
+            /** Format: double */
+            cgst: number | string;
+            /** Format: double */
+            sgst: number | string;
+            /** Format: double */
+            igst: number | string;
+            /** Format: double */
+            value: number | string;
+        };
+        InvoiceTotals: {
+            /** Format: double */
+            taxable: number | string;
+            /** Format: double */
+            cgst: number | string;
+            /** Format: double */
+            sgst: number | string;
+            /** Format: double */
+            igst: number | string;
+            /** Format: double */
+            total: number | string;
+        };
+        InvoicePayment: {
+            method: string;
+            /** Format: double */
+            paid: number | string;
+            /** Format: double */
+            balanceDue: number | string;
+        };
+        InvoiceDocument: {
+            kind: components["schemas"]["InvoiceKind"];
+            number?: null | string;
+            /** Format: date */
+            date?: null | string;
+            intraState: boolean;
+            supplier: components["schemas"]["InvoiceParty"];
+            recipient: components["schemas"]["InvoiceParty"];
+            placeOfSupply: components["schemas"]["InvoiceState"];
+            lines: components["schemas"]["InvoiceLine"][];
+            totals: components["schemas"]["InvoiceTotals"];
+            amountInWords: string;
+            payment: components["schemas"]["InvoicePayment"];
+            originalInvoice?: null | { number: string; /** Format: date */ date: string };
         };
         AdminOrderItem: {
             /** Format: uuid */
@@ -2942,6 +3088,7 @@ export interface components {
             balanceDue: number | string;
             /** Format: int32 */
             itemCount: number | string;
+            isGuest: boolean;
         };
         AttributeDto: {
             /** Format: uuid */

@@ -66,7 +66,7 @@ export async function createProduct(name = uniq("Prod"), stock = 10, status: "Dr
 export async function placeGuestOrder(
   variantId: string,
   email: string,
-  o: { qty?: number; paymentMethod?: string; discountCode?: string; token?: string; addressId?: string } = {},
+  o: { qty?: number; paymentMethod?: string; discountCode?: string; token?: string; addressId?: string; stateCode?: string } = {},
 ) {
   const res = await fetch(`${API_URL}/store/orders`, {
     method: "POST",
@@ -76,7 +76,7 @@ export async function placeGuestOrder(
       email,
       ...(o.addressId
         ? { addressId: o.addressId }
-        : { address: { fullName: "Guest Buyer", phone: "9820014471", line1: "14 Lake View Road", city: "Bengaluru", stateCode: "29", pincode: "560038" } }),
+        : { address: { fullName: "Guest Buyer", phone: "9820014471", line1: "14 Lake View Road", city: "Bengaluru", stateCode: o.stateCode ?? "29", pincode: "560038" } }),
       paymentMethod: o.paymentMethod ?? "COD",
       discountCode: o.discountCode,
     }),
@@ -86,10 +86,10 @@ export async function placeGuestOrder(
 }
 
 /** An Active product with one variant of this stock, and a fresh guest order for `qty` of it. */
-export async function productAndOrder(stock = 10, qty = 1, paymentMethod = "COD") {
+export async function productAndOrder(stock = 10, qty = 1, paymentMethod = "COD", stateCode?: string) {
   const p = await createProduct(uniq("Ordered"), stock, "Active");
   const variantId = await firstVariant(p.id);
-  const order = await placeGuestOrder(variantId, `${uniq("buyer")}@example.com`, { qty, paymentMethod });
+  const order = await placeGuestOrder(variantId, `${uniq("buyer")}@example.com`, { qty, paymentMethod, stateCode });
   return { product: p, variantId, ...order };
 }
 

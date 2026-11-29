@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { createProduct, firstVariant, loginAs, ownerApi, placeGuestOrder, uniq } from "./helpers";
+import { createProduct, firstVariant, loginAs, newCustomer, ownerApi, placeGuestOrder, uniq } from "./helpers";
 
 test("api_placed_guest_order_appears_in_admin", async ({ page }) => {
   const p = await createProduct(uniq("Ordered"), 5, "Active");
@@ -67,4 +67,19 @@ test("orders_list_filters_by_payment_and_dates", async ({ page }) => {
 
   await page.goto(`/orders?q=${tag}&from=2020-01-01&to=2020-01-02`);
   await expect(main.getByText("No orders match")).toBeVisible();
+});
+
+test("orders_list_marks_guest_orders", async ({ page }) => {
+  const p = await createProduct(uniq("Chip"), 10, "Active");
+  const variantId = await firstVariant(p.id);
+  const tag = uniq("chip").toLowerCase();
+  const guest = await placeGuestOrder(variantId, `${tag}-guest@example.com`);
+  const shopper = await newCustomer();
+  const mine = await placeGuestOrder(variantId, shopper.email, { token: shopper.token });
+
+  const main = page.getByRole("main");
+  await loginAs(page, "owner@demo.local");
+  await page.goto("/orders");
+  await expect(main.getByRole("row", { name: `#${guest.number}` }).getByText("Guest", { exact: true })).toBeVisible();
+  await expect(main.getByRole("row", { name: `#${mine.number}` })).not.toContainText("Guest");
 });

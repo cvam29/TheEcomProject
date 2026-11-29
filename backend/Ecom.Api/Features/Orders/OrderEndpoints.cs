@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Ecom.Api.Features.Orders;
 
 public record AdminOrderItem(Guid Id, string Number, DateTimeOffset CreatedAt, string Email, string CustomerName, OrderStatus Status,
-    PaymentStatus PaymentStatus, string PaymentMethod, decimal Total, decimal BalanceDue, int ItemCount);
+    PaymentStatus PaymentStatus, string PaymentMethod, decimal Total, decimal BalanceDue, int ItemCount, bool IsGuest);
 
 /// <summary>/admin/orders. M7: the list. Detail, status, payments and returns come in M8.</summary>
 public static class OrderEndpoints
@@ -39,10 +39,10 @@ public static class OrderEndpoints
             var total = await query.CountAsync();
             var rows = await query.OrderByDescending(o => o.CreatedAt).ThenByDescending(o => o.Id).Skip((pg - 1) * size).Take(size)
                 .Select(o => new { o.Id, o.Number, o.CreatedAt, o.Email, o.ShippingAddress, o.Status, o.PaymentStatus, o.PaymentMethod, o.Total,
-                    o.ReturnedTotal, o.AmountPaid, Items = o.Lines.Sum(l => l.Quantity) })
+                    o.ReturnedTotal, o.AmountPaid, IsGuest = o.UserId == null, Items = o.Lines.Sum(l => l.Quantity) })
                 .ToListAsync();
             return new Paged<AdminOrderItem>(rows.Select(o => new AdminOrderItem(o.Id, o.Number, o.CreatedAt, o.Email, o.ShippingAddress.FullName,
-                o.Status, o.PaymentStatus, o.PaymentMethod, o.Total, Order.Due(o.Status, o.Total, o.ReturnedTotal, o.AmountPaid), o.Items)).ToList(), total, pg, size);
+                o.Status, o.PaymentStatus, o.PaymentMethod, o.Total, Order.Due(o.Status, o.Total, o.ReturnedTotal, o.AmountPaid), o.Items, o.IsGuest)).ToList(), total, pg, size);
         }).RequireAuthorization(Permissions.OrdersView);
     }
 }

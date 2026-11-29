@@ -5,7 +5,7 @@ import { api } from "@/lib/api";
 import { can, requirePermission } from "@/lib/auth";
 import { flashMessage } from "@/lib/flash";
 import { getSettings } from "@/lib/store";
-import { istDateTime, money } from "@/lib/utils";
+import { istDate, istDateTime, money } from "@/lib/utils";
 import type { components } from "@/lib/schema";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -17,6 +17,7 @@ import { StatusDot } from "@/components/ui/status-dot";
 import { currentTab, Tabs } from "@/components/ui/tabs";
 import { methodLabel, PAYMENT, STATUS_TONE } from "../labels";
 import { addNote, cancelOrder, changeAddress, changeStatus, recordPayment, recordRefund } from "./actions";
+import { InvoiceSide, InvoiceView, type InvoiceDoc } from "./invoice-tab";
 import { AddressForm, CancelForm, CopyButton, NoteForm, PaymentForm, RefundForm, SavedAddressForm, StatusForm } from "./order-forms";
 
 type Order = Required<components["schemas"]["AdminOrderDetail"]>;
@@ -26,6 +27,7 @@ const TABS = [
   { id: "shipping", label: "Shipping" },
   { id: "payments", label: "Payments" },
 ];
+const INVOICE_TAB = { id: "invoice", label: "Invoice" };
 
 const head = "border-b border-line bg-tint px-5 py-2.5 text-xs font-medium whitespace-nowrap text-ink-muted";
 const cell = "h-[52px] px-5 whitespace-nowrap";
@@ -37,10 +39,16 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
   const me = await requirePermission(["orders.view", "orders.manage"]);
   const manage = can(me, "orders.manage");
   const [{ number }, sp] = await Promise.all([params, searchParams]);
-  const tab = currentTab(TABS, sp.tab);
-  const { data } = await api().GET("/admin/orders/{number}", { params: { path: { number } } });
+  const [{ data }, { data: invoice }] = await Promise.all([
+    api().GET("/admin/orders/{number}", { params: { path: { number } } }),
+    api().GET("/admin/orders/{number}/invoice", { params: { path: { number } } }),
+  ]);
   if (!data) notFound();
   const o = data as Order;
+  // Only a store with a GSTIN issues tax invoices; the others get a receipt, linked from the General tab once shipped.
+  const taxInvoice = invoice?.kind === "TaxInvoice" ? invoice : null;
+  const tabs = taxInvoice ? [...TABS, INVOICE_TAB] : TABS;
+  const tab = currentTab(tabs, sp.tab);
 
   const customerHref = o.customer && can(me, ["customers.view", "customers.manage"]) ? `/customers/${o.customer.id}` : null;
   const name = o.customer ? o.customer.fullName || o.customer.email : o.shippingAddress.fullName;
@@ -56,19 +64,34 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
           Placed {istDateTime(o.createdAt).replace(", ", " at ")} by {who} {!o.customer && <Badge>Guest</Badge>}
         </>
       }
-      tabs={<Tabs path={`/orders/${o.number}`} tabs={TABS} current={sp.tab} />}
+      tabs={<Tabs path={`/orders/${o.number}`} tabs={tabs} current={sp.tab} />}
       side={
         tab === "general" ? (
           <GeneralSide o={o} manage={manage} cancelling={sp.cancel === "1"} who={who} />
         ) : tab === "shipping" ? (
           <ShippingSide o={o} manage={manage} customerHref={customerHref} />
+        ) : tab === "invoice" && taxInvoice ? (
+          <InvoiceSide d={taxInvoice} downloadHref={`/orders/${encodeURIComponent(o.number)}/invoice.pdf`} />
         ) : (
           paymentsSide(o, manage)
         )
       }
     >
       <FlashNotice message={flash} />
-      {tab === "general" ? <General o={o} manage={manage} /> : tab === "shipping" ? <Shipping o={o} manage={manage} /> : <Payments o={o} />}
+      {tab === "general" ? (
+        <General o={o} manage={manage} />
+      ) : tab === "shipping" ? (
+        <Shipping o={o} manage={manage} />
+      ) : tab === "invoice" && taxInvoice ? (
+        <InvoiceView
+          d={taxInvoice as InvoiceDoc}
+          orderNumber={o.number}
+          placedOn={istDate(o.createdAt)}
+          discount={n(o.discountTotal) > 0 ? { code: o.discountCode ?? null, amount: n(o.discountTotal) } : null}
+        />
+      ) : (
+        <Payments o={o} />
+      )}
     </FormPage>
   );
 }
@@ -167,6 +190,12 @@ function GeneralSide({ o, manage, cancelling, who }: { o: Order; manage: boolean
                 ? `A ${o.status.toLowerCase()} order can't change status`
                 : null}
           </p>
+        </Card>
+      )}
+      {o.invoice?.kind === "Receipt" && (
+        <Card title="Receipt">
+          <p>Receipt {o.invoice.number}, issued {istDate(o.invoice.date)}.</p>
+          <a href={`/orders/${encodeURIComponent(o.number)}/invoice.pdf`} className={buttonVariants()}>Download receipt PDF</a>
         </Card>
       )}
       <Card title="Customer">
