@@ -120,6 +120,12 @@ const { tab } = await searchParams;
   footer={<span>1–20 of 84</span>}
 />
 ```
+`bare` drops the table's own card frame, for a table inside a `<Card title=… flush>` (the dashboard's Low stock, a customer's Orders).
+
+**Facts / Sums** (`facts.tsx`): `Facts` is label and value rows in a side card (`[["Email", c.email], ["Phone", c.phone]]`, empty values left out). `Sums` is the right-aligned money lines under a table (`[["Subtotal", money(x)], ["Total", money(y), true]]`; `true` makes the line bold).
+
+**Detail screens with actions, no Save** (the order page): each card is its own `ActionForm` bound to one Server Action (`changeStatus.bind(null, number)`), which redirects back with `withFlash(path, …)` on success (it adds `&saved=` when the path has a query) and returns `{error, field, values}` on failure, so the form shows the reason and, without JavaScript, what was typed. Give such a form a `key` that changes with the data (`payments.length`) so it starts empty after a success. A confirmation step that must work without JavaScript is a URL (`?cancel=1`) that swaps a card for the confirming form, with a "Keep …" link back.
+
 **Row actions and `rowHref` (caveat):** the row link's `::after` overlay covers the whole row, so it takes every click in the row, including clicks on buttons, links and inputs in other cells. For a row action (e.g. "Remove" in a collection's product list):
 - preferred: leave out `rowHref` and link the name explicitly in its cell, so nothing overlays the action;
 - or keep `rowHref` and lift the action's cell above the overlay with `className: "relative z-10"` on that column (never on the first column: a positioned first cell would become the overlay's box). The lifted cell, padding included, no longer opens the row.

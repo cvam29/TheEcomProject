@@ -25,11 +25,19 @@ const MESSAGES = {
   "discount-created": "Discount created.",
   "discount-saved": "Discount saved.",
   "discount-deleted": "Discount deleted.",
+  "status-changed": "Status changed.",
+  "order-cancelled": "Order cancelled.",
+  "payment-recorded": "Payment recorded.",
+  "refund-recorded": "Refund recorded.",
+  "note-added": "Note added.",
+  "address-saved": "Delivery address saved.", // the order page shows the address event's text instead (it carries the tax note)
+  "customer-blocked": "Customer blocked.",
+  "customer-unblocked": "Customer unblocked.",
 };
 
 export type Flash = keyof typeof MESSAGES;
 
-export const withFlash = (path: string, flash: Flash) => `${path}?saved=${flash}`;
+export const withFlash = (path: string, flash: Flash) => `${path}${path.includes("?") ? "&" : "?"}saved=${flash}`;
 
 /** Only known codes show anything, so the URL can't inject text. */
 export const flashMessage = (saved: unknown) =>

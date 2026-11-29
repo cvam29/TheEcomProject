@@ -39,6 +39,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/store/states": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StateItem"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/store/checkout/quote": {
         parameters: {
             query?: never;
@@ -114,6 +149,43 @@ export interface paths {
         trace?: never;
     };
     "/store/orders/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    token?: string;
+                };
+                header?: never;
+                path: {
+                    number: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/store/orders/{number}/upi-qr.svg": {
         parameters: {
             query?: never;
             header?: never;
@@ -549,6 +621,41 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/store/me/orders/{number}/upi-qr.svg": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    number: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1004,6 +1111,41 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["MeDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DashboardDto"];
                     };
                 };
             };
@@ -2271,6 +2413,441 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/orders/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    number: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminOrderDetail"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/orders/{number}/upi-qr.svg": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    number: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/orders/{number}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    number: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["StatusRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminOrderDetail"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/admin/orders/{number}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    number: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["CancelRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminOrderDetail"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/orders/{number}/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    number: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PaymentRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminOrderDetail"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/orders/{number}/refunds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    number: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RefundRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminOrderDetail"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/orders/{number}/shipping-address": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    number: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ShippingAddressRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminOrderDetail"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/orders/{number}/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    number: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["NoteRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminOrderDetail"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/customers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    q?: string;
+                    page?: number | string;
+                    pageSize?: number | string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PagedOfCustomerItem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/customers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CustomerDetail"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/customers/{id}/blocked": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["BlockRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CustomerItem"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2304,6 +2881,49 @@ export interface components {
             stateCode: string;
             pincode: string;
             isDefault: boolean;
+        };
+        AdminOrderDetail: {
+            /** Format: uuid */
+            id?: string;
+            customer?: null | components["schemas"]["CustomerRef"];
+            /** Format: double */
+            netTotal?: number | string;
+            /** Format: double */
+            held?: number | string;
+            nextStatuses?: components["schemas"]["OrderStatus"][];
+            payments?: components["schemas"]["OrderPaymentDto"][];
+            events?: components["schemas"]["OrderEventDto"][];
+            savedAddresses?: components["schemas"]["AddressItem"][];
+            number?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            email?: string;
+            status?: components["schemas"]["OrderStatus"];
+            paymentStatus?: components["schemas"]["PaymentStatus"];
+            paymentMethod?: string;
+            lines?: components["schemas"]["OrderLineDto"][];
+            /** Format: double */
+            subtotal?: number | string;
+            discountCode?: null | string;
+            /** Format: double */
+            discountTotal?: number | string;
+            /** Format: double */
+            shippingTotal?: number | string;
+            /** Format: double */
+            total?: number | string;
+            /** Format: double */
+            amountPaid?: number | string;
+            /** Format: double */
+            amountRefunded?: number | string;
+            /** Format: double */
+            returnedTotal?: number | string;
+            /** Format: double */
+            balanceDue?: number | string;
+            shippingAddress?: components["schemas"]["ShippingAddress"];
+            buyerGstin?: null | string;
+            placeOfSupply?: string;
+            tax?: components["schemas"]["OrderTaxDto"];
+            upiLink?: null | string;
         };
         AdminOrderItem: {
             /** Format: uuid */
@@ -2345,9 +2965,20 @@ export interface components {
             isFilterable: boolean;
             isPublic: null | boolean;
         };
+        BlockRequest: {
+            isBlocked: null | boolean;
+        };
         BulkStatusRequest: {
             ids: string[];
             status: null | components["schemas"]["ProductStatus"];
+        };
+        CancelRefund: {
+            method: null | string;
+            reference: null | string;
+        };
+        CancelRequest: {
+            note: null | string;
+            refund: null | components["schemas"]["CancelRefund"];
         };
         CategoryNode: {
             /** Format: uuid */
@@ -2416,6 +3047,58 @@ export interface components {
             fullName: string;
             password: string;
             roles: string[];
+        };
+        CustomerDetail: {
+            /** Format: uuid */
+            id: string;
+            email: string;
+            fullName: string;
+            phone: null | string;
+            /** Format: int32 */
+            orderCount: number | string;
+            /** Format: double */
+            totalSpent: number | string;
+            isBlocked: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            emailConfirmed: boolean;
+            orders: components["schemas"]["OrderSummary"][];
+            addresses: components["schemas"]["AddressItem"][];
+        };
+        CustomerItem: {
+            /** Format: uuid */
+            id: string;
+            email: string;
+            fullName: string;
+            phone: null | string;
+            /** Format: int32 */
+            orderCount: number | string;
+            /** Format: double */
+            totalSpent: number | string;
+            isBlocked: boolean;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CustomerRef: {
+            /** Format: uuid */
+            id: string;
+            email: string;
+            fullName: string;
+            phone: null | string;
+        };
+        DashboardDto: {
+            /** Format: int32 */
+            ordersToday: number | string;
+            /** Format: int32 */
+            orders7d: number | string;
+            /** Format: double */
+            revenue7d: number | string;
+            /** Format: double */
+            revenue30d: number | string;
+            /** Format: int32 */
+            pendingOrders: number | string;
+            lowStock: components["schemas"]["LowStockItem"][];
+            latestOrders: components["schemas"]["AdminOrderItem"][];
         };
         DiscountItem: {
             /** Format: uuid */
@@ -2491,6 +3174,19 @@ export interface components {
             twoFactorCode?: null | string;
             twoFactorRecoveryCode?: null | string;
         };
+        LowStockItem: {
+            /** Format: uuid */
+            variantId: string;
+            /** Format: uuid */
+            productId: string;
+            productName: string;
+            variantName: string;
+            sku: string;
+            /** Format: int32 */
+            stock: number | string;
+            /** Format: int32 */
+            lowStockThreshold: number | string;
+        };
         MeDto: {
             /** Format: uuid */
             id: string;
@@ -2498,6 +3194,66 @@ export interface components {
             fullName: string;
             roles: string[];
             permissions: string[];
+        };
+        NoteRequest: {
+            text: null | string;
+        };
+        OrderEventDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            at: string;
+            kind: components["schemas"]["OrderEventKind"];
+            text: string;
+            /** Format: uuid */
+            byUserId: null | string;
+            byEmail: null | string;
+        };
+        /** @enum {unknown} */
+        OrderEventKind: "Status" | "Note" | "Address" | "Payment" | "Refund" | "Return" | "Invoice";
+        OrderLineDto: {
+            /** Format: uuid */
+            variantId: string;
+            productName: string;
+            variantName: string;
+            sku: string;
+            /** Format: double */
+            unitPrice: number | string;
+            /** Format: int32 */
+            quantity: number | string;
+            /** Format: double */
+            lineTotal: number | string;
+            /** Format: double */
+            lineDiscount: number | string;
+            hsnCode: null | string;
+            /** Format: double */
+            gstRate: number | string;
+            /** Format: double */
+            taxableValue: number | string;
+            /** Format: double */
+            cgst: number | string;
+            /** Format: double */
+            sgst: number | string;
+            /** Format: double */
+            igst: number | string;
+        };
+        OrderPaymentDto: {
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["PaymentKind"];
+            method: string;
+            /** Format: double */
+            amount: number | string;
+            result: components["schemas"]["PaymentResult"];
+            reference: null | string;
+            note: null | string;
+            /** Format: uuid */
+            returnId: null | string;
+            /** Format: uuid */
+            recordedByUserId: null | string;
+            recordedByEmail: null | string;
+            /** Format: date-time */
+            createdAt: string;
         };
         /** @enum {unknown} */
         OrderStatus: "Pending" | "Confirmed" | "Shipped" | "Delivered" | "Cancelled";
@@ -2514,8 +3270,35 @@ export interface components {
             /** Format: int32 */
             itemCount: number | string;
         };
+        OrderTaxDto: {
+            /** Format: double */
+            taxableTotal: number | string;
+            /** Format: double */
+            cgstTotal: number | string;
+            /** Format: double */
+            sgstTotal: number | string;
+            /** Format: double */
+            igstTotal: number | string;
+            /** Format: double */
+            shippingTaxable: number | string;
+            /** Format: double */
+            shippingCgst: number | string;
+            /** Format: double */
+            shippingSgst: number | string;
+            /** Format: double */
+            shippingIgst: number | string;
+        };
         PagedOfAdminOrderItem: {
             items: components["schemas"]["AdminOrderItem"][];
+            /** Format: int32 */
+            total: number | string;
+            /** Format: int32 */
+            page: number | string;
+            /** Format: int32 */
+            pageSize: number | string;
+        };
+        PagedOfCustomerItem: {
+            items: components["schemas"]["CustomerItem"][];
             /** Format: int32 */
             total: number | string;
             /** Format: int32 */
@@ -2550,6 +3333,18 @@ export interface components {
             /** Format: int32 */
             pageSize: number | string;
         };
+        /** @enum {unknown} */
+        PaymentKind: "Payment" | "Refund";
+        PaymentRequest: {
+            method: null | string;
+            /** Format: double */
+            amount: null | number | string;
+            result: null | components["schemas"]["PaymentResult"];
+            reference: null | string;
+            note: null | string;
+        };
+        /** @enum {unknown} */
+        PaymentResult: "Successful" | "Failed";
         /** @enum {unknown} */
         PaymentStatus: "Unpaid" | "PartiallyPaid" | "Paid" | "PartiallyRefunded" | "Refunded";
         PlaceOrderRequest: {
@@ -2643,6 +3438,13 @@ export interface components {
         RefreshRequest: {
             refreshToken: string;
         };
+        RefundRequest: {
+            /** Format: double */
+            amount: null | number | string;
+            method: null | string;
+            reference: null | string;
+            note: null | string;
+        };
         RegisterRequest: {
             email: string;
             password: string;
@@ -2665,6 +3467,20 @@ export interface components {
             name: string;
             permissions: string[];
         };
+        ShippingAddress: {
+            fullName: string;
+            phone: string;
+            line1: string;
+            line2: null | string;
+            city: string;
+            stateCode: string;
+            pincode: string;
+        };
+        ShippingAddressRequest: {
+            address: null | components["schemas"]["AddressInput"];
+            /** Format: uuid */
+            addressId: null | string;
+        };
         StaffDto: {
             /** Format: uuid */
             id: string;
@@ -2674,6 +3490,14 @@ export interface components {
             isBlocked: boolean;
             /** Format: date-time */
             createdAt: string;
+        };
+        StateItem: {
+            code: string;
+            name: string;
+        };
+        StatusRequest: {
+            status: null | components["schemas"]["OrderStatus"];
+            note: null | string;
         };
         StoreCategory: {
             /** Format: uuid */

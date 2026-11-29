@@ -23,13 +23,15 @@ type Props<T> = {
   empty?: ReactNode;
   /** Under the table, inside the card: the row count and pager. */
   footer?: ReactNode;
+  /** No card of its own, for a table inside a <Card flush> that has a title. */
+  bare?: boolean;
 };
 
 /** Server-rendered table in a card. The table scrolls inside the card when wider than the screen. */
-export function DataTable<T>({ columns, rows, rowKey, rowHref, empty, footer }: Props<T>) {
+export function DataTable<T>({ columns, rows, rowKey, rowHref, empty, footer, bare }: Props<T>) {
   if (rows.length === 0 && empty) return empty;
   return (
-    <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-lift">
+    <div className={cn(!bare && "overflow-hidden rounded-xl border border-line bg-surface shadow-lift")}>
       <div className="overflow-x-auto">
         <table className="w-full text-left">
           <thead>
