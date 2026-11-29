@@ -218,4 +218,14 @@ public class CheckoutTests(ApiFactory f)
         var ex = Assert.ThrowsAny<Exception>(() => bad.CreateClient());
         Assert.Contains("Store:StateCode", ex.ToString());
     }
+
+    [Theory]
+    [InlineData("Store:Address")] // GST-registered with no supplier address
+    [InlineData("Store:UpiId")] // UPI offered with no UPI ID
+    public async Task Startup_MissingStoreSetting_Fails(string unset)
+    {
+        await using var bad = f.Variant(new Dictionary<string, string?> { [unset] = "" });
+        var ex = Assert.ThrowsAny<Exception>(() => bad.CreateClient());
+        Assert.Contains(unset, ex.ToString());
+    }
 }

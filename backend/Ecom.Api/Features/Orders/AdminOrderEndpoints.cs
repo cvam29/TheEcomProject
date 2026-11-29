@@ -37,7 +37,8 @@ public record AdminOrderDetail : OrderDetail
 }
 
 public record StatusRequest(OrderStatus? Status, string? Note);
-public record CancelRefund(string? Method, string? Reference);
+/// <param name="ExpectedHeld">What the staff member was shown and confirmed; when it no longer matches, 409 concurrency.</param>
+public record CancelRefund(string? Method, string? Reference, decimal? ExpectedHeld = null);
 public record CancelRequest(string? Note, CancelRefund? Refund);
 public record PaymentRequest(string? Method, decimal? Amount, PaymentResult? Result, string? Reference, string? Note);
 public record RefundRequest(decimal? Amount, string? Method, string? Reference, string? Note);
@@ -189,7 +190,8 @@ public static class AdminOrderEndpoints
 
     /// <summary>
     /// Cancels in one SaveChanges: refuses unless the status allows it (409 invalid_transition, so a second cancel never restocks again);
-    /// when money is held, requires <paramref name="refund"/> and records a Refund row for all of it (else 409 money_held);
+    /// when money is held, requires <paramref name="refund"/> and records a Refund row for all of it (else 409 money_held), refusing with
+    /// 409 concurrency when the refund's ExpectedHeld (the amount the staff member confirmed) differs from what is held now;
     /// then restocks every line through StockRules (untracked variants are unchanged).
     /// </summary>
     private static async Task<IResult> CancelAsync(AppDbContext db, Order o, CancelRefund? refund, string? note, ClaimsPrincipal me, StoreOptions store)
@@ -200,6 +202,8 @@ public static class AdminOrderEndpoints
         {
             if (refund is null)
                 return Problems.Conflict("money_held", $"This order holds {IndianMoney.Format(held)}. Record its refund with the cancellation.");
+            if (refund.ExpectedHeld is { } expected && expected != held)
+                return Problems.Conflict("concurrency", $"This order now holds {IndianMoney.Format(held)}. Reload it and try again.");
             var errors = new Dictionary<string, string[]>();
             var method = Required(refund.Method, "refund.method", 50, errors);
             var reference = Text(refund.Reference, "refund.reference", 200, errors);

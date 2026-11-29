@@ -34,7 +34,14 @@ builder.Services.AddOptions<StoreOptions>().Bind(builder.Configuration.GetSectio
         o.PaymentMethods = csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     if (string.IsNullOrWhiteSpace(o.Gstin)) o.Gstin = null;
 }).Validate(o => o.Gstin is null || (o.Gstin.Length >= 2 && o.Gstin[..2] == o.StateCode),
-    "Store:StateCode must equal the first two digits of Store:Gstin").ValidateOnStart();
+    "Store:StateCode must equal the first two digits of Store:Gstin")
+    // Both would otherwise fail quietly: a tax invoice with no supplier address (LegalName falls back to Name), or no UPI QR.
+    .Validate(o => o.Gstin is null || !string.IsNullOrWhiteSpace(o.Address), "Store:Address is required with Store:Gstin (tax invoices print it)")
+    .Validate(o => !o.PaymentMethods.Contains("UPI") || !string.IsNullOrWhiteSpace(o.UpiId), "Store:UpiId is required when Store:PaymentMethods offers UPI")
+    .ValidateOnStart();
+// A body that doesn't bind (malformed JSON, an integer enum) is a 400 ProblemDetails in every environment;
+// Minimal APIs otherwise throw (a 500) in Development.
+builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = false);
 // Enums travel as names only: an integer or undefined value is a 400, never a stored out-of-range enum.
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false)));
 // Not Bind(): the binder would append a JSON array to the default rates. Env vars give CSV (Tax__GstRates=0,5,18,40),

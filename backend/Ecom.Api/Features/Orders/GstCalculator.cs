@@ -27,6 +27,9 @@ public static class GstCalculator
         return new LineTax(value - half - half, half, half, 0m);
     }
 
+    /// <summary>Shipping (SAC 9965) is taxed at the order's highest line rate (spec §7.7). The invoice prints the same rule.</summary>
+    public static decimal ShippingRate(IEnumerable<decimal> lineRates) => lineRates.Max();
+
     /// <summary>
     /// Spreads <paramref name="discount"/> over the lines pro rata to LineTotal (rounded; the last line takes the remainder),
     /// then taxes each discounted line and shipping with <see cref="ForLine"/>. Shipping uses the max line rate.
@@ -41,9 +44,6 @@ public static class GstCalculator
     /// zero shipping gives an all-zero shipping LineTax;
     /// Total = sum of discounted lines + shipping, so it equals Taxable + Cgst + Sgst + Igst totals exactly.
     /// </summary>
-    /// <summary>Shipping (SAC 9965) is taxed at the order's highest line rate (spec §7.7). The invoice prints the same rule.</summary>
-    public static decimal ShippingRate(IEnumerable<decimal> lineRates) => lineRates.Max();
-
     public static OrderTax ForOrder(IReadOnlyList<(decimal LineTotal, decimal Rate)> lines,
         decimal discount, decimal shipping, bool intraState, bool gstEnabled)
     {

@@ -10,12 +10,13 @@ namespace Ecom.Api.Tests;
 [Collection("api")]
 public class PresetTests(ApiFactory f)
 {
-    private static Dictionary<string, string?> Preset(string name) => new() { ["Seed:Preset"] = name };
+    /// <summary>The preset seeds on first boot only, so each test starts an API on its own empty database.</summary>
+    private ApiFactory Fresh(string preset) => f.Variant(new Dictionary<string, string?> { ["Seed:Preset"] = preset, ["ConnectionStrings:Db"] = f.FreshDb() });
 
     [Fact]
     public async Task Preset_Cars_SeedsCarTypeWithAttributes()
     {
-        await using var v = f.Variant(Preset("cars"));
+        await using var v = Fresh("cars");
         using var scope = v.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var car = await db.ProductTypes.Include(t => t.Attributes).SingleAsync(t => t.Name == "Car");
@@ -29,7 +30,7 @@ public class PresetTests(ApiFactory f)
     [Fact]
     public async Task Preset_RunTwice_NoDuplicates()
     {
-        await using var v = f.Variant(Preset("kitchen"));
+        await using var v = Fresh("kitchen");
         using var scope = v.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         async Task<(int, int, int)> Counts() => (await db.ProductTypes.CountAsync(), await db.AttributeDefinitions.CountAsync(), await db.Categories.CountAsync());
@@ -45,7 +46,7 @@ public class PresetTests(ApiFactory f)
     [InlineData("kitchen", "Crockery", "material")]
     public async Task Preset_SeedsType(string preset, string type, string key)
     {
-        await using var v = f.Variant(Preset(preset));
+        await using var v = Fresh(preset);
         var owner = await v.ClientAs("owner@demo.local");
         var types = await owner.GetFromJsonAsync<JsonElement>("/admin/product-types");
         var id = types.EnumerateArray().Single(t => t.GetProperty("name").GetString() == type).GetProperty("id").GetGuid();
@@ -63,7 +64,7 @@ public class PresetTests(ApiFactory f)
 
     private async Task AssertDemoProducts(string preset, string typeName, string hsn, int min)
     {
-        await using var v = f.Variant(Preset(preset));
+        await using var v = Fresh(preset);
         using var scope = v.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var products = await db.Products.Include(p => p.Variants).Where(p => db.ProductTypes.Any(t => t.Id == p.ProductTypeId && t.Name == typeName)).ToListAsync();
@@ -82,24 +83,32 @@ public class PresetTests(ApiFactory f)
     }
 
     [Fact]
+    public async Task Preset_DeletedDemoProduct_StaysDeleted_AfterRestartSeed()
+    {
+        await using var v = Fresh("cars");
+        using var scope = v.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.True(await db.Products.AnyAsync(p => p.Slug == "demo-suv-2021")); // fresh DB: preset applied
+        await db.Products.Where(p => p.Slug == "demo-suv-2021").ExecuteDeleteAsync();
+        await Seeder.RunAsync(scope.ServiceProvider); // what every later start does
+        Assert.False(await db.Products.AnyAsync(p => p.Slug == "demo-suv-2021"));
+        await using var restarted = v.Variant(new Dictionary<string, string?>()); // a second boot on the same DB
+        using var s2 = restarted.Services.CreateScope();
+        Assert.False(await s2.ServiceProvider.GetRequiredService<AppDbContext>().Products.AnyAsync(p => p.Slug == "demo-suv-2021"));
+    }
+
+    [Fact]
     public async Task Preset_ExistingSku_SkipsProduct_DoesNotThrow()
     {
-        var owner = await f.ClientAs("owner@demo.local");
-        using (var scope = f.Services.CreateScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            await db.Products.Where(p => p.Slug == "demo-suv-2021").ExecuteDeleteAsync(); // may exist from other preset tests
-        }
+        await using var v = Fresh("cars");
+        var owner = await v.ClientAs("owner@demo.local");
+        using var scope = v.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await db.Products.Where(p => p.Slug == "demo-suv-2021").ExecuteDeleteAsync();
         var type = await ProductHelpers.NewType(owner); var cat = await ProductHelpers.NewCategory(owner);
-        var mine = await ProductHelpers.Create(owner, ProductHelpers.Body(type, cat, [ProductHelpers.Variant("CAR-SUV-2021")]));
-        await using var v = f.Variant(Preset("cars")); // seeds on startup; used to throw 23505
-        using var s2 = v.Services.CreateScope();
-        var db2 = s2.ServiceProvider.GetRequiredService<AppDbContext>();
-        Assert.False(await db2.Products.AnyAsync(p => p.Slug == "demo-suv-2021"));
-        Assert.True(await db2.Products.AnyAsync(p => p.Slug == "demo-hatchback-2019"));
-        // put the shared DB back as the other preset tests expect it
-        Assert.Equal(System.Net.HttpStatusCode.NoContent, (await owner.DeleteAsync($"/admin/products/{mine.GetProperty("id").GetGuid()}")).StatusCode);
-        await Seeder.RunAsync(s2.ServiceProvider);
-        Assert.True(await db2.Products.AnyAsync(p => p.Slug == "demo-suv-2021"));
+        await ProductHelpers.Create(owner, ProductHelpers.Body(type, cat, [ProductHelpers.Variant("CAR-SUV-2021")]));
+        await PresetSeeder.RunAsync(db, "cars"); // the per-key pass; used to throw 23505
+        Assert.False(await db.Products.AnyAsync(p => p.Slug == "demo-suv-2021"));
+        Assert.True(await db.Products.AnyAsync(p => p.Slug == "demo-hatchback-2019"));
     }
 }
