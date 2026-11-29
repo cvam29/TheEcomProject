@@ -47,7 +47,7 @@ Signed-in pages render inside the shell (`src/app/(admin)/layout.tsx`), in a 108
 <PageHeader title="Staff" description="People who can log in to this admin" actions={newStaff} />
 ```
 
-**FormPage**: the create/edit layout. Without `side` it is one 640px column; with `side` a main column plus a 320px side column from 1024px up.
+**FormPage**: the create/edit layout. Without `side` it is one 640px column (`wide` makes it full width, for a form with a wide table); with `side` a main column plus a 320px side column from 1024px up.
 ```tsx
 <ActionForm action={formAction}>
   <FormPage
@@ -89,6 +89,10 @@ const { tab } = await searchParams;
 ```tsx
 <Field label="Name" name="name" required help="Shown to customers." />
 ```
+
+**SelectField / TextareaField** (`field.tsx`): the same label, help and error as Field, around a native `<select>` or `<textarea>`. Both work without JavaScript. To show a field only for one choice with no JavaScript, wrap it in `group` and use `hidden group-has-[option[value=X]:checked]:block` (the attribute form's Options box).
+
+**MoveButtons** (`src/components/move-buttons.tsx`): Move up / Move down for a row of an ordered list. Each button is its own form posting the whole sibling order (`ids`) with the row swapped, so reordering works without JavaScript. In a table next to `rowHref`, give its column `relative z-10`.
 
 **Checkbox**: with `label` (and optional `help`), or bare with an `aria-label` inside a table cell. A box held on by another choice is `aria-disabled` (not `disabled`, which renders too faint) with `aria-describedby` pointing at the visible reason, as the role editor does for View under Manage.
 ```tsx

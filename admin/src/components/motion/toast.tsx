@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import { animate } from "motion/react";
 
@@ -18,7 +18,8 @@ export function Toast({ children }: { children: ReactNode }) {
   const [gone, setGone] = useState(false);
   // True on the first render only while hydrating server HTML; kept from that render (it flips to false right after).
   const fromServer = useRef(useSyncExternalStore(never, () => false, () => true));
-  useEffect(() => {
+  // A layout effect, like FadeIn: the entrance starts before the first paint, so there is no one-frame flash.
+  useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
