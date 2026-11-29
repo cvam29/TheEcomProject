@@ -1058,6 +1058,10 @@ These are inputs the spec implies but no feature list states. Each has a pinned 
 - [ ] #83 `admin/src/app/(admin)/collections/collection-form.tsx`: Add, Move and Remove on the product list save at once and reload, so unsaved name/description edits are lost. Add one help line ("Save details before changing products").
 - [ ] #84 `docs/handover/M4-collections.md` Known gaps: record that the product editor always posts `collectionIds` as the exact set (`products/actions.ts`, `collectionIds: d.collectionIds`), so a product added to a collection from the collection page while its editor is open is removed again when the editor saves (M345u #8).
 - [ ] #88 reorder failures: verified already handled at `a843954` (`categories/actions.ts:37-40`, `product-types/actions.ts:60-65` and `collections/actions.ts:50-57` redirect with `withFailure`). Close after a no-JS check of the error flash.
+- [ ] N-1 `backend/Ecom.Api/Data/Seed/Seeder.cs:50`: the first-boot gate (`ProductTypes.Any()`) re-applies the whole preset, with Active demo products, after an owner empties the catalog completely. Replace it with a first-boot marker row (e.g. a `SeedHistory` table keyed by preset name) before the Bicep deploys with a preset (`final-rereview.md`).
+- [ ] N-2 `docs/handover/M3-products.md:58`: the note about wiping the dev catalog is wrong until N-1 lands; correct it with N-1.
+- [ ] N-3 `backend/Ecom.Api/Auth/AuthSetup.cs:95`: the hard cast `(ConflictWatch)errors` turns every login into a 500 if a fork registers its own `IdentityErrorDescriber`. Use `as` with a null check (fall back to no retry), or document it in FORKING.md.
+- [ ] N-4 `backend/Ecom.Api.Tests/PresetTests.cs:38-39,81`: the re-run assertions pass trivially now that the gate skips the second run. Make them exercise the per-key idempotency inside a first run, or drop them.
 
 ---
 
