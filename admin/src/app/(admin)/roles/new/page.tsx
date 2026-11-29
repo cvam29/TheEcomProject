@@ -1,11 +1,11 @@
-import { Suspense } from "react";
 import { requirePermission } from "@/lib/auth";
 import { PageHeader } from "@/components/ui/page-header";
 import { createRole } from "../actions";
 import { rolesAndPermissions } from "../data";
 import { RoleForm } from "../role-form";
 
-async function Content() {
+// No <Suspense>: the page is in the first HTML and shows without JavaScript (the layout sets instant = false).
+export default async function NewRolePage() {
   await requirePermission("staff.manage");
   const { allPermissions } = await rolesAndPermissions();
   return (
@@ -13,14 +13,5 @@ async function Content() {
       <PageHeader title="New role" />
       <RoleForm action={createRole} allPermissions={allPermissions} />
     </div>
-  );
-}
-
-// Request-time content streams behind its own boundary (Cache Components instant navigation).
-export default function NewRolePage() {
-  return (
-    <Suspense fallback={null}>
-      <Content />
-    </Suspense>
   );
 }

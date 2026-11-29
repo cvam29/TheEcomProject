@@ -1,4 +1,3 @@
-import { Suspense } from "react";
 import Link from "next/link";
 import { fetchMe } from "@/lib/auth";
 import { buttonVariants } from "@/components/ui/button";
@@ -21,9 +20,7 @@ export default function Forbidden() {
   return (
     <div className="space-y-6">
       <PageHeader title="No access" description="Your role doesn't include permission for this page." />
-      <Suspense fallback={null}>
-        <BackLink />
-      </Suspense>
+      <BackLink />
     </div>
   );
 }

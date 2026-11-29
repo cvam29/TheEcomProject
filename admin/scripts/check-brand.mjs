@@ -33,9 +33,25 @@ const panel = need("brand-panel"), panelInk = need("brand-panel-ink"), accent = 
 const accentInk = need("brand-accent-ink"), canvas = need("brand-canvas"), ink = need("brand-ink");
 const inkMuted = need("ink-muted"), surface = need("surface");
 
+// Derived surfaces, mixed with the same percentages globals.css uses for --rail and --mark-tint.
+const share = (token) => {
+  const m = globalsCss.match(new RegExp(String.raw`--${token}:\s*color-mix\(in srgb, var\(--[\w-]+\) (\d+)%`));
+  if (!m) {
+    console.error(`Missing --${token} (expected a color-mix(in srgb, var(...) N%, ...) in globals.css)`);
+    process.exit(1);
+  }
+  return m[1] / 100;
+};
+const rail = mix(ink, canvas, share("rail")), markTint = mix(panel, surface, share("mark-tint"));
+
+// The panel colour is text, links and the selected marker on white and on the rail; panel-ink sits on the store mark.
 const checks = [
+  ["panel on surface", ratio(panel, surface), 4.5],
+  ["panel on rail", ratio(panel, rail), 4.5],
+  ["panel on mark-tint", ratio(panel, markTint), 4.5],
   ["panel-ink on panel", ratio(panelInk, panel), 4.5],
-  ["nav text (panel-ink at 75%) on panel", ratio(mix(panelInk, panel, 0.75), panel), 4.5],
+  ["ink on rail", ratio(ink, rail), 4.5],
+  ["ink-muted on rail", ratio(inkMuted, rail), 4.5],
   ["accent-ink on accent", ratio(accentInk, accent), 4.5],
   ["ink on canvas", ratio(ink, canvas), 4.5],
   ["ink-muted on canvas", ratio(inkMuted, canvas), 4.5],

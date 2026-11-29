@@ -1,4 +1,3 @@
-import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { requirePermission } from "@/lib/auth";
 import { Notice } from "@/components/ui/notice";
@@ -7,7 +6,8 @@ import { deleteRole, updateRole } from "../actions";
 import { rolesAndPermissions } from "../data";
 import { RoleForm } from "../role-form";
 
-async function Content({ params }: PageProps<"/roles/[id]">) {
+// No <Suspense>: the page is in the first HTML and shows without JavaScript (the layout sets instant = false).
+export default async function EditRolePage({ params }: PageProps<"/roles/[id]">) {
   await requirePermission("staff.manage");
   const { id } = await params;
   const { roles, allPermissions } = await rolesAndPermissions();
@@ -30,14 +30,5 @@ async function Content({ params }: PageProps<"/roles/[id]">) {
         locked={locked}
       />
     </div>
-  );
-}
-
-// Request-time content streams behind its own boundary (Cache Components instant navigation).
-export default function EditRolePage(props: PageProps<"/roles/[id]">) {
-  return (
-    <Suspense fallback={null}>
-      <Content {...props} />
-    </Suspense>
   );
 }

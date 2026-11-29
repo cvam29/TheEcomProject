@@ -1,4 +1,3 @@
-import { Suspense } from "react";
 import Link from "next/link";
 import { requirePermission } from "@/lib/auth";
 import { flashMessage } from "@/lib/flash";
@@ -10,7 +9,8 @@ import { PageHeader } from "@/components/ui/page-header";
 import { rolesAndPermissions } from "./data";
 import { summarize } from "./permissions";
 
-async function Content({ searchParams }: PageProps<"/roles">) {
+// No <Suspense>: the page is in the first HTML and shows without JavaScript (the layout sets instant = false).
+export default async function RolesPage({ searchParams }: PageProps<"/roles">) {
   await requirePermission("staff.manage");
   const { roles } = await rolesAndPermissions();
   const { saved } = await searchParams;
@@ -53,14 +53,5 @@ async function Content({ searchParams }: PageProps<"/roles">) {
         ]}
       />
     </div>
-  );
-}
-
-// Request-time content streams behind its own boundary (Cache Components instant navigation).
-export default function RolesPage(props: PageProps<"/roles">) {
-  return (
-    <Suspense fallback={null}>
-      <Content {...props} />
-    </Suspense>
   );
 }

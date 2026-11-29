@@ -1,4 +1,3 @@
-import { Suspense } from "react";
 import Link from "next/link";
 import { api } from "@/lib/api";
 import { requirePermission } from "@/lib/auth";
@@ -16,7 +15,8 @@ const newStaff = (
   </Link>
 );
 
-async function Content({ searchParams }: PageProps<"/staff">) {
+// No <Suspense>: the page is in the first HTML and shows without JavaScript (the layout sets instant = false).
+export default async function StaffPage({ searchParams }: PageProps<"/staff">) {
   await requirePermission("staff.manage");
   const sp = await searchParams;
   const page = Math.max(1, Number(sp.page) || 1);
@@ -60,14 +60,5 @@ async function Content({ searchParams }: PageProps<"/staff">) {
         </nav>
       )}
     </div>
-  );
-}
-
-// Request-time content streams behind its own boundary (Cache Components instant navigation).
-export default function StaffPage(props: PageProps<"/staff">) {
-  return (
-    <Suspense fallback={null}>
-      <Content {...props} />
-    </Suspense>
   );
 }
