@@ -217,7 +217,7 @@ export async function OrderView({ order, basePath, guest, placed = false }: { or
           </div>
           {guest && (
             <p className="small muted">
-              Bookmark <a href={`${basePath}?token=${encodeURIComponent(guest.token)}`}>this page</a>. Without an account, this link is the only way back to
+              Bookmark <a className="inline" href={`${basePath}?token=${encodeURIComponent(guest.token)}`}>this page</a>. Without an account, this link is the only way back to
               your order.
             </p>
           )}

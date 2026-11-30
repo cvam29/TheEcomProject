@@ -193,7 +193,7 @@ section + section { margin-top: 48px; }
 .prose h2, .prose h3 { margin-top: 12px; }
 .prose ul { padding-left: 20px; display: grid; gap: 4px; }
 /* A link inside a sentence flows with it (WCAG 2.5.8 exempts inline links from the 44px target). */
-.prose a { display: inline; min-height: 0; min-width: 0; }
+.prose a, a.inline { display: inline; min-height: 0; min-width: 0; }
 .row.nowrap { flex-wrap: nowrap; }
 /* A form's hidden default button (Enter submits through it): 44px so it is no small target, clipped to nothing. */
 .default-submit { position: absolute; width: 44px; height: 44px; padding: 0; border: 0; clip-path: inset(50%); pointer-events: none; }

@@ -12,6 +12,7 @@ export async function resetAction(_: ResetState, data: FormData): Promise<ResetS
   if (result === "expired") return { expired: true };
   if (typeof result === "string") return { error: result };
   if (result) return result;
-  // The password is set. If signing in with it fails now (the API went away), the sign-in form is the way on.
-  redirect((await signIn(email, password)) ? "/login" : "/account");
+  // The password is set. If signing in with it fails now (locked out, a staff account, the API went away), the sign-in
+  // form says the password changed.
+  redirect((await signIn(email, password)) ? "/login?reset=1" : "/account");
 }
