@@ -5,6 +5,7 @@ import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
 import { cartCount } from "@/lib/cart";
 import { getCategories, getCollections, getSettings } from "@/lib/catalog";
+import { getSession } from "@/lib/session";
 import "./globals.css";
 
 /** The header and footer's data. When the API is down the chrome still renders (with the app name), and the page shows the failure. */
@@ -35,11 +36,11 @@ async function count() {
 }
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const [c, n] = await Promise.all([chrome(), count()]);
+  const [c, n, session] = await Promise.all([chrome(), count(), getSession()]);
   return (
     <html lang="en" className={brand.font.variable}>
       <body>
-        <Header name={c.name} categories={c.categories} flatShipping={c.flatShipping} freeShippingOver={c.freeShippingOver} count={n} />
+        <Header name={c.name} categories={c.categories} flatShipping={c.flatShipping} freeShippingOver={c.freeShippingOver} count={n} signedIn={Boolean(session)} />
         <main>{children}</main>
         <Footer name={c.name} gstin={c.gstin} categories={c.categories} collections={c.collections} />
       </body>

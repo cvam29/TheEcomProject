@@ -3,6 +3,7 @@ import { cache } from "react";
 // The .ts extension lets the unit tests (plain Node) load this file; Next resolves it the same.
 import { api, ApiError, failureView } from "./api.ts";
 import type { components } from "./schema";
+import { getSession } from "./session.ts";
 
 /** A cart line as the cart view gives it (docs/STOREFRONT.md "Reading the view"). */
 export type CartLine = Omit<components["schemas"]["CartLineView"], "qty" | "unitPrice" | "lineTotal" | "options"> & {
@@ -23,6 +24,8 @@ export type CartView = Omit<components["schemas"]["CartView"], "lines" | "subtot
 
 /** What a cart change tells the shopper when the cart behind the cookie is gone (404) or closed (409 cart_closed). */
 export const CART_RESET = "Your cart was reset";
+/** What a signed-in customer's cart change says when the API no longer takes their token (401). */
+export const SIGNED_OUT = "Your session has ended. Sign in again to change your cart";
 
 const COOKIE = "sf_cart";
 type Ref = { id: string; token: string };
@@ -59,13 +62,28 @@ export async function dropCart() {
 }
 
 /**
- * A guest cart call's params and token header. The OpenAPI document doesn't declare the cart group's path params
- * (`{id}`, `{variantId}`), so they are typed loosely here; openapi-fetch still fills them in.
+ * Where cart calls go: the signed-in customer's cart (/store/me/cart, api() adds the Bearer token), or the guest cart
+ * behind the cookie (with its X-Cart-Token). The operations are the same under both (docs/STOREFRONT.md "Operations").
  */
-const guest = (ref: Ref, path: Record<string, string> = {}) => ({
-  params: { path: { id: ref.id, ...path } } as never,
-  headers: { "X-Cart-Token": ref.token },
-});
+type Target = { path: string; headers: Record<string, string> };
+const mine: Target = { path: "/store/me/cart", headers: {} };
+const guest = (ref: Ref): Target => ({ path: `/store/carts/${ref.id}`, headers: { "X-Cart-Token": ref.token } });
+
+/** The cart this request works on: the customer's when signed in, else the guest cart behind the cookie, else null. */
+async function target(): Promise<Target | null> {
+  if (await getSession()) return mine;
+  const ref = await readRef();
+  return ref && guest(ref);
+}
+
+type Sent = { data?: unknown; error?: unknown; response: Response };
+type Method = "GET" | "PUT" | "POST" | "DELETE";
+/** One cart call. The paths are built above, so they go through openapi-fetch untyped (as in orders.ts). */
+const call = (method: Method, t: Target, suffix = "", body?: unknown, bearer?: string): Promise<Sent> =>
+  (api(undefined, bearer) as unknown as Record<Method, (path: never, init: never) => Promise<Sent>>)[method](
+    `${t.path}${suffix}` as never,
+    { headers: t.headers, body } as never,
+  );
 
 const view = (c: components["schemas"]["CartView"]): CartView => ({
   ...c,
@@ -88,23 +106,26 @@ const view = (c: components["schemas"]["CartView"]): CartView => ({
   },
 });
 
-/** The cart behind `ref`, or null when the API no longer has it (404) or it is closed (Converted, Merged). Throws on other failures. */
-async function load(ref: Ref): Promise<CartView | null> {
-  const res = await api().GET("/store/carts/{id}", guest(ref));
-  if (res.response.status === 404) return null;
+/**
+ * The cart at `t`, or null when the API no longer has it (404), it is closed (Converted, Merged), or the customer's
+ * token isn't taken (401, a session the proxy couldn't refresh; 403, a staff token). Throws on other failures.
+ */
+async function load(t: Target): Promise<CartView | null> {
+  const res = await call("GET", t);
+  if ([401, 403, 404].includes(res.response.status)) return null;
   if (!res.response.ok) throw new ApiError(res.response.status, res.error);
-  const cart = view(res.data!);
+  const cart = view(res.data as components["schemas"]["CartView"]);
   return cart.status === "Active" ? cart : null;
 }
 
 /**
- * The guest cart, or null without a cookie, with a cookie that isn't valid JSON, or when the cart is gone or closed.
- * Never creates a cart and never writes the cookie (pages can't); the next change replaces a bad one. Once per request.
- * Signed-in shoppers read /store/me/cart from SF4.
+ * The cart: a signed-in customer's (/store/me/cart, which the API creates on first use), or the guest cart; null
+ * without either, with a cookie that isn't valid JSON, or when the guest cart is gone or closed. Never creates a
+ * guest cart and never writes the cookie (pages can't); the next change replaces a bad one. Once per request.
  */
 export const getCart = cache(async (): Promise<CartView | null> => {
-  const ref = await readRef();
-  return ref ? load(ref) : null;
+  const t = await target();
+  return t ? load(t) : null;
 });
 
 /** The number of items in the cart (the header count): the sum of quantities, 0 without a cart. */
@@ -112,12 +133,10 @@ export async function cartCount(): Promise<number> {
   return (await getCart())?.lines.reduce((n, l) => n + l.qty, 0) ?? 0;
 }
 
-type Sent = { response: Response; error?: unknown };
-
 /**
  * Sends one cart change (Server Actions only): null when it worked, else the sentence to show. A 404 or 409
- * cart_closed drops the cookie and gives CART_RESET; a 409 concurrency (another change at the same moment) is
- * retried once, as the API asks.
+ * cart_closed drops the cookie and gives CART_RESET; a 401 (a customer's dead token) gives SIGNED_OUT; a 409
+ * concurrency (another change at the same moment) is retried once, as the API asks.
  */
 async function send(call: () => Promise<Sent>): Promise<string | null> {
   for (let attempt = 0; ; attempt++) {
@@ -133,6 +152,7 @@ async function send(call: () => Promise<Sent>): Promise<string | null> {
       return null;
     }
     const code = (res.error as { code?: string } | undefined)?.code;
+    if (res.response.status === 401) return SIGNED_OUT;
     if (res.response.status === 404 || code === "cart_closed") {
       await dropCart();
       return CART_RESET;
@@ -143,71 +163,79 @@ async function send(call: () => Promise<Sent>): Promise<string | null> {
   }
 }
 
-/** Runs `change` against the cart behind the cookie; CART_RESET when there is no cookie. */
-async function change(call: (ref: Ref) => Promise<Sent>): Promise<string | null> {
-  const ref = await readRef();
-  return ref ? send(() => call(ref)) : CART_RESET;
+/** Runs one change against this request's cart (target()); CART_RESET when there is none. */
+async function change(method: Method, suffix: string, body?: unknown): Promise<string | null> {
+  const t = await target();
+  return t ? send(() => call(method, t, suffix, body)) : CART_RESET;
 }
 
 /**
- * Adds `qty` of a variant: creates the guest cart on first use (or when the cookie's cart is gone or closed, replacing
- * the cookie), then puts current + qty, since the API's PUT sets a quantity. Two adds at the same instant can lose one.
+ * Adds `qty` of a variant: to the customer's cart when signed in; otherwise creates the guest cart on first use (or
+ * when the cookie's cart is gone or closed, replacing the cookie). Then puts current + qty, since the API's PUT sets a
+ * quantity. Two adds at the same instant can lose one.
  */
 export async function addToCart(variantId: string, qty: number): Promise<string | null> {
-  let ref = await readRef();
+  let t = await target();
   let current = 0;
   try {
-    const cart = ref && (await load(ref));
+    const cart = t && (await load(t));
     if (cart) current = cart.lines.find((l) => l.variantId === variantId)?.qty ?? 0;
-    else {
+    else if (t !== mine) {
       const res = await api().POST("/store/carts");
       if (!res.response.ok) throw new ApiError(res.response.status, res.error);
-      ref = { id: res.data!.id!, token: res.data!.token };
+      const ref = { id: res.data!.id!, token: res.data!.token };
       await writeRef(ref);
+      t = guest(ref);
     }
   } catch (e) {
     return failureView(e).message;
   }
-  const r = ref!;
-  return send(() => api().PUT("/store/carts/{id}/lines/{variantId}", { ...guest(r, { variantId }), body: { qty: current + qty } }));
+  const to = t!;
+  return send(() => call("PUT", to, `/lines/${encodeURIComponent(variantId)}`, { qty: current + qty }));
 }
 
 /** Sets a line's quantity; 0 removes it. */
-export const setQty = (variantId: string, qty: number) =>
-  change((r) => api().PUT("/store/carts/{id}/lines/{variantId}", { ...guest(r, { variantId }), body: { qty } }));
+export const setQty = (variantId: string, qty: number) => change("PUT", `/lines/${encodeURIComponent(variantId)}`, { qty });
 
 /** Applies a discount code (the view reports an unusable one in discountError), or removes it with null. */
-export const setDiscount = (code: string | null) =>
-  change((r) =>
-    code
-      ? api().PUT("/store/carts/{id}/discount", { ...guest(r), body: { code } })
-      : api().DELETE("/store/carts/{id}/discount", guest(r)),
-  );
+export const setDiscount = (code: string | null) => (code ? change("PUT", "/discount", { code }) : change("DELETE", "/discount"));
 
 /** Sets the delivery state for the GST preview, or clears it with null. */
-export const setState = (stateCode: string | null) =>
-  change((r) =>
-    stateCode
-      ? api().PUT("/store/carts/{id}/state", { ...guest(r), body: { stateCode } })
-      : api().DELETE("/store/carts/{id}/state", guest(r)),
-  );
+export const setState = (stateCode: string | null) => (stateCode ? change("PUT", "/state", { stateCode }) : change("DELETE", "/state"));
 
-/** A guest checkout's body (docs/STOREFRONT.md "Checkout"); SF4 adds `addressId` for a saved address. */
+/** A checkout's body (docs/STOREFRONT.md "Checkout"): a typed `address`, or a signed-in customer's saved `addressId`. */
 export type CheckoutBody = {
   email: string;
-  address: { fullName: string; phone: string; line1: string; line2: string | null; city: string; stateCode: string; pincode: string };
+  address?: { fullName: string; phone: string; line1: string; line2: string | null; city: string; stateCode: string; pincode: string };
+  addressId?: string;
   paymentMethod: string;
   buyerGstin: string | null;
 };
 
 /**
- * Places the order from the guest cart behind the cookie (POST …/checkout): null without a cookie, otherwise the
- * answer as sent ({ response, data, error }), for the caller to map. Throws when the API can't be reached.
+ * Places the order from this request's cart (POST …/checkout): the customer's when signed in, else the guest cart
+ * behind the cookie; null without either. Otherwise the answer as sent ({ response, data, error }), for the caller
+ * to map. Throws when the API can't be reached.
  */
 export async function checkoutCart(body: CheckoutBody) {
+  const t = await target();
+  return t ? call("POST", t, "/checkout", body) : null;
+}
+
+/**
+ * At sign-in (spec §7.4): merges the guest cart behind the cookie into the customer's cart, with the token sign-in
+ * has just been given, then drops the cookie. A failed merge (the guest cart gone, closed or unreachable) never blocks
+ * sign-in. Server Actions only.
+ */
+export async function mergeGuestCart(bearer: string) {
   const ref = await readRef();
-  // The generated request type marks every field required (label, addressId); the API takes them as absent.
-  return ref ? api().POST("/store/carts/{id}/checkout", { ...guest(ref), body: body as never }) : null;
+  if (!ref) return;
+  try {
+    await call("POST", mine, "/merge", { cartId: ref.id, token: ref.token }, bearer);
+  } catch {
+    // the guest lines are lost; the customer's own cart is untouched
+  }
+  await dropCart();
 }
 
 /** Progress towards free delivery, or null when the store has no threshold (`over` 0). */

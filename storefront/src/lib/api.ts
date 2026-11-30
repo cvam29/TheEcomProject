@@ -11,11 +11,13 @@ export async function clientIp(): Promise<string | null> {
 }
 
 /**
- * The one API client, server side only: the key and the shopper's IP (X-Client-IP, which the API's rate limiter
- * buckets by) never reach the browser. Pass `ip` when the caller has already read it, as the cached catalog
- * getters must (request headers can't be read inside a cache scope); otherwise it is read from this request.
+ * The one API client, server side only: the key, the shopper's IP (X-Client-IP, which the API's rate limiter
+ * buckets by) and the customer's Bearer token never reach the browser. Pass `ip` when the caller has already read
+ * it, as the cached catalog getters must (request headers and cookies can't be read inside a cache scope); otherwise
+ * it is read from this request, and so is the signed-in customer's token (sf_session). `bearer` overrides the token
+ * (sign-in uses the one it has just been given).
  */
-export const api = (ip?: string | null): Client<paths> =>
+export const api = (ip?: string | null, bearer?: string): Client<paths> =>
   createClient<paths>({
     baseUrl: process.env.API_URL,
     headers: { "X-Api-Key": process.env.API_KEY ?? "" },
@@ -23,6 +25,8 @@ export const api = (ip?: string | null): Client<paths> =>
     fetch: async (req) => {
       const shopper = ip === undefined ? await clientIp() : ip;
       if (shopper) req.headers.set("X-Client-IP", shopper);
+      const token = bearer ?? (ip === undefined ? (await (await import("./session.ts")).getSession())?.accessToken : undefined);
+      if (token) req.headers.set("Authorization", `Bearer ${token}`);
       return fetch(req);
     },
   });

@@ -11,8 +11,7 @@ export default defineConfig({
   testDir: "./e2e",
   globalSetup: "./e2e/global-setup.ts",
   globalTeardown: "./e2e/global-teardown.ts",
-  // One worker, phone first: shopper_ip_is_forwarded must make the build's first catalog calls (the 60s catalog cache
-  // would otherwise answer them), and home_without_collections_shows_newest_products (desktop, last) changes shared data.
+  // One worker, phone first: home_without_collections_shows_newest_products (desktop, last) changes shared data.
   workers: 1,
   fullyParallel: false,
   use: { baseURL: "http://localhost:3100" },

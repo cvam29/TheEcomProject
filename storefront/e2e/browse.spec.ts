@@ -32,6 +32,10 @@ test("shopper_ip_is_forwarded", async ({ browser }) => {
   const page = await context.newPage();
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(HEADLINE);
+  // The catalog getters are cached for 60s, so another spec may have made their calls already; the cart's calls are
+  // never cached, so the IP is seen on a GET /store/ whatever ran first.
+  await addToCart(page, "/products/daily-multivitamin");
+  await page.goto("/cart");
   await context.close();
 
   // The e2e API logs the client IP it saw for each request at Debug.

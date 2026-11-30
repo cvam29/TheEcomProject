@@ -228,6 +228,17 @@ section + section { margin-top: 48px; }
 .meter { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
 .meter i { display: block; height: 100%; background: var(--ink); transform-origin: left; transform: scaleX(var(--p)); }
 
+/* Account */
+.narrow { max-width: 440px; }
+.tabs { display: flex; gap: 20px; border-bottom: 1px solid var(--line-2); overflow-x: auto; }
+.tabs a { text-decoration: none; padding: 12px 0; white-space: nowrap; font-weight: 500; color: var(--muted); }
+.tabs a[aria-current] { color: var(--ink); font-weight: 600; box-shadow: inset 0 -3px 0 var(--ink); }
+.chips a[aria-current] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); font-weight: 600; }
+.olist a { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; padding: 16px 0; border-bottom: 1px solid var(--line); text-decoration: none; }
+.olist a:hover b { text-decoration: underline; }
+.addr { display: grid; gap: 12px; }
+@media (min-width: 700px) { .addr { grid-template-columns: 1fr 1fr; } }
+
 /* "Added to cart": visible in the server HTML; with JavaScript it fades out (and leaves the accessibility tree). */
 .toast { position: fixed; left: 50%; bottom: 88px; translate: -50% 8px; opacity: 0; visibility: hidden; pointer-events: none; background: var(--ink); color: var(--paper); padding: 4px 20px; border-radius: 8px; display: flex; gap: 16px; align-items: center; z-index: 20; white-space: nowrap; transition: opacity .15s var(--ease), translate .15s var(--ease), visibility 0s .15s; }
 @media (min-width: 900px) { .toast { bottom: 24px; } }

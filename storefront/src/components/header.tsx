@@ -7,8 +7,9 @@ import { CountTo } from "./motion/count-to";
 export const categoryHref = (slug: string) => `/products?category=${encodeURIComponent(slug)}`;
 
 /**
- * The strip, the wordmark, the category nav (a native <details> Menu on a phone), search (a GET form), Sign in and
- * Cart with the number of items in the cart (counting to a new value). Words, not icons. Everything works without JavaScript.
+ * The strip, the wordmark, the category nav (a native <details> Menu on a phone), search (a GET form), Sign in (or
+ * Account, once signed in) and Cart with the number of items in the cart (counting to a new value). Words, not icons.
+ * Everything works without JavaScript.
  */
 export function Header({
   name,
@@ -16,12 +17,14 @@ export function Header({
   flatShipping,
   freeShippingOver,
   count,
+  signedIn,
 }: {
   name: string;
   categories: Category[];
   flatShipping: number;
   freeShippingOver: number;
   count: number;
+  signedIn: boolean;
 }) {
   return (
     <header>
@@ -63,8 +66,8 @@ export function Header({
             <input name="q" type="search" placeholder={store.words.search} aria-label={store.words.search} />
             <button className="btn sm">Search</button>
           </form>
-          <Link className="t" href="/login">
-            Sign in
+          <Link className="t" href={signedIn ? "/account" : "/login"}>
+            {signedIn ? "Account" : "Sign in"}
           </Link>
           <Link className="t" href="/cart">
             Cart
