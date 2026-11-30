@@ -1,6 +1,6 @@
 # Building a storefront on the store API
 
-This is the contract for a store's Next.js storefront (spec §7.4 and §7.8). The foundation ships no storefront code. Every example below is a real request and response from the dev API (`docker compose up -d --build`, http://localhost:8080, key `dev-key`) or from the API tests. Long ids are shortened with `…`.
+This is the contract between the store API and a storefront (spec §7.4 and §7.8). The template ships one built on it: `storefront/`, a Next.js 16 app (run it as in the README; a fork restyles and refills it through `storefront/BRANDING.md`, and its own design is `docs/superpowers/specs/2026-11-29-storefront-design.md`). A store that writes its own storefront follows this document instead. Every example below is a real request and response from the dev API (`docker compose up -d --build`, http://localhost:8080, key `dev-key`) or from the API tests. Long ids are shortened with `…`.
 
 Contents: [Calling the API](#calling-the-api) · [Catalog](#catalog) · [Cart](#cart) · [Sign-in and merging the cart](#sign-in-and-merging-the-cart) · [Checkout](#checkout) · [Order page](#order-page) · [Customer account](#customer-account) · [Errors](#errors)
 
@@ -121,6 +121,14 @@ Customers use the Identity API under `/auth` (all with the key):
 - `POST /auth/login {email, password}` → `{tokenType:"Bearer", accessToken, expiresIn, refreshToken}`
 - `POST /auth/refresh {refreshToken}` → new tokens
 - `POST /auth/forgotPassword {email}`, `POST /auth/resetPassword {email, resetCode, newPassword}`
+
+**Email links.** The API's emails link to the storefront, never to the API. Set these on the API to the storefront's public URL (dev and compose: `http://localhost:3000`):
+- `Store__StorefrontUrl`: order emails link to `{StorefrontUrl}/orders/{number}?token={accessToken}`, the guest order page.
+- `Email__CustomerConfirmUrl`: the Welcome email (sent on register, and as "Confirm your email" by `POST /auth/resendConfirmationEmail {email}`) links to `{CustomerConfirmUrl}?userId=&code=` (an email change adds `&changedEmail=`). Pass the values on to `GET /auth/confirmEmail?userId=&code=[&changedEmail=]`: 200 (a text body) when confirmed, 401 for a bad or old code or an unknown user. A `userId` that isn't a GUID is a 500, so check its shape first. Signing in doesn't need a confirmed address.
+- `Email__CustomerResetUrl`: `POST /auth/forgotPassword {email}` emails a link to `{CustomerResetUrl}?email=&code=`, only for a confirmed address. It answers 200 for any address, so say the same thing for every address. Send the code on as `POST /auth/resetPassword {email, resetCode: code, newPassword}`: 200 when set; 400 `errors.InvalidToken` for a bad, used or old code or an unknown email; 400 `errors.Password…` (Identity's rules) for a weak password. A reset signs out other sessions on their next refresh.
+- `resendConfirmationEmail` also answers 200 for any address.
+
+The template's storefront opens these links at `/orders/{number}`, `/account/confirm` and `/account/reset` (and asks for a reset link at `/account/forgot`).
 
 Keep both tokens in httpOnly cookies and refresh before `expiresIn` runs out. Staff accounts can't shop: `/store/me/*` gives them 403.
 

@@ -107,3 +107,32 @@ export async function recreateApiWithFreeShippingOver(value: number) {
   }
   throw new Error(`e2e API not healthy at ${API_URL} after recreating it`);
 }
+
+/** The storefront e2e stack's Mailpit (compose.ports.yml), where the API's emails land. */
+export const MAILPIT = "http://localhost:38025";
+
+export type Mail = { ID: string; Subject: string; HTML: string; Text: string };
+
+/** The messages sent to `email` (full bodies), newest first. */
+export async function mailTo(email: string): Promise<Mail[]> {
+  const res = await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${email}"`)}`);
+  if (!res.ok) throw new Error(`mailpit search: ${res.status}`);
+  const { messages } = (await res.json()) as { messages: { ID: string }[] };
+  return Promise.all(messages.map(async (m) => (await (await fetch(`${MAILPIT}/api/v1/message/${m.ID}`)).json()) as Mail));
+}
+
+/** Waits until a message to `email` whose subject contains `subject` has arrived, and returns it. */
+export async function waitForMail(email: string, subject: string, timeout = 15_000): Promise<Mail> {
+  for (const end = Date.now() + timeout; Date.now() < end; await new Promise((r) => setTimeout(r, 300))) {
+    const hit = (await mailTo(email)).find((m) => m.Subject.includes(subject));
+    if (hit) return hit;
+  }
+  throw new Error(`no email "${subject}" to ${email} within ${timeout}ms`);
+}
+
+/** The first link in a message's HTML that starts with `prefix`, HTML-decoded. */
+export function linkIn(mail: Mail, prefix: string): string {
+  const href = [...mail.HTML.matchAll(/href="([^"]+)"/g)].map(([, h]) => h.replaceAll("&amp;", "&")).find((h) => h.startsWith(prefix));
+  if (!href) throw new Error(`no link starting ${prefix} in "${mail.Subject}"`);
+  return href;
+}

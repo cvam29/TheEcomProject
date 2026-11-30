@@ -83,3 +83,52 @@ export const addressLines = (a: AddressInput, states: { code: string; name: stri
   `${a.city} ${a.pincode}, ${states.find((s) => s.code === a.stateCode)?.name ?? a.stateCode}`,
   a.phone,
 ];
+
+// The pages the API's emails link to (SF5). None needs a session.
+
+const isGuid = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+
+/**
+ * Confirms an address from the Welcome (or "Confirm your email") link: true when confirmed, false when the API refuses
+ * the link (old, used or cut short). Throws when the API can't be reached. A userId that isn't a GUID is refused here:
+ * the API answers it with a 500.
+ */
+export async function confirmEmail(userId: string, code: string, changedEmail?: string): Promise<boolean> {
+  if (!isGuid(userId) || !code) return false;
+  const res = await api().GET("/auth/confirmEmail", { params: { query: { userId, code, changedEmail } }, parseAs: "text" });
+  if (res.response.ok) return true;
+  if (res.response.status === 401 || res.response.status === 400) return false;
+  throw new ApiError(res.response.status, res.error);
+}
+
+/**
+ * Asks the API to email a reset link (forgotPassword) or a new confirm link (resendConfirmationEmail). It answers 200
+ * whether or not the address has an account, so the page never says which. Null when asked, else the sentence to show.
+ */
+export async function askForEmail(route: "/auth/forgotPassword" | "/auth/resendConfirmationEmail", email: string): Promise<string | null> {
+  try {
+    const res = await api().POST(route, { body: { email } });
+    return res.response.ok ? null : failureView(new ApiError(res.response.status, res.error)).message;
+  } catch (e) {
+    return failureView(e).message;
+  }
+}
+
+/**
+ * Sets a new password from a reset link. Null when set; "expired" when the API refuses the code (old, used, or the
+ * email isn't an account: the API doesn't say which); `password` when it breaks Identity's rules; else the sentence.
+ */
+export async function resetPassword(email: string, resetCode: string, newPassword: string): Promise<null | "expired" | { password: string } | string> {
+  try {
+    const res = await api().POST("/auth/resetPassword", { body: { email, resetCode, newPassword } });
+    if (res.response.ok) return null;
+    const failure = new ApiError(res.response.status, res.error);
+    const errors = Object.entries(failure.problem.errors ?? {});
+    const pw = errors.filter(([k]) => k.startsWith("Password")).flatMap(([, v]) => v);
+    if (pw.length) return { password: pw.map((m) => m.replace(/\.$/, "")).join(". ") };
+    if (res.response.status === 400) return "expired";
+    return failureView(failure).message;
+  } catch (e) {
+    return failureView(e).message;
+  }
+}
