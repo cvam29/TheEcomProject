@@ -3638,6 +3638,185 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/email-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EmailTemplateItem"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/email-templates/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    key: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EmailTemplateDetail"];
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    key: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["EmailTemplateRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EmailTemplateDetail"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/email-templates/{key}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    key: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["EmailContentRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RenderedEmail"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/email-templates/{key}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    key: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["EmailContentRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TestSent"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/store/me/orders/{number}/invoice.pdf": {
         parameters: {
             query?: never;
@@ -3932,12 +4111,6 @@ export interface components {
             imageUrl: null | string;
             isActive: null | boolean;
         };
-        CreateStaffRequest: {
-            email: string;
-            fullName: string;
-            password: string;
-            roles: string[];
-        };
         CreatedCart: {
             token: string;
             /** Format: uuid */
@@ -3957,6 +4130,12 @@ export interface components {
             total?: number | string;
             tax?: null | components["schemas"]["QuoteTax"];
             errors?: components["schemas"]["LineError"][];
+        };
+        CreateStaffRequest: {
+            email: string;
+            fullName: string;
+            password: string;
+            roles: string[];
         };
         CustomerDetail: {
             /** Format: uuid */
@@ -4049,6 +4228,37 @@ export interface components {
         DiscountStatus: "Active" | "Scheduled" | "Expired" | "UsedUp" | "Inactive";
         /** @enum {unknown} */
         DiscountType: "Percent" | "Fixed";
+        EmailContentRequest: {
+            subject: null | string;
+            heading: null | string;
+            body: null | string;
+            buttonLabel: null | string;
+        };
+        EmailTemplateDetail: {
+            key: string;
+            name: string;
+            sentWhen: string;
+            subject: string;
+            heading: string;
+            body: string;
+            buttonLabel: null | string;
+            isEnabled: boolean;
+            placeholders: string[];
+        };
+        EmailTemplateItem: {
+            key: string;
+            name: string;
+            sentWhen: string;
+            subject: string;
+            isEnabled: boolean;
+        };
+        EmailTemplateRequest: {
+            subject: null | string;
+            heading: null | string;
+            body: null | string;
+            buttonLabel: null | string;
+            isEnabled: null | boolean;
+        };
         ForgotPasswordRequest: {
             email: string;
         };
@@ -4063,11 +4273,11 @@ export interface components {
                 [key: string]: string[];
             };
         };
-        /** Format: binary */
-        IFormFile: string;
         IdsRequest: {
             ids: string[];
         };
+        /** Format: binary */
+        IFormFile: string;
         InfoRequest: {
             newEmail?: null | string;
             newPassword?: null | string;
@@ -4353,6 +4563,12 @@ export interface components {
         PaymentResult: "Successful" | "Failed";
         /** @enum {unknown} */
         PaymentStatus: "Unpaid" | "PartiallyPaid" | "Paid" | "PartiallyRefunded" | "Refunded";
+        PlacedOrder: {
+            number: string;
+            accessToken: string;
+            /** Format: double */
+            total: number | string;
+        };
         PlaceOrderRequest: {
             lines: null | components["schemas"]["QuoteLine"][];
             email: null | string;
@@ -4362,12 +4578,6 @@ export interface components {
             paymentMethod: null | string;
             discountCode: null | string;
             buyerGstin: null | string;
-        };
-        PlacedOrder: {
-            number: string;
-            accessToken: string;
-            /** Format: double */
-            total: number | string;
         };
         ProductDetail: {
             /** Format: uuid */
@@ -4471,6 +4681,11 @@ export interface components {
             email: string;
             password: string;
         };
+        RenderedEmail: {
+            subject: string;
+            html: string;
+            text: string;
+        };
         ResendConfirmationEmailRequest: {
             email: string;
         };
@@ -4561,6 +4776,9 @@ export interface components {
             freeShippingOver: number | string;
             paymentMethods: string[];
             gstin: null | string;
+        };
+        TestSent: {
+            to: string;
         };
         TwoFactorRequest: {
             enable?: null | boolean;

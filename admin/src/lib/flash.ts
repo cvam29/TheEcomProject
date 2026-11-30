@@ -33,6 +33,7 @@ const MESSAGES = {
   "address-saved": "Delivery address saved.", // the order page shows the address event's text instead (it carries the tax note)
   "customer-blocked": "Customer blocked.",
   "customer-unblocked": "Customer unblocked.",
+  "template-saved": "Email template saved.",
 };
 
 export type Flash = keyof typeof MESSAGES;

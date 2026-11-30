@@ -3,9 +3,11 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Ecom.Api.Data;
+using Ecom.Api.Features.Emails;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Testcontainers.Azurite;
 using Testcontainers.PostgreSql;
@@ -31,7 +33,19 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         ["Store:UpiPayee"] = "Demo Store",
         ["Logging:LogLevel:Microsoft.EntityFrameworkCore"] = "Warning", // no SQL in test output
         ["RateLimit:PermitLimit"] = "100000",
+        // Emails: links go to the storefront and the admin, never to the API (spec §7.2).
+        ["Email:Transport"] = "Log", // no SMTP outside Development must be chosen; tests then swap in MemoryTransport
+        ["Store:StorefrontUrl"] = Storefront,
+        ["Email:From"] = "Demo Store <orders@example.test>",
+        ["Email:CustomerConfirmUrl"] = Storefront + "/account/confirm",
+        ["Email:CustomerResetUrl"] = Storefront + "/account/reset",
+        ["Email:StaffResetUrl"] = "https://admin.example.test/reset-password",
     };
+
+    public const string Storefront = "https://shop.example.test";
+
+    /// <summary>Every email this API sends (no SMTP in tests).</summary>
+    public MemoryTransport Mail { get; } = new();
 
     private readonly PostgreSqlContainer _pg;
     private readonly AzuriteContainer _blob;
@@ -78,6 +92,7 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Blob:ConnectionString", _blob.GetConnectionString());
         builder.UseSetting("Blob:PublicBaseUrl", new Azure.Storage.Blobs.BlobServiceClient(_blob.GetConnectionString()).Uri.ToString().TrimEnd('/')); // browser-reachable base, like compose
         foreach (var (k, v) in _settings) builder.UseSetting(k, v);
+        builder.ConfigureTestServices(s => s.AddSingleton<IEmailTransport>(Mail));
     }
 
     /// <summary>Key set, no user.</summary>
