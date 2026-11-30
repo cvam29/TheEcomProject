@@ -16,3 +16,8 @@ services:
       Store__FlatShipping: "79"
       # cart.spec.ts recreates the API with SF_FREE_SHIPPING_OVER=0 to check a store without a free-delivery threshold.
       Store__FreeShippingOver: "${SF_FREE_SHIPPING_OVER:-999}"
+      # Email links open the storefront under test (:3100), not the dev one (:3000). Only this project: the admin's
+      # ecom-e2e stack keeps docker-compose.e2e.yml's :3000 links (admin/e2e/emails.spec.ts asserts them).
+      Store__StorefrontUrl: http://localhost:3100
+      Email__CustomerConfirmUrl: http://localhost:3100/account/confirm
+      Email__CustomerResetUrl: http://localhost:3100/account/reset

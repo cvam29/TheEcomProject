@@ -1,5 +1,5 @@
-// Store content: everything the API has no field for (spec §7.7). A fork edits this file, src/brand/ and, from SF5,
-// the help pages; component code never names a store, a product line, an option value or an attribute key.
+// Store content: everything the API has no field for (spec §7.7). A fork edits this file, src/brand/ and
+// the help pages in ./help/; component code never names a store, a product line, an option value or an attribute key.
 // These are the template's demo values for the supplements store. Replace them with the real ones before launch.
 // The store's name and GSTIN are not here: they come from the API's /store/settings.
 
@@ -40,7 +40,7 @@ export const store = {
   },
   /** Shown on the order page while a bank transfer is due. */
   bank: { name: "Demo Store Private Limited", account: "5020 0012 3456 78", ifsc: "HDFC0000123" },
-  /** The help pages (src/content/help/<slug>.md, from SF5), in footer order. */
+  /** The help pages (src/content/help/<slug>.md; the title is the page heading), in footer order. */
   help: [
     { slug: "delivery-and-returns", title: "Delivery and returns" },
     { slug: "contact", title: "Contact us" },
