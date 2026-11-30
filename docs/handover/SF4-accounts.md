@@ -27,7 +27,7 @@ None (no backend change). Uses `/auth/register`, `/auth/login`, `/auth/refresh`,
 ## Files
 - New: `src/lib/session.ts` (+ `session.test.ts`), `src/lib/account.ts`, `src/proxy.ts`, the routes above, components `auth-form` (client), `account-head`, `address-fields`, `address-form` (client).
 - Changed: `src/lib/api.ts` (Bearer), `src/lib/cart.ts` (customer cart, `mergeGuestCart`, `SIGNED_OUT`), `src/lib/orders.ts` (`getOrders`, `ORDER_STATUSES`), `src/app/checkout/{page.tsx,actions.ts}`, `src/components/checkout-form.tsx` (saved-address picker, "Sign in to use a saved address"), `header.tsx` (Account), `layout.tsx`, `globals.css` (`.narrow`, `.tabs`, `.olist`, `.addr`, current chip).
-- e2e: `account.spec.ts` (new, 17 tests).
+- e2e: `account.spec.ts` (new, 20 tests: the brief's 17, plus `session_the_api_refuses_before_it_expires_ends_on_the_login_form`, `refused_access_token_with_a_live_refresh_token_is_renewed` and `garbage_cart_cookie_is_dropped_at_sign_in` from fix round 1). `browse.spec.ts`: `listing_unknown_filter_key_is_ignored_not_an_error` compares counts again until the catalog cache's stale-while-revalidate entries are fresh (the longer suite made it read one stale entry).
 
 ## `lib/session.ts`
 - Cookie `sf_session`: JSON `{ accessToken, refreshToken, expiresAt }` (epoch ms), httpOnly, `SameSite=Lax`, `Secure` in production, 14 days, path `/`. `getSession()`, `setSession()`, `clearSession()`, `parseSession()` (anything that isn't that shape is no session).
@@ -37,6 +37,7 @@ None (no backend change). Uses `/auth/register`, `/auth/login`, `/auth/refresh`,
 
 ## `proxy.ts`
 - Within 60 seconds of `expiresAt`: refresh. The new cookie is set on the response and on the request, so the page rendered by the same request already uses the new token. A refused refresh clears the cookie; an unreachable API leaves it.
+- On `/login` and `/register` any session is refreshed, whatever its expiry. An account page or the checkout whose API call got a 401 (a token refused before `expiresAt`: keys rotated, user blocked, tampered) sends the shopper to `/login?next=…`, and `/login` sends a signed-in shopper straight back, so without this the two redirect to each other forever. Now a refused refresh clears the cookie and the sign-in form shows; a refresh that works (only the access token was bad) sends them back with a new token.
 - A cookie that isn't a session is deleted.
 - `/account` and `/account/*` without a session: redirect to `/login?next=<path and query>`, except `/account/confirm`, `/account/reset`, `/account/forgot` (SF5).
 
@@ -62,13 +63,13 @@ None (no backend change). Uses `/auth/register`, `/auth/login`, `/auth/refresh`,
 
 ## Test counts
 - Unit: 10 (`pnpm --dir storefront test:unit`), 9 before. New: `safeNext_rejects_absolute_and_protocol_relative_urls`.
-- UI: 116 runs pass, 12 skipped by project (`pnpm --dir storefront test:e2e`; 80 + 10 before): 17 tests in `account.spec.ts` (`accounts_work_with_javascript_off` on the phone only), 18 in `browse.spec.ts`, 12 in `cart.spec.ts`, 17 in `checkout.spec.ts` (`enter_in_the_checkout_form_places_the_order` and `refused_cancel_is_shown_without_javascript`, phone only, are new).
+- UI: 122 runs pass, 12 skipped by project (`pnpm --dir storefront test:e2e`; 80 + 10 before): 20 tests in `account.spec.ts` (`accounts_work_with_javascript_off` on the phone only), 18 in `browse.spec.ts`, 12 in `cart.spec.ts`, 17 in `checkout.spec.ts` (`enter_in_the_checkout_form_places_the_order` and `refused_cancel_is_shown_without_javascript`, phone only, are new).
 - API: unchanged (no backend change). Admin: unchanged and not run (no admin change).
 
 ## Deviations from the plan (and why)
 - **`signIn` lives in `lib/account.ts`**, with the address calls and `getEmail`, not in `session.ts`: `proxy.ts` imports `session.ts`, which then imports nothing else from `lib` (no API client or cart code in the proxy).
 - **No `actions.ts` under `/account/orders/[number]`:** the guest page's `cancelOrderAction` already cancels the customer's order when the form has no token, and redirects to `/account/orders/{n}`.
-- **A refresh that can't reach the API keeps the session** (network, 5xx, 429); only a refusal clears it. Clearing on an outage would sign every customer out for it.
+- **A refresh that can't reach the API keeps the session** (network, 5xx, 429), against spec §7.4's "clears the session if the refresh fails" (coordinator's ruling); only a refusal (401, 400) clears it. Clearing on an outage would sign every customer out for it.
 - **A staff account is never stored**, rather than stored and signed out again: `signIn` checks `/store/me/cart` with the new token before setting the cookie. Same result, nothing to undo.
 - **`safeNext` is stricter than the brief:** it also refuses control characters (`/\t/evil.example` becomes `//evil.example` in a browser) and any backslash.
 - **The account's email comes from `/auth/manage/info`** (one call per account page and checkout), since the cookie's shape is fixed to the three token fields.
@@ -78,7 +79,8 @@ None (no backend change). Uses `/auth/register`, `/auth/login`, `/auth/refresh`,
 - **`shopper_ip_is_forwarded` (browse.spec) changed:** it relied on making the build's first catalog calls, and `account.spec.ts` now sorts before it. It also adds to the cart and opens `/cart`, whose calls are never cached, so it holds whatever runs first; the ordering note in `playwright.config.ts` went with it.
 
 ## Known gaps
-- An access token the API refuses before its `expiresAt` (keys rotated, the user blocked) isn't cleared by the proxy: the header still says Account, account pages send the customer to `/login`, and the cart reads as empty until they sign in again, which replaces the cookie.
+- An access token the API refuses before its `expiresAt` (keys rotated, the user blocked) is only checked once the shopper reaches `/login` (an account page or the checkout sends them there on a 401, and the refresh there signs them out or renews the token). Until then, on other pages, the header still says Account and the cart reads as empty; a cart change says "Your session has ended. Sign in again to change your cart".
+- A garbage `sf_cart` is dropped at sign-in (and, as in SF2, replaced on the next add).
 - The merge drops guest lines past the API's 100-line limit without saying so.
 - Lockout ("Too many tries…") and the orders list's paging (over 20 orders) have no e2e test.
 - `/account/confirm`, `/account/reset`, `/account/forgot` are 404 until SF5 (they pass the proxy).
