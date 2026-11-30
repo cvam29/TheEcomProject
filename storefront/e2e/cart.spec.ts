@@ -261,7 +261,7 @@ test("buy_row_sticks_to_the_bottom_on_a_phone", async ({ page }) => {
 });
 
 test("cart_free_delivery_bar_hidden_when_the_store_has_no_threshold", async ({ page }) => {
-  // Desktop only and last: it recreates the API, and the storefront caches the settings for up to 60 seconds.
+  // Desktop only and last of the cart tests: it recreates the API, and the storefront caches the settings for up to 60 seconds.
   only("desktop");
   test.setTimeout(300_000);
   await addToCart(page, "/products/daily-multivitamin");
@@ -287,5 +287,8 @@ test("cart_free_delivery_bar_hidden_when_the_store_has_no_threshold", async ({ p
     }).toPass({ timeout: 150_000, intervals: [5_000] });
   } finally {
     recreateApiWithFreeShippingOver(999);
+    // The storefront's first calls to the recreated API can fail ("We can't reach the shop"), and checkout.spec runs
+    // after this file: add to the cart through the storefront until that works, so the next test starts on a live API.
+    await expect(() => addToCart(page, "/products/daily-multivitamin")).toPass({ timeout: 60_000 });
   }
 });

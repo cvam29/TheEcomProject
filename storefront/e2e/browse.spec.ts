@@ -277,9 +277,9 @@ test("no_api_key_in_client_bundles", async ({ request }) => {
 
 test("no_sideways_scroll_and_44px_targets", async ({ page }) => {
   only("phone");
-  await addToCart(page, "/products/whey-protein-isolate"); // so /cart has a line, its stepper and its forms
+  await addToCart(page, "/products/whey-protein-isolate"); // so /cart and /checkout have a line, a stepper and forms
   for (const width of [375, 768, 1024])
-    for (const path of ["/", "/products", "/products/whey-protein-isolate", "/cart"]) {
+    for (const path of ["/", "/products", "/products/whey-protein-isolate", "/cart", "/checkout"]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(path);
       await expect(h1(page)).toBeVisible();
@@ -288,8 +288,8 @@ test("no_sideways_scroll_and_44px_targets", async ({ page }) => {
         scrollWidth: document.documentElement.scrollWidth,
         innerWidth: window.innerWidth,
         small: [...document.querySelectorAll("a, button, input, select, summary")]
-          // A checkbox's target is its whole label.
-          .map((el) => (el.matches("input[type=checkbox]") ? (el.closest("label.check") ?? el) : el))
+          // A checkbox's or radio's target is its whole label.
+          .map((el) => (el.matches("input[type=checkbox], input[type=radio]") ? (el.closest("label.check, label.pick") ?? el) : el))
           .map((el) => ({ el, r: el.getBoundingClientRect() }))
           .filter(({ el, r }) => r.width > 0 && r.height > 0 && el.checkVisibility() && getComputedStyle(el).visibility !== "hidden")
           .filter(({ r }) => r.width < 44 || r.height < 44)
