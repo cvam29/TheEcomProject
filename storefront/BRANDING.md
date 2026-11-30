@@ -80,5 +80,6 @@ Say the fork sells cookware. Its product type has `material` and `capacity` attr
 
 - **Storefront env vars** (server only; none is `NEXT_PUBLIC_`): `API_URL` (the store API), `API_KEY` (its `Api__Key`). `SITE_URL` (the shop's public URL) is in `.env.local.example` but nothing reads it yet.
 - **On the API**, point the email links at the shop's public URL: `Store__StorefrontUrl` (`https://shop.example`), `Email__CustomerConfirmUrl` (`https://shop.example/account/confirm`) and `Email__CustomerResetUrl` (`https://shop.example/account/reset`). `docs/STOREFRONT.md` ("Email links") has the details.
-- **Images:** add the store's blob or CDN host to `images.remotePatterns` in `next.config.ts`, and drop the two local Azurite hosts and `dangerouslyAllowLocalIP`.
+- **Images:** add the store's blob or CDN host to `images.remotePatterns` in `next.config.ts`, and drop the two local Azurite hosts. `dangerouslyAllowLocalIP` is on only outside production; a production build that still serves images from a local host (an e2e run against `next start`) needs `ALLOW_LOCAL_IMAGE_HOSTS=1`.
+- **Behind your own proxy** (not Vercel): it must overwrite `X-Forwarded-For`, not append to it; the storefront trusts its first entry as the shopper's IP.
 - `pnpm --dir storefront build` must pass. Deploying it (Vercel) is done per store, with the foundation's forking guide (milestone M9, `FORKING.md`, not written yet).

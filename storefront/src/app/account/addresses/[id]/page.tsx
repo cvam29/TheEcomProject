@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound, unstable_rethrow } from "next/navigation";
+import { notFound, redirect, unstable_rethrow } from "next/navigation";
 import { AddressForm } from "@/components/address-form";
 import { Failure } from "@/components/failure";
 import { PageEnter } from "@/components/motion/page-enter";
 import { getAddresses } from "@/lib/account";
-import { failureView } from "@/lib/api";
+import { ApiError, failureView } from "@/lib/api";
 import { getStates } from "@/lib/catalog";
 import { saveAddressAction } from "../actions";
 
@@ -20,7 +20,9 @@ export default async function EditAddressPage({ params }: PageProps<"/account/ad
     data = { address: addresses.find((a) => a.id === id), states };
   } catch (e) {
     unstable_rethrow(e);
-    return <Failure view={failureView(e)} retry={`/account/addresses/${encodeURIComponent(id)}`} />;
+    const retry = `/account/addresses/${encodeURIComponent(id)}`;
+    if (e instanceof ApiError && e.status === 401) redirect(`/login?next=${encodeURIComponent(retry)}`); // a session the API no longer takes
+    return <Failure view={failureView(e)} retry={retry} />;
   }
   const { address: a, states } = data;
   if (!a) notFound();

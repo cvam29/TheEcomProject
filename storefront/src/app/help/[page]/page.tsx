@@ -21,7 +21,11 @@ export async function generateMetadata({ params }: PageProps<"/help/[page]">): P
 export default async function HelpPage({ params }: PageProps<"/help/[page]">) {
   const help = find((await params).page);
   if (!help) notFound();
-  const body = await readFile(join(process.cwd(), "src/content/help", `${help.slug}.md`), "utf8");
+  // An entry in store.help whose .md file is missing is not found, not a 500.
+  const body = await readFile(join(process.cwd(), "src/content/help", `${help.slug}.md`), "utf8").catch((e) => {
+    if (e?.code === "ENOENT") notFound();
+    throw e;
+  });
   return (
     <PageEnter className="wrap stack">
       <h1 className="page-t">{help.title}</h1>

@@ -92,6 +92,7 @@ export function parseProductQuery(searchParams: Record<string, string | string[]
  * whose key would include X-Client-IP and give every shopper their own cache. The shopper's IP is read outside the
  * cache scope and is not part of the key, so a miss still sends the IP of the shopper who caused it.
  */
+// ponytail: unbounded by design: keys include free text (q, category, attribute values), so entries are not capped. Fine on Vercel's data cache; a self-hosted fork should bound it (an LRU, or key only on known filter values).
 function cached<A extends unknown[], R>(name: string, load: (client: Client<paths>, ...args: A) => Promise<R>) {
   return async (...args: A): Promise<R> => {
     const client = api(await clientIp());
@@ -144,8 +145,12 @@ export const getProducts = cached("products", async (c, q: ProductQuery) => {
   } satisfies ProductPage;
 });
 
+/** A product slug as the API makes them: letters, digits, hyphens and underscores; nothing that can leave the path. */
+export const isSlug = (slug: string) => /^[a-z0-9][a-z0-9_-]*$/i.test(slug);
+
 /** The product, or null when there is no active product with this slug. */
 export const getProduct = cached("product", async (c, slug: string) => {
+  if (!isSlug(slug)) return null; // "." and ".." would be resolved as dot segments into another API route
   const res = await c.GET("/store/products/{slug}", { params: { path: { slug } } });
   if (res.response.status === 404) return null;
   const p = ok<Product>(res);

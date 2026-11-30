@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { discountErrorMessage, freeDeliveryProgress, lineErrorMessage } from "./cart.ts";
+import { discountErrorMessage, freeDeliveryProgress, isVariantId, lineErrorMessage } from "./cart.ts";
 
 test("freeDeliveryProgress_zero_threshold_is_null", () => {
   assert.equal(freeDeliveryProgress(599, 0), null);
@@ -31,4 +31,9 @@ test("every_line_and_discount_error_code_has_a_message", () => {
   }
   // A code that happens to be an Object.prototype key is still unknown.
   assert.equal(lineErrorMessage("constructor"), lineFallback);
+});
+
+test("isVariantId_takes_only_a_guid_shape", () => {
+  assert.ok(isVariantId("0f8fad5b-d9cb-469f-a165-70867728950e"));
+  for (const bad of ["", ".", "..", "a/b", "%2e%2e", "../x", "0f8fad5b-d9cb-469f-a165-70867728950e/x"]) assert.ok(!isVariantId(bad), bad);
 });

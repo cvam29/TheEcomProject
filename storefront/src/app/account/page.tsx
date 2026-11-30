@@ -23,7 +23,7 @@ const tone = (o: OrderSummary) => (o.status === "Cancelled" ? "off" : o.status =
 export default async function AccountPage({ searchParams }: PageProps<"/account">) {
   const sp = await searchParams;
   const status = ORDER_STATUSES.find((s) => s === sp.status) ?? null;
-  const page = Math.max(1, Math.floor(Number(sp.page)) || 1);
+  const page = Math.min(1000, Math.max(1, Math.floor(Number(sp.page)) || 1)); // a huge page would be a 400 from the API
   const query = (p: number) => new URLSearchParams({ ...(status && { status }), ...(p > 1 && { page: String(p) }) }).toString();
   const href = (p: number) => (query(p) ? `/account?${query(p)}` : "/account");
   let data;

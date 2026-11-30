@@ -7,6 +7,9 @@ import "server-only";
  */
 export type Session = { accessToken: string; refreshToken: string; expiresAt: number };
 
+/** API_URL without trailing slashes: the one base every API call is built on (openapi-fetch strips them the same way). */
+export const apiBase = () => (process.env.API_URL ?? "").replace(/\/+$/, "");
+
 export const SESSION_COOKIE = "sf_session";
 
 export const sessionCookie = {
@@ -46,7 +49,7 @@ export async function refreshSession(refreshToken: string, ip: string | null): P
   try {
     const headers: Record<string, string> = { "Content-Type": "application/json", "X-Api-Key": process.env.API_KEY ?? "" };
     if (ip) headers["X-Client-IP"] = ip;
-    const res = await fetch(`${process.env.API_URL}/auth/refresh`, { method: "POST", headers, body: JSON.stringify({ refreshToken }), cache: "no-store" });
+    const res = await fetch(`${apiBase()}/auth/refresh`, { method: "POST", headers, body: JSON.stringify({ refreshToken }), cache: "no-store" });
     if (res.ok) return toSession(await res.json());
     return res.status >= 500 || res.status === 429 ? undefined : null;
   } catch {
