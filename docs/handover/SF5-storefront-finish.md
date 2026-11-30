@@ -6,8 +6,8 @@ Plan task SF5 "Email pages, help pages and hand-over to forks" (`docs/superpower
 1. Bring up the branch's stack and the storefront as in SF1a ("Try it yourself" steps 1 and 2). Every email lands in Mailpit (http://localhost:8025); the dev compose already points the links at the storefront on :3000.
 2. **Confirm:** register on `/register` (you're signed in straight away, as before). Mailpit's "Welcome to Demo Store" → **Confirm your email** opens `/account/confirm?userId=…&code=…`: "Email confirmed, Your account is ready" with **Go to your account** (or **Sign in** when opened signed out). The same link opened again still says confirmed.
 3. **Bad confirm link:** `/account/confirm?userId=00000000-0000-0000-0000-000000000000&code=bad` (or no parameters): "That link didn't work. The link may be old or already used…" with an Email box and **Send a new link** → "Check your email". Mailpit gets "Confirm your email".
-4. **Forgot:** sign out, `/login` → "Forgot your password?" → `/account/forgot`. Enter the confirmed address → **Email me a reset link** → "Check your email. If that address has an account, a reset link is on its way". An unknown or unconfirmed address shows the same page and nothing is sent (the API only mails confirmed addresses).
-5. **Reset:** Mailpit's "Reset your Demo Store password" → **Choose a new password** opens `/account/reset?email=…&code=…` ("Choose a new password, For you@…"). "weak" comes back with Identity's rules under the field and the box empty. A good password signs you in and lands on `/account`. The old password no longer works, and the same link again says "This link has expired or was already used" with **Get a new link** (`/account/forgot`). A link with its code cut off says "That link didn't work" straight away.
+4. **Forgot:** sign out, `/login` → "Forgot your password?" → `/account/forgot`. Enter the confirmed address → **Email me a reset link** → "Check your email. If that address has an account, a reset link is on its way". An unknown or unconfirmed address shows the same page and nothing is sent (the API only mails confirmed addresses). Below it, for every address: "No email? If you never confirmed your address, we can't send a reset link yet…" with **Send a confirmation link** → "Check your email"; confirm from that email, ask again, and the reset link arrives.
+5. **Reset:** Mailpit's "Reset your Demo Store password" → **Choose a new password** opens `/account/reset?email=…&code=…` ("Choose a new password, For you@…"). "weak" comes back with Identity's rules under the field and the box empty. A good password signs you in and lands on `/account` (if that sign-in fails, e.g. the account is locked out, `/login?reset=1` says "Your password is changed. Sign in with it"). The old password no longer works, and the same link again says "This link has expired or was already used" with **Get a new link** (`/account/forgot`). A link with its code cut off says "That link didn't work" straight away.
 6. **Order email:** place a guest order; Mailpit's "Your Demo Store order #… is confirmed" → **View your order** opens `/orders/{n}?token=…` (without the "Order placed" line, which is only for the moment of placing).
 7. **Help:** the footer's Help links: `/help/delivery-and-returns`, `/help/contact`, `/help/privacy`, `/help/terms`, from `storefront/src/content/help/*.md`. `/help/anything-else` is the not-found page (404).
 8. With JavaScript off all of it works through full-page posts.
@@ -19,7 +19,7 @@ None (no backend change). Uses `GET /auth/confirmEmail`, `POST /auth/resendConfi
 
 ## Storefront routes added
 - `/account/confirm?userId=&code=[&changedEmail=]` (`?sent=1` after a new link is asked for); action `resendAction`.
-- `/account/forgot` (`?sent=1` once asked); action `forgotAction`.
+- `/account/forgot` (`?sent=1` once asked, with the confirm-link offer posting to `resendAction`); action `forgotAction`.
 - `/account/reset?email=&code=`; action `resetAction` (reset, then `signIn()`, then `/account`).
 - `/help/[page]`: the slugs in `store.help`, read from `src/content/help/<slug>.md`.
 - All three `/account/*` pages already passed `proxy.ts` without a session (SF4).
@@ -38,7 +38,7 @@ None (no backend change). Uses `GET /auth/confirmEmail`, `POST /auth/resendConfi
 
 ## Test counts
 - Unit: 12 (`pnpm --dir storefront test:unit`), 10 before. New: `markdown_renders_headings_paragraphs_lists_bold_and_links`, `markdown_escapes_html_and_drops_unsafe_links`.
-- UI: 141 runs pass, 13 skipped by project (`pnpm --dir storefront test:e2e`; 122 + 12 before). `email-pages.spec.ts`, 10 tests: the brief's 9 (`email_pages_work_with_javascript_off` on the phone only) and `reset_with_a_weak_password_shows_the_rule`.
+- UI: 145 runs pass, 13 skipped by project (`pnpm --dir storefront test:e2e`; 122 + 12 before SF5). `email-pages.spec.ts`, 12 tests: the brief's 9 (`email_pages_work_with_javascript_off` on the phone only), `reset_with_a_weak_password_shows_the_rule`, and from fix round 1 `forgot_password_for_an_unconfirmed_address_offers_a_confirm_link_first` and `reset_that_cannot_sign_in_says_the_password_changed`.
 - API: unchanged (no backend change). Admin: 104 pass (`pnpm --dir admin test:e2e`, project ecom-e2e), the first run since SF0 changed the demo preset; nothing needed fixing.
 - `pnpm --dir storefront build`: no warnings.
 
@@ -53,13 +53,22 @@ None (no backend change). Uses `GET /auth/confirmEmail`, `POST /auth/resendConfi
 - **No stop for the user** after the walkthrough (coordinator's ruling: the slices run straight through).
 
 ## Known gaps
+- **Forgot password needs a confirmed address** (the API's rule) while registering doesn't ask for one, so a customer who ignored the Welcome email gets no reset link. The storefront works around it: the "Check your email" page offers a confirmation link to every address, then the reset works. The backend alternative is to send reset links to unconfirmed addresses too (or to send the confirm email when an unconfirmed address asks for a reset), a foundation change for the user to decide.
 - The "We sent the details" line shows even when a store has switched the order confirmation email off. Fix: an API field (e.g. `emailsOn` on `/store/settings` or the order) and one condition in `order-view.tsx`.
 - `GET /auth/confirmEmail` answers a non-GUID `userId` with 500 (foundation, Identity's `FindByIdAsync`). The storefront guards it; another client would see a 500.
 - No staff `/reset-password` page in the admin yet (foundation gap, M8.7): staff reset links still 404.
 - `SITE_URL` is in `.env.local.example` and the plan, but nothing reads it yet (sitemap and canonical links come at launch, spec §3).
 - `brand/index.ts` has no logo option (the plan's file list mentions an optional logo; SF1a built the text wordmark only). BRANDING.md says so.
-- The order page's "Bookmark this page" sentence has a tall gap after its inline link (the global 44px link height applies inside a sentence there; SF3). `.prose` links are exempt; that one isn't.
 - The help pages are demo text and the contact page repeats the support email from `store.legal` by hand.
+
+## Touch targets
+Links inside a sentence are exempt from the 44px minimum (`.prose a, a.inline` in `globals.css`): the help pages' inline links and the order page's "Bookmark this page" link. WCAG 2.5.8 exempts links in running text, and a 44px inline-flex link breaks the line height (it left a tall gap after "this page"). Every other link and control keeps 44px, as the plan's global constraint says.
+
+## Fix round 1 (review)
+- I-1: the forgot "Check your email" page offers a confirmation link (above). Test `forgot_password_for_an_unconfirmed_address_offers_a_confirm_link_first`; `forgot_password_for_an_unknown_address_says_the_same_thing` checks the offer shows for an unknown address too.
+- A reset whose sign-in then fails lands on `/login?reset=1` with "Your password is changed. Sign in with it". Test `reset_that_cannot_sign_in_says_the_password_changed` (locked out by five wrong passwords).
+- The "Bookmark this page" link is `a.inline` (no 44px line gap).
+- `confirm_with_a_bad_code_explains` also opens `?userId=abc&code=x`: 200 and "That link didn't work", no 500.
 
 ## Notes for the next module
 - A fork reads `storefront/BRANDING.md`: two places to edit, a kitchenware worked example, and the going-live list (env vars, the API's three link URLs, image hosts).

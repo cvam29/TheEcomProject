@@ -79,8 +79,30 @@ test("forgot_password_emails_a_link_and_the_new_password_works", async ({ page }
 test("forgot_password_for_an_unknown_address_says_the_same_thing", async ({ page }) => {
   const address = email("unknown");
   await askForReset(page, address);
+  // The confirm offer is shown for every address too.
+  await expect(main(page).getByRole("button", { name: "Send a confirmation link" })).toBeVisible();
   await new Promise((r) => setTimeout(r, 1500));
   expect(await mailTo(address)).toHaveLength(0);
+});
+
+test("forgot_password_for_an_unconfirmed_address_offers_a_confirm_link_first", async ({ page }) => {
+  // Registering signs in without confirming, and the API only sends reset links to confirmed addresses.
+  const { email: address } = await newCustomer("unconfirmed");
+  await askForReset(page, address);
+  await expect(main(page)).toContainText("If you never confirmed your address, we can't send a reset link yet");
+  await new Promise((r) => setTimeout(r, 1500));
+  expect((await mailTo(address)).filter((m) => m.Subject.includes("Reset your"))).toHaveLength(0);
+
+  await page.getByLabel("Email").fill(address);
+  await main(page).getByRole("button", { name: "Send a confirmation link" }).click();
+  await expect(page).toHaveURL(/\/account\/confirm\?sent=1$/);
+  await expect(h1(page)).toHaveText("Check your email");
+  await page.goto(linkIn(await waitForMail(address, "Confirm your email"), `${SITE}/account/confirm?`));
+  await expect(h1(page)).toHaveText("Email confirmed");
+
+  await askForReset(page, address);
+  await resetTo(page, linkIn(await waitForMail(address, "Reset your"), `${SITE}/account/reset?`), NEW_PASSWORD);
+  await expect(page).toHaveURL(/\/account$/);
 });
 
 test("reset_with_a_bad_code_explains_and_offers_a_new_link", async ({ page }) => {
@@ -106,6 +128,15 @@ test("reset_with_a_weak_password_shows_the_rule", async ({ page }) => {
   await expect(page.getByLabel("New password")).toHaveValue("");
   await resetTo(page, link, NEW_PASSWORD); // the link still works
   await expect(page).toHaveURL(/\/account$/);
+});
+
+test("reset_that_cannot_sign_in_says_the_password_changed", async ({ page }) => {
+  const address = await confirmedCustomer("locked");
+  for (let i = 0; i < 5; i++) await post("/auth/login", { email: address, password: "Wr0ng-password" }); // Identity's lockout
+  await askForReset(page, address);
+  await resetTo(page, linkIn(await waitForMail(address, "Reset your"), `${SITE}/account/reset?`), NEW_PASSWORD);
+  await expect(page).toHaveURL(/\/login\?reset=1$/);
+  await expect(main(page)).toContainText("Your password is changed. Sign in with it");
 });
 
 test("confirm_link_confirms_the_address", async ({ page, browser }) => {
@@ -147,6 +178,11 @@ test("confirm_with_a_bad_code_explains", async ({ page }) => {
   await expect.poll(async () => (await mailTo(address)).filter((m) => m.Subject.includes("Confirm your email")).length).toBe(1);
 
   await page.goto("/account/confirm");
+  await expect(h1(page)).toHaveText("That link didn't work");
+
+  // A userId that isn't a GUID (the API would answer 500) is explained the same way.
+  const res = await page.goto("/account/confirm?userId=abc&code=x");
+  expect(res?.status()).toBe(200);
   await expect(h1(page)).toHaveText("That link didn't work");
 });
 
