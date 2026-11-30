@@ -13,7 +13,9 @@ const email = (name: string) => `sf3-${name}-${test.info().project.name}-${Date.
 /** ₹12,34,567, or with paise when not whole (lib/money.ts's inr). */
 const inr = (n: number) =>
   "₹" + new Intl.NumberFormat("en-IN", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 }).format(n);
-const ORDER_URL = /\/orders\/(\d+)\?token=([\w-]+)&placed=1$/;
+// `placed=1` leaves the address bar once the page has shown "Order placed" (with JavaScript), so it is optional here.
+const ORDER_URL = /\/orders\/(\d+)\?token=([\w-]+)(?:&placed=1)?$/;
+
 
 type Order = { status: string; total: number; balanceDue: number; upiLink: string | null };
 const orderApi = (number: string, token: string) => storeApi<Order>(`/store/orders/${number}?token=${token}`);
@@ -55,6 +57,10 @@ test("guest_checkout_lands_on_the_order_page_with_the_token_in_the_url", async (
   await expect(main(page)).toContainText("Order placed.");
   await expect(main(page)).toContainText("We sent the details to sf3-land-"); // the confirmation email (M8.7)
   await expect(aside(page).getByText("Bookmark this page. Without an account, this link is the only way back to your order.")).toBeVisible();
+  // The link to keep never carries placed=1, and with JavaScript it leaves the address bar too.
+  await expect(aside(page).getByRole("link", { name: "this page" })).toHaveAttribute("href", `/orders/${number}?token=${token}`);
+  await expect(page).toHaveURL((url) => url.pathname === `/orders/${number}` && url.search === `?token=${token}`);
+  await expect(main(page)).toContainText("Order placed.");
   await expect(cartCount(page)).toHaveText("0");
 
   const cookies = await context.cookies();
@@ -64,6 +70,15 @@ test("guest_checkout_lands_on_the_order_page_with_the_token_in_the_url", async (
   expect((await orderApi(number, token)).status).toBe("Pending");
   await expect(page.locator(".steps li.done")).toHaveCount(1);
   await expect(page.locator('.steps li[aria-current="step"]')).toHaveText("Placed");
+});
+
+test("enter_in_the_checkout_form_places_the_order", async ({ page }) => {
+  await addToCart(page, MV);
+  await page.goto("/checkout");
+  await fill(page, { email: email("enter") });
+  await page.getByLabel("PIN code").press("Enter"); // the form's default button is Place order, not Update
+  await expect(page).toHaveURL(ORDER_URL);
+  await expect(main(page)).toContainText("Order placed.");
 });
 
 test("changing_the_address_state_reprices_the_summary", async ({ page, context }) => {
@@ -230,11 +245,15 @@ test("order_page_cash_on_delivery_shows_the_amount_due", async ({ page }) => {
 
 test("order_page_wrong_token_is_not_found", async ({ page }) => {
   const { number, token } = await placeOrder(page, "token", "COD");
-  for (const path of [`/orders/${number}?token=wrong`, `/orders/${number}`, `/orders/999999?token=${token}`]) {
+  for (const path of [`/orders/${number}?token=wrong`, `/orders/${number}`, `/orders/999999?token=${token}`, `/orders/x${number}?token=${token}`]) {
     const res = await page.goto(path);
     expect(res?.status(), path).toBe(404);
     await expect(h1(page)).toHaveText("We can't find that page");
   }
+  // An order number that isn't all digits is not found without asking the API (lib/orders.ts orderPath).
+  for (const n of [`x${number}`, `${number}.`, "~"])
+    for (const suffix of ["/upi-qr.svg", "/invoice.pdf"])
+      expect((await page.request.get(`/orders/${encodeURIComponent(n)}${suffix}?token=${token}`)).status(), `${n}${suffix}`).toBe(404);
 });
 
 test("guest_can_cancel_a_pending_unpaid_order", async ({ page }) => {
@@ -324,7 +343,7 @@ test("checkout_works_with_javascript_off", async ({ browser }) => {
   await expect(aside(page)).toContainText(/\(IGST .+\)/);
 
   await page.locator('input[name="paymentMethod"][value="UPI"]').check();
-  await aside(page).getByRole("button", { name: "Place order" }).click();
+  await page.getByLabel("PIN code").press("Enter"); // Enter places the order without JavaScript too
   await expect(page).toHaveURL(ORDER_URL);
   await expect(main(page)).toContainText("Order placed.");
   await expect(page.locator(".qr img")).toBeVisible();
@@ -332,5 +351,22 @@ test("checkout_works_with_javascript_off", async ({ browser }) => {
   await page.getByText("Cancel this order").click();
   await page.getByRole("button", { name: "Yes, cancel the order" }).click();
   await expect(main(page)).toContainText("This order was cancelled.");
+  await context.close();
+});
+
+test("refused_cancel_is_shown_without_javascript", async ({ page, browser }) => {
+  only("phone");
+  const { number, token } = await placeOrder(page, "refused", "COD");
+  const context = await noJs(browser);
+  const nojs = await context.newPage();
+  await nojs.goto(`/orders/${number}?token=${token}`);
+  // The cancel post carries a wrong token, so it is refused while the order stays cancellable (as a concurrency refusal does).
+  await nojs.route(`**/orders/${number}**`, (route) =>
+    route.request().method() === "POST" ? route.continue({ postData: route.request().postData()!.replaceAll(token, "wrong") }) : route.continue(),
+  );
+  await nojs.getByText("Cancel this order").click();
+  await nojs.getByRole("button", { name: "Yes, cancel the order" }).click();
+  await expect(nojs.locator("details[open]").getByRole("alert")).toBeVisible();
+  expect((await orderApi(number, token)).status).toBe("Pending");
   await context.close();
 });

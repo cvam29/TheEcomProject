@@ -21,7 +21,8 @@ export type CheckoutState = { values: CheckoutValues; errors?: Record<string, st
 /**
  * Spec §7.1 checkout for a guest: contact, delivery address, optional buyer GSTIN, payment method, and the summary
  * (rendered on the server, passed in) with Place order. One form, two buttons: Update re-prices the summary for the
- * chosen state (`intent=state`, no browser checks, so a half-filled form can re-price); Place order places it.
+ * chosen state (`intent=state`, no browser checks, so a half-filled form can re-price); Place order places it, and so
+ * does Enter (a hidden copy of it comes first, so it is the form's default button).
  */
 export function CheckoutForm({
   action,
@@ -46,6 +47,9 @@ export function CheckoutForm({
   return (
     <Pending.Provider value={{ pending, data }}>
       <ActionForm action={formAction} onData={setData} className="two">
+        {/* The form's default button (the first submit button), so Enter or Go in a field places the order instead of
+            pressing Update. Out of sight and out of the tab order; the visible Place order is below. */}
+        <button type="submit" name="intent" value="place" className="default-submit" tabIndex={-1} aria-hidden="true" />
         <div className="stack">
           <div className="panel stack">
             <h2>Contact</h2>

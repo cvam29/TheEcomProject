@@ -90,11 +90,20 @@ export async function cartApi(ref: { id: string; token: string }, method: string
   return res.json();
 }
 
-/** Recreates the e2e API with another free-delivery threshold (compose.ports.yml reads SF_FREE_SHIPPING_OVER). */
-export function recreateApiWithFreeShippingOver(value: number) {
+/**
+ * Recreates the e2e API with another free-delivery threshold (compose.ports.yml reads SF_FREE_SHIPPING_OVER), then
+ * waits until the API answers on its host port: `--wait` checks only the container's health, and Docker's port
+ * forwarding can lag behind it.
+ */
+export async function recreateApiWithFreeShippingOver(value: number) {
   execFileSync("docker", [...COMPOSE, "up", "-d", "--no-deps", "--wait", "api"], {
     cwd: ROOT,
     stdio: "inherit",
     env: { ...process.env, SF_FREE_SHIPPING_OVER: String(value) },
   });
+  for (let i = 0; i < 60; i++) {
+    if ((await fetch(`${API_URL}/health`).catch(() => null))?.status === 200) return;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  throw new Error(`e2e API not healthy at ${API_URL} after recreating it`);
 }

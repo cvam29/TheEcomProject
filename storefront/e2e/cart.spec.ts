@@ -276,7 +276,7 @@ test("cart_free_delivery_bar_hidden_when_the_store_has_no_threshold", async ({ p
   await expect(aside(page)).toContainText("You get free delivery");
   await expect(bar).toHaveAttribute("aria-valuenow", "999");
 
-  recreateApiWithFreeShippingOver(0);
+  await recreateApiWithFreeShippingOver(0);
   try {
     await expect(async () => {
       await page.goto("/cart");
@@ -286,9 +286,6 @@ test("cart_free_delivery_bar_hidden_when_the_store_has_no_threshold", async ({ p
       await expect(aside(page)).not.toContainText("You get free delivery");
     }).toPass({ timeout: 150_000, intervals: [5_000] });
   } finally {
-    recreateApiWithFreeShippingOver(999);
-    // The storefront's first calls to the recreated API can fail ("We can't reach the shop"), and checkout.spec runs
-    // after this file: add to the cart through the storefront until that works, so the next test starts on a live API.
-    await expect(() => addToCart(page, "/products/daily-multivitamin")).toPass({ timeout: 60_000 });
+    await recreateApiWithFreeShippingOver(999);
   }
 });

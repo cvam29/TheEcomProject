@@ -190,6 +190,8 @@ section + section { margin-top: 48px; }
 .terms li { padding: 8px 0; border-bottom: 1px solid var(--line); }
 .prose { max-width: 38em; display: grid; gap: 12px; }
 .row.nowrap { flex-wrap: nowrap; }
+/* A form's hidden default button (Enter submits through it): 44px so it is no small target, clipped to nothing. */
+.default-submit { position: absolute; width: 44px; height: 44px; padding: 0; border: 0; clip-path: inset(50%); pointer-events: none; }
 .row.nowrap > .input { flex: 1; } /* min-width 44px (above) lets it shrink beside its button */
 
 /* Cart */
@@ -214,7 +216,7 @@ section + section { margin-top: 48px; }
 .pick { display: flex; gap: 12px; align-items: flex-start; padding: 16px; border: 1.5px solid var(--line-2); border-radius: 8px; background: var(--paper); cursor: pointer; }
 .pick:has(input:checked) { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 .pick input { margin-top: 4px; width: 18px; height: 18px; accent-color: var(--ink); }
-.panel summary { cursor: pointer; font-weight: 600; padding: 10px 0; }
+.panel summary { cursor: pointer; font-weight: 600; padding: 12px 0; }
 .steps { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
 .steps li { position: relative; border-top: 4px solid var(--line); padding-top: 8px; font-size: .875rem; color: var(--muted); }
 .steps li.done { color: var(--ink); font-weight: 600; }

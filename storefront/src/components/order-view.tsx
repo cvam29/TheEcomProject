@@ -1,16 +1,15 @@
 import type { CSSProperties } from "react";
-import { cancelOrderAction } from "@/app/orders/[number]/actions";
 import { store, tintFor } from "@/content/store";
 import { getStates } from "@/lib/catalog";
 import { inr } from "@/lib/money";
 import { paymentName, shortDate, type Order } from "@/lib/orders";
 import { Bill } from "./bill";
-import { CartForm } from "./cart-form";
+import { CancelOrder } from "./cancel-order";
+import { DropParam } from "./drop-param";
 import { PageEnter } from "./motion/page-enter";
 import { Notice } from "./notice";
 import { ProductImage } from "./product-image";
 import { Steps } from "./steps";
-import { SubmitButton } from "./submit-button";
 
 export type MiniLine = { key: string; name: string; variantName: string; qty: number; total: number; image: string | null; options: Record<string, string> };
 
@@ -39,7 +38,11 @@ export function MiniLines({ lines }: { lines: MiniLine[] }) {
   );
 }
 
-/** How to pay the balance (spec §7.6): the UPI code and link, the bank details, or cash on delivery; "Paid" once nothing is due. */
+/**
+ * How to pay the balance (spec §7.6): the UPI code and link, the bank details, or cash on delivery; "Paid" once nothing
+ * is due. Any other case (a UPI order without a link, which is a store set-up gap, or a method added later) names the
+ * method and says to write to the store, never "on delivery".
+ */
 function Payment({ order, files }: { order: Order; files: (name: string) => string }) {
   const due = order.balanceDue;
   if (order.status === "Cancelled") return null;
@@ -86,10 +89,21 @@ function Payment({ order, files }: { order: Order; files: (name: string) => stri
         </p>
       </div>
     );
+  if (order.paymentMethod === "COD")
+    return (
+      <div className="panel stack tight">
+        <h2>Pay {inr(due)} on delivery</h2>
+        <p>Keep the cash ready for the courier</p>
+      </div>
+    );
   return (
     <div className="panel stack tight">
-      <h2>Pay {inr(due)} on delivery</h2>
-      {order.paymentMethod === "COD" && <p>Keep the cash ready for the courier</p>}
+      <h2>
+        Pay {inr(due)} by {paymentName(order.paymentMethod)}
+      </h2>
+      <p>
+        Write to <a href={`mailto:${store.legal.email}`}>{store.legal.email}</a> for the payment details
+      </p>
     </div>
   );
 }
@@ -98,7 +112,8 @@ function Payment({ order, files }: { order: Order; files: (name: string) => stri
  * The order page's body (spec §7.1, §7.6): progress or the cancelled note, how to pay, items, the invoice once
  * shipped, Cancel while it is allowed, then the summary with the GST split and the address. `basePath` is the
  * page's path (`/orders/1042`, or `/account/orders/1042` in SF4); a `guest` carries the order's token, which the
- * file links and Cancel need, and is told to bookmark the page. `placed` shows "Order placed".
+ * file links and Cancel need, and is told to bookmark the page (a link without `placed`). `placed` shows "Order
+ * placed" once: with JavaScript `placed` then leaves the address bar, so a bookmark or reload doesn't repeat it.
  */
 export async function OrderView({ order, basePath, guest, placed = false }: { order: Order; basePath: string; guest?: { token: string }; placed?: boolean }) {
   const states = await getStates().catch(() => []);
@@ -112,6 +127,7 @@ export async function OrderView({ order, basePath, guest, placed = false }: { or
     <PageEnter className="wrap stack">
       {placed && (
         <Notice>
+          <DropParam name="placed" />
           <p>
             <b>Order placed.</b> We sent the details to {order.email}.
           </p>
@@ -161,19 +177,7 @@ export async function OrderView({ order, basePath, guest, placed = false }: { or
             </div>
           )}
           {cancellable ? (
-            <details className="panel">
-              <summary>Cancel this order</summary>
-              <div className="stack" style={{ paddingTop: 12 }}>
-                <p>Cancelling can&apos;t be undone. You would need to place the order again.</p>
-                <CartForm action={cancelOrderAction} className="row">
-                  <input type="hidden" name="number" value={order.number} />
-                  {guest && <input type="hidden" name="token" value={guest.token} />}
-                  <SubmitButton className="btn sm" pendingLabel="Cancelling…">
-                    Yes, cancel the order
-                  </SubmitButton>
-                </CartForm>
-              </div>
-            </details>
+            <CancelOrder number={order.number} token={guest?.token} />
           ) : (
             order.status !== "Cancelled" &&
             order.status !== "Delivered" && (
@@ -211,7 +215,12 @@ export async function OrderView({ order, basePath, guest, placed = false }: { or
             </p>
             {order.buyerGstin && <p className="small">GSTIN {order.buyerGstin}</p>}
           </div>
-          {guest && <p className="small muted">Bookmark this page. Without an account, this link is the only way back to your order.</p>}
+          {guest && (
+            <p className="small muted">
+              Bookmark <a href={`${basePath}?token=${encodeURIComponent(guest.token)}`}>this page</a>. Without an account, this link is the only way back to
+              your order.
+            </p>
+          )}
         </aside>
       </div>
     </PageEnter>

@@ -47,7 +47,6 @@ export default async function CheckoutPage() {
                 variantName: l.variantName,
                 qty: l.qty,
                 total: l.lineTotal,
-                slug: l.productSlug,
                 image: l.image,
                 options: l.options,
               }))}
