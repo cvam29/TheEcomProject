@@ -410,6 +410,42 @@ test("dead_session_is_signed_out_not_an_error", async ({ page, context }) => {
   expect(await session(context)).toBeUndefined();
 });
 
+test("session_the_api_refuses_before_it_expires_ends_on_the_login_form", async ({ page, context }) => {
+  // Not near expiry, so the proxy has no reason to refresh it on /account; the API answers 401.
+  await writeSession(context, { accessToken: "made-up", refreshToken: "made-up", expiresAt: Date.now() + 60 * 60_000 });
+  const res = await page.goto("/account"); // a redirect loop would throw here
+  expect(res?.status()).toBe(200);
+  await expect(page).toHaveURL(/\/login\?next=%2Faccount$/);
+  await expect(h1(page)).toHaveText("Sign in");
+  expect(await session(context)).toBeUndefined();
+  await expect(header(page).getByRole("link", { name: "Sign in" })).toBeVisible();
+
+  const c = await newCustomer("refused");
+  await page.getByLabel("Email").fill(c.email);
+  await page.getByLabel("Password").fill(PASSWORD);
+  await main(page).getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/account$/);
+  await expect(main(page)).toContainText(c.email);
+});
+
+test("refused_access_token_with_a_live_refresh_token_is_renewed", async ({ page, context }) => {
+  const c = await newCustomer("renewed");
+  await signIn(page, c.email);
+  const before = await readSession(context);
+  await writeSession(context, { ...before, accessToken: "tampered" }); // expiresAt still an hour off
+  await page.goto("/account");
+  await expect(page).toHaveURL(/\/account$/);
+  await expect(main(page)).toContainText(c.email);
+  expect((await readSession(context)).accessToken).not.toBe("tampered");
+});
+
+test("garbage_cart_cookie_is_dropped_at_sign_in", async ({ page, context }) => {
+  const c = await newCustomer("garbagecart");
+  await context.addCookies([{ name: "sf_cart", value: "not-json", url: "http://localhost:3100" }]);
+  await signIn(page, c.email);
+  expect((await context.cookies()).some((x) => x.name === "sf_cart")).toBe(false);
+});
+
 test("accounts_work_with_javascript_off", async ({ browser }) => {
   only("phone");
   const context = await noJs(browser);

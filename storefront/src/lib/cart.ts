@@ -224,14 +224,14 @@ export async function checkoutCart(body: CheckoutBody) {
 
 /**
  * At sign-in (spec §7.4): merges the guest cart behind the cookie into the customer's cart, with the token sign-in
- * has just been given, then drops the cookie. A failed merge (the guest cart gone, closed or unreachable) never blocks
- * sign-in. Server Actions only.
+ * has just been given, then drops the cookie, a bad one included. A failed merge (the guest cart gone, closed or
+ * unreachable) never blocks sign-in. Server Actions only.
  */
 export async function mergeGuestCart(bearer: string) {
+  if (!(await jar()).has(COOKIE)) return;
   const ref = await readRef();
-  if (!ref) return;
   try {
-    await call("POST", mine, "/merge", { cartId: ref.id, token: ref.token }, bearer);
+    if (ref) await call("POST", mine, "/merge", { cartId: ref.id, token: ref.token }, bearer);
   } catch {
     // the guest lines are lost; the customer's own cart is untouched
   }

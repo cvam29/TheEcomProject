@@ -157,8 +157,9 @@ test("listing_search_no_results_shows_the_empty_state", async ({ page }) => {
 });
 
 test("listing_unknown_filter_key_is_ignored_not_an_error", async ({ page }) => {
-  await page.goto("/products");
-  const all = await count(page).textContent();
+  // The catalog cache serves a stale entry once after 60 seconds while it refreshes, and another spec may have added
+  // products since a key was last filled: compare the counts again until both entries are fresh.
+  let all: string | null = null;
   for (const url of [
     "/products?nope=1",
     "/products?brand=Demo+Labs&goal=&sort=bogus&minPrice=abc&page=-3",
@@ -166,15 +167,23 @@ test("listing_unknown_filter_key_is_ignored_not_an_error", async ({ page }) => {
     "/products?page=3000000000&minPrice=1e30&maxPrice=0.0000001",
     "/products?page=1e21",
   ]) {
-    const res = await page.goto(url);
-    expect(res?.status(), url).toBe(200);
-    await expect(h1(page)).toHaveText("All supplements");
-    await expect(page.locator(".chips")).toHaveCount(0);
-    await expect(count(page)).toHaveText(all!);
+    await expect(async () => {
+      await page.goto("/products");
+      all = await count(page).textContent();
+      const res = await page.goto(url);
+      expect(res?.status(), url).toBe(200);
+      await expect(h1(page)).toHaveText("All supplements");
+      await expect(page.locator(".chips")).toHaveCount(0);
+      await expect(count(page)).toHaveText(all!, { timeout: 1_000 });
+    }).toPass({ timeout: 30_000 });
   }
   // a page past the last one keeps the count, has no 'Nothing matches' notice and links back to the last page
-  await page.goto("/products?page=9");
-  await expect(count(page)).toHaveText(all!);
+  await expect(async () => {
+    await page.goto("/products");
+    all = await count(page).textContent();
+    await page.goto("/products?page=9");
+    await expect(count(page)).toHaveText(all!, { timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
   await expect(page.locator(".notice")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Previous", exact: true })).toHaveAttribute("href", "/products");
 });
