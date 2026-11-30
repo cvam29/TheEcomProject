@@ -5,28 +5,38 @@ import { CheckoutForm } from "@/components/checkout-form";
 import { Failure } from "@/components/failure";
 import { PageEnter } from "@/components/motion/page-enter";
 import { MiniLines } from "@/components/order-view";
+import { addressLines, getAddresses, getEmail } from "@/lib/account";
 import { failureView } from "@/lib/api";
 import { getCart } from "@/lib/cart";
 import { getSettings, getStates } from "@/lib/catalog";
 import { PAYMENT_METHODS, paymentName } from "@/lib/orders";
+import { getSession } from "@/lib/session";
 import { placeOrder } from "./actions";
 
 export const metadata: Metadata = { title: "Checkout" };
 
+/** A signed-in customer's email and saved addresses; null for a guest, or a session the API no longer takes. */
+async function customer() {
+  if (!(await getSession())) return null;
+  const [email, addresses] = await Promise.all([getEmail(), getAddresses().catch(() => [])]);
+  return email === null ? null : { email, addresses };
+}
+
 /**
- * Spec §7.1 checkout, for a guest (a signed-in customer's saved addresses come in SF4). Without a cart, or with a
- * line that can't be bought, it goes back to the cart, which says why. The summary is what the cart view says.
+ * Spec §7.1 checkout, for a guest or a signed-in customer (their email, and a pick of their saved addresses). Without
+ * a cart, or with a line that can't be bought, it goes back to the cart, which says why. The summary is what the cart
+ * view says.
  */
 export default async function CheckoutPage() {
   let data;
   try {
-    const [cart, settings, states] = await Promise.all([getCart(), getSettings(), getStates()]);
-    data = { cart, settings, states };
+    const [cart, settings, states, me] = await Promise.all([getCart(), getSettings(), getStates(), customer()]);
+    data = { cart, settings, states, me };
   } catch (e) {
     unstable_rethrow(e);
     return <Failure view={failureView(e)} retry="/checkout" />;
   }
-  const { cart, settings, states } = data;
+  const { cart, settings, states, me } = data;
   if (!cart || cart.lines.length === 0 || cart.errors.length > 0) redirect("/cart");
 
   const methods = settings.paymentMethods.map((value) => ({ value, name: paymentName(value), help: PAYMENT_METHODS[value]?.help ?? "" }));
@@ -38,6 +48,14 @@ export default async function CheckoutPage() {
         states={states}
         methods={methods}
         stateCode={cart.stateCode ?? null}
+        customer={
+          me
+            ? {
+                email: me.email,
+                addresses: me.addresses.map((a) => ({ id: a.id, label: a.label, isDefault: a.isDefault, text: addressLines(a, states).join(", ") })),
+              }
+            : undefined
+        }
         summary={
           <>
             <MiniLines

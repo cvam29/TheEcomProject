@@ -3,13 +3,25 @@
 import Link from "next/link";
 import { useActionState, useState, type ReactNode } from "react";
 import { ActionForm } from "./action-form";
+import { AddressFields } from "./address-fields";
 import { Pending } from "./cart-form";
 import { Field } from "./field";
 import { Notice } from "./notice";
 import { SubmitButton } from "./submit-button";
 
 /** The checkout form's fields, as typed. */
-export type CheckoutField = "email" | "fullName" | "phone" | "line1" | "line2" | "city" | "pincode" | "stateCode" | "paymentMethod" | "buyerGstin";
+export type CheckoutField =
+  | "email"
+  | "addressId"
+  | "fullName"
+  | "phone"
+  | "line1"
+  | "line2"
+  | "city"
+  | "pincode"
+  | "stateCode"
+  | "paymentMethod"
+  | "buyerGstin";
 export type CheckoutValues = Partial<Record<CheckoutField, string>>;
 
 /**
@@ -18,11 +30,16 @@ export type CheckoutValues = Partial<Record<CheckoutField, string>>;
  */
 export type CheckoutState = { values: CheckoutValues; errors?: Record<string, string>; error?: string } | null;
 
+/** A signed-in customer's saved address as the checkout shows it (`text` is the address on one line). */
+export type SavedAddress = { id: string; label: string; isDefault: boolean; text: string };
+
 /**
- * Spec §7.1 checkout for a guest: contact, delivery address, optional buyer GSTIN, payment method, and the summary
- * (rendered on the server, passed in) with Place order. One form, two buttons: Update re-prices the summary for the
- * chosen state (`intent=state`, no browser checks, so a half-filled form can re-price); Place order places it, and so
- * does Enter (a hidden copy of it comes first, so it is the form's default button).
+ * Spec §7.1 checkout: contact, delivery address, optional buyer GSTIN, payment method, and the summary (rendered on
+ * the server, passed in) with Place order. One form, two buttons: Update re-prices the summary for the chosen state
+ * (`intent=state`, no browser checks, so a half-filled form can re-price); Place order places it, and so does Enter
+ * (a hidden copy of it comes first, so it is the form's default button).
+ * A guest types an email and an address. A signed-in `customer` has their email filled in and picks a saved address
+ * (the default first); with none saved, they type one as a guest does.
  */
 export function CheckoutForm({
   action,
@@ -30,12 +47,14 @@ export function CheckoutForm({
   methods,
   stateCode,
   summary,
+  customer,
 }: {
   action: (state: CheckoutState, data: FormData) => Promise<CheckoutState>;
   states: { code: string; name: string }[];
   methods: { value: string; name: string; help: string }[];
   stateCode: string | null;
   summary: ReactNode;
+  customer?: { email: string; addresses: SavedAddress[] };
 }) {
   const [state, formAction, pending] = useActionState(action, null);
   const [data, setData] = useState<FormData | null>(null);
@@ -43,6 +62,12 @@ export function CheckoutForm({
   const errors = state?.errors ?? {};
   const field = (name: keyof CheckoutValues) => ({ name, defaultValue: v[name] ?? "", error: errors[name] });
   const method = v.paymentMethod || methods[0]?.value;
+  const saved = customer?.addresses ?? [];
+  const update = (
+    <SubmitButton className="btn ghost" name="intent" value="state" formNoValidate pendingLabel="Updating…">
+      Update
+    </SubmitButton>
+  );
 
   return (
     <Pending.Provider value={{ pending, data }}>
@@ -53,48 +78,51 @@ export function CheckoutForm({
         <div className="stack">
           <div className="panel stack">
             <h2>Contact</h2>
-            <Field label="Email" type="email" autoComplete="email" required help="We send the order link here" {...field("email")} />
+            {customer ? (
+              <>
+                <p>{customer.email}</p>
+                <input type="hidden" name="email" value={customer.email} />
+              </>
+            ) : (
+              <Field
+                label="Email"
+                type="email"
+                autoComplete="email"
+                required
+                help={
+                  <>
+                    We send the order link here. <Link href="/login?next=%2Fcheckout">Sign in</Link> to use a saved address
+                  </>
+                }
+                {...field("email")}
+              />
+            )}
           </div>
 
           <div className="panel stack">
             <h2>Delivery address</h2>
-            <Field label="Full name" autoComplete="name" required {...field("fullName")} />
-            <Field label="Mobile number" type="tel" inputMode="tel" autoComplete="tel" required {...field("phone")} />
-            <Field label="Flat, house, street" autoComplete="address-line1" required {...field("line1")} />
-            <Field label="Area, landmark (optional)" autoComplete="address-line2" {...field("line2")} />
-            <div className="cols2">
-              <Field label="City" autoComplete="address-level2" required {...field("city")} />
-              <Field label="PIN code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="postal-code" required {...field("pincode")} />
-            </div>
-            <div className="field">
-              <label htmlFor="f-stateCode">State</label>
-              <div className="row nowrap">
-                <select
-                  className="input"
-                  id="f-stateCode"
-                  name="stateCode"
-                  required
-                  defaultValue={v.stateCode ?? stateCode ?? ""}
-                  aria-invalid={errors.stateCode ? true : undefined}
-                  aria-describedby={errors.stateCode ? "f-stateCode-error" : undefined}
-                >
-                  <option value="">Choose a state</option>
-                  {states.map((s) => (
-                    <option key={s.code} value={s.code}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-                <SubmitButton className="btn ghost" name="intent" value="state" formNoValidate pendingLabel="Updating…">
-                  Update
-                </SubmitButton>
-              </div>
-              {errors.stateCode && (
-                <p className="err" id="f-stateCode-error">
-                  {errors.stateCode}
-                </p>
-              )}
-            </div>
+            {saved.length > 0 ? (
+              <>
+                {saved.map((a) => (
+                  <label key={a.id} className="pick">
+                    <input type="radio" name="addressId" value={a.id} required defaultChecked={a.id === (v.addressId || saved[0].id)} />
+                    <span>
+                      <b>{a.label || "Address"}</b>
+                      {a.isDefault && " (default)"}
+                      <br />
+                      <span className="small">{a.text}</span>
+                    </span>
+                  </label>
+                ))}
+                {errors.addressId && <p className="err">{errors.addressId}</p>}
+                <div className="row">
+                  {update}
+                  <Link href="/account/addresses/new?next=%2Fcheckout">Add a new address</Link>
+                </div>
+              </>
+            ) : (
+              <AddressFields values={v} errors={errors} states={states} stateCode={stateCode} stateAction={update} />
+            )}
             <details open={Boolean(v.buyerGstin || errors.buyerGstin)}>
               <summary>Buying for a business? Add a GSTIN</summary>
               <div className="stack tight" style={{ paddingTop: 12 }}>

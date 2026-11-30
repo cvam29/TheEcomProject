@@ -75,6 +75,19 @@ export async function getOrder(number: string, token?: string): Promise<Order | 
   return res.data as Order;
 }
 
+export const ORDER_STATUSES: OrderStatus[] = ["Pending", "Confirmed", "Shipped", "Delivered", "Cancelled"];
+
+export type OrderSummary = { number: string; createdAt: string; status: OrderStatus; paymentStatus: string; total: number; balanceDue: number; itemCount: number };
+export type OrderPage = { items: OrderSummary[]; total: number; page: number; pageSize: number };
+
+/** The signed-in customer's orders, newest first, of one status or all (docs/STOREFRONT.md "Customer account"). Throws on failure. */
+export async function getOrders(status: OrderStatus | null, page: number): Promise<OrderPage> {
+  const res = await api().GET("/store/me/orders", { params: { query: { status: status ?? undefined, page } } });
+  if (!res.response.ok) throw new ApiError(res.response.status, res.error);
+  const data = res.data as unknown as OrderPage;
+  return { ...data, items: data.items.map((o) => ({ ...o, total: Number(o.total), balanceDue: Number(o.balanceDue), itemCount: Number(o.itemCount) })) };
+}
+
 const CANCEL_REFUSED: Record<string, string> = {
   invalid_transition: `This order is already being prepared. Write to ${store.legal.email} to cancel it`,
   money_held: `A payment is recorded on this order. Write to ${store.legal.email} to cancel it and get a refund`,
