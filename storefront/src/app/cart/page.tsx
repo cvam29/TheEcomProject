@@ -21,6 +21,14 @@ import { applyDiscount, removeDiscount, setDeliveryState, setLineQty } from "./a
 
 export const metadata: Metadata = { title: "Your cart" };
 
+/** Why Place order sent the shopper back here (/cart?checkout={code}, from the checkout action): title and next step. */
+const CHECKOUT_REFUSED: Record<string, [string, string]> = {
+  out_of_stock: ["Something sold out while you were checking out", "Remove it or lower the quantity, then check out again"],
+  unavailable: ["Something in your cart is no longer sold", "Remove it, then check out again"],
+  discount_invalid: ["Your discount code stopped working", "Remove it or try another, then check out again"],
+  cart_closed: ["This cart was already checked out", "Your order is placed. The link in its confirmation email opens it"],
+};
+
 /**
  * Spec §7.1 cart: lines with steppers and Remove, line errors, the discount code, "Delivering to" for the GST
  * preview, totals, the free-delivery bar and Check out. Every change is a form posted to a Server Action that
@@ -37,10 +45,11 @@ export default async function CartPage({ searchParams }: PageProps<"/cart">) {
     return <Failure view={failureView(e)} retry="/cart" />;
   }
   const { cart, settings, states } = data;
-  const reset = sp.reset === "1" && (
+  const back = typeof sp.checkout === "string" && Object.hasOwn(CHECKOUT_REFUSED, sp.checkout) ? CHECKOUT_REFUSED[sp.checkout] : null;
+  const reset = (sp.reset === "1" || back) && (
     <Notice tone="warn">
-      <b>Your cart was reset</b>
-      <p>It had already been checked out, or it expired</p>
+      <b>{back ? back[0] : "Your cart was reset"}</b>
+      <p>{back ? back[1] : "It had already been checked out, or it expired"}</p>
     </Notice>
   );
 

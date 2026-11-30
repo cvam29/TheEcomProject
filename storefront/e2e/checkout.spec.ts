@@ -53,7 +53,7 @@ test("guest_checkout_lands_on_the_order_page_with_the_token_in_the_url", async (
   const { number, token } = await placeOrder(page, "land", "UPI");
   await expect(h1(page)).toHaveText(`Order ${number}`);
   await expect(main(page)).toContainText("Order placed.");
-  await expect(main(page)).not.toContainText("We sent");
+  await expect(main(page)).toContainText("We sent the details to sf3-land-"); // the confirmation email (M8.7)
   await expect(aside(page).getByText("Bookmark this page. Without an account, this link is the only way back to your order.")).toBeVisible();
   await expect(cartCount(page)).toHaveText("0");
 
@@ -148,22 +148,29 @@ test("checkout_twice_one_order_and_a_plain_message", async ({ page, context }) =
   await addToCart(page, MV);
   await page.goto("/checkout");
   const saved = (await context.cookies()).find((c) => c.name === "sf_cart")!;
+  // The same form open in two more tabs, as a second tab, a page kept from before, or a double click leave it.
+  const tabs = [await context.newPage(), await context.newPage()];
+  for (const t of tabs) {
+    await t.goto("/checkout");
+    await fill(t, { email: address });
+  }
   await fillCheckout(page, { email: address });
 
-  // Back, then Place order again: the cookie is gone, so the cart is "already checked out".
-  const again = async () => {
-    await page.goBack();
-    await expect(page).toHaveURL(/\/checkout$/);
-    if (!(await page.getByLabel("Email").inputValue())) await fill(page, { email: address });
-    await aside(page).getByRole("button", { name: "Place order" }).click();
-    await expect(page).toHaveURL(/\/cart\?checkout=cart_closed$/);
-    await expect(main(page)).toContainText("This cart was already checked out");
-  };
-  await again();
+  // Back from the order page: the cart is gone, so it is the cart page, empty. No error page, nothing placed.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/cart$/);
+  await expect(main(page)).toContainText("Your cart is empty");
 
-  // The second press of a double click still carries the old cookie: the API answers cart_closed and it is dropped.
+  // Place order again from a form still on screen: without the cookie, then with the old one (the second press of a
+  // double click still carries it, so the API answers cart_closed and the cookie is dropped).
+  const again = async (t: Page) => {
+    await aside(t).getByRole("button", { name: "Place order" }).click();
+    await expect(t).toHaveURL(/\/cart\?checkout=cart_closed$/);
+    await expect(main(t)).toContainText("This cart was already checked out");
+  };
+  await again(tabs[0]);
   await context.addCookies([saved]);
-  await again();
+  await again(tabs[1]);
   expect((await context.cookies()).some((c) => c.name === "sf_cart")).toBe(false);
   expect((await ordersFor(address)).total).toBe(1);
 });
