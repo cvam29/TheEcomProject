@@ -477,3 +477,28 @@ test("accounts_work_with_javascript_off", async ({ browser }) => {
   await expect(page.getByRole("banner").getByRole("link", { name: "Sign in" })).toBeVisible();
   await context.close();
 });
+
+test("account_redirect_is_a_303_for_a_post_and_a_307_for_a_get", async ({ request }) => {
+  const get = await request.get("/account", { maxRedirects: 0 });
+  expect(get.status()).toBe(307);
+  const post = await request.post("/account", { maxRedirects: 0, data: "x" });
+  expect(post.status()).toBe(303);
+  expect(post.headers().location).toContain("/login?next=%2Faccount");
+});
+
+test("account_page_param_is_clamped_and_headers_are_set", async ({ page }) => {
+  const c = await newCustomer("bigpage");
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(c.email);
+  await page.getByLabel("Password").fill(PASSWORD);
+  await main(page).getByRole("button", { name: "Sign in" }).click();
+  await expect(h1(page)).toHaveText("Your account");
+  const res = await page.goto("/account?page=2147483647");
+  expect(res?.status()).toBe(200);
+  await expect(h1(page)).toHaveText("Your account");
+  const h = res!.headers();
+  expect(h["x-frame-options"]).toBe("DENY");
+  expect(h["content-security-policy"]).toBe("frame-ancestors 'none'");
+  expect(h["referrer-policy"]).toBe("same-origin");
+  expect(h["x-content-type-options"]).toBe("nosniff");
+});

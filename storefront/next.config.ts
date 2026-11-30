@@ -12,7 +12,22 @@ const nextConfig: NextConfig = {
     remotePatterns: [new URL("http://localhost:10000/devstoreaccount1/**"), new URL("http://localhost:30000/devstoreaccount1/**")],
     // Only so the local Azurite hosts above can be optimised; remotePatterns still limits which hosts are fetched.
     // ponytail: drop it once the only blob host is a public one.
-    dangerouslyAllowLocalIP: true,
+    // ponytail: off in production unless a fork sets ALLOW_LOCAL_IMAGE_HOSTS=1 (BRANDING.md "Going live").
+    dangerouslyAllowLocalIP: process.env.NODE_ENV !== "production" || process.env.ALLOW_LOCAL_IMAGE_HOSTS === "1",
+  },
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          // The guest order link carries ?token=; it must not leave the site in a Referer.
+          { key: "Referrer-Policy", value: "same-origin" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+        ],
+      },
+    ];
   },
   turbopack: {
     rules: {

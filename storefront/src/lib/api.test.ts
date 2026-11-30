@@ -15,3 +15,21 @@ test("failure_view_maps_network_5xx_and_429", () => {
   assert.equal(invalid.fields.pincode, "Enter a 6-digit PIN code");
   assert.ok(invalid.message);
 });
+
+test("failure_view_logs_the_status_of_unreachable_401_and_403_and_nothing_else", () => {
+  const real = console.error;
+  const logged: string[] = [];
+  console.error = (m: string) => void logged.push(m);
+  try {
+    failureView(new TypeError("fetch failed: http://api/store/orders/1?token=SECRET"));
+    failureView(new ApiError(503, null));
+    failureView(new ApiError(401, null));
+    failureView(new ApiError(403, null));
+    failureView(new ApiError(404, null));
+    failureView(new ApiError(400, null));
+  } finally {
+    console.error = real;
+  }
+  assert.equal(logged.length, 4);
+  assert.ok(logged.every((m) => !/SECRET|http|token/.test(m)), logged.join("\n"));
+});

@@ -24,7 +24,7 @@ export default defineConfig({
     command: `node -e "require('fs').rmSync('.next-e2e',{recursive:true,force:true})" && pnpm exec next build && pnpm exec next start -p 3100`,
     // A static file, so the readiness probe makes no API calls (see workers above).
     url: "http://localhost:3100/favicon.ico",
-    env: { NEXT_DIST_DIR: ".next-e2e", API_URL: process.env.API_URL, API_KEY: process.env.API_KEY },
+    env: { NEXT_DIST_DIR: ".next-e2e", API_URL: process.env.API_URL, API_KEY: process.env.API_KEY, ALLOW_LOCAL_IMAGE_HOSTS: "1" },
     reuseExistingServer: false,
     timeout: 300_000,
   },

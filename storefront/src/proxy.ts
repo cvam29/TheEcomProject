@@ -32,7 +32,7 @@ export async function proxy(req: NextRequest) {
   if (!session && under(path, "/account") && !OPEN.some((p) => under(path, p))) {
     const login = new URL("/login", req.url);
     login.searchParams.set("next", path + req.nextUrl.search);
-    res = NextResponse.redirect(login);
+    res = NextResponse.redirect(login, req.method === "GET" || req.method === "HEAD" ? 307 : 303); // 303: a Server Action POST is not replayed to /login
   } else if (write === undefined) return NextResponse.next();
   else {
     if (write) req.cookies.set(SESSION_COOKIE, JSON.stringify(write));

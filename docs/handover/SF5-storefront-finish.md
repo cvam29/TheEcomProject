@@ -74,3 +74,15 @@ Links inside a sentence are exempt from the 44px minimum (`.prose a, a.inline` i
 - A fork reads `storefront/BRANDING.md`: two places to edit, a kitchenware worked example, and the going-live list (env vars, the API's three link URLs, image hosts).
 - Deploying (Vercel) waits for the foundation's M9 `FORKING.md`.
 - The final review should look at SF3 Minors 10 and 11 (deferred) and the SF4 Minors in `task-SF4-review.md`.
+
+## Final review fixes
+- **Failures leave a trace:** `failureView` logs one `console.error` line with the status only (unreachable, 5xx, 401, 403); never a URL, query, token or header. The failure page keeps status 200: Next 16 gives a page no way to set a status other than `notFound()` and friends, so it was left as is.
+- **`API_URL`:** `apiBase()` in `lib/session.ts` strips trailing slashes; the shared client and `refreshSession` both use it.
+- **A guest cart's 401 or 403** is now a failure view, not an empty cart (a signed-in customer's still reads as none).
+- **The edit-address page** redirects a 401 to `/login?next=`; **a help entry without its `.md` file** is the not-found page.
+- **`proxy.ts`** redirects non-GET and non-HEAD requests with 303, so a Server Action POST is not replayed to `/login`.
+- **Path params:** `isSlug` (catalog.ts) guards the product slug, `isVariantId` (cart.ts) the cart variant id; the account `page` is clamped to 1..1000.
+- **Security headers** (`next.config.ts`, every route): `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `Referrer-Policy: same-origin`, `nosniff`. Nothing in the storefront frames the UPI QR SVG or the invoice PDF; they load as image and navigation.
+- **`dangerouslyAllowLocalIP`** is on only outside production, or with `ALLOW_LOCAL_IMAGE_HOSTS=1` (the e2e run sets it, since it uses `next start`). Documented in BRANDING.md.
+- **`x-forwarded-for`:** the first entry is correct on Vercel, which overwrites the header; a self-hosted fork must sit behind a proxy that overwrites `x-forwarded-for` (also in BRANDING.md).
+- **Left alone:** the unbounded catalog cache (a `ponytail:` comment in `lib/catalog.ts` names the ceiling), and `SITE_URL`.

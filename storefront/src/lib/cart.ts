@@ -108,11 +108,14 @@ const view = (c: components["schemas"]["CartView"]): CartView => ({
 
 /**
  * The cart at `t`, or null when the API no longer has it (404), it is closed (Converted, Merged), or the customer's
- * token isn't taken (401, a session the proxy couldn't refresh; 403, a staff token). Throws on other failures.
+ * token isn't taken (401, a session the proxy couldn't refresh; 403, a staff token). Throws on other failures,
+ * a guest cart's 401 and 403 included.
  */
 async function load(t: Target): Promise<CartView | null> {
   const res = await call("GET", t);
-  if ([401, 403, 404].includes(res.response.status)) return null;
+  const { status } = res.response;
+  // A guest cart's 401 or 403 means the shop's key is wrong, not that the cart is empty.
+  if (status === 404 || (t === mine && (status === 401 || status === 403))) return null;
   if (!res.response.ok) throw new ApiError(res.response.status, res.error);
   const cart = view(res.data as components["schemas"]["CartView"]);
   return cart.status === "Active" ? cart : null;
@@ -175,6 +178,7 @@ async function change(method: Method, suffix: string, body?: unknown): Promise<s
  * quantity. Two adds at the same instant can lose one.
  */
 export async function addToCart(variantId: string, qty: number): Promise<string | null> {
+  if (!isVariantId(variantId)) return BAD_ITEM;
   let t = await target();
   let current = 0;
   try {
@@ -194,8 +198,13 @@ export async function addToCart(variantId: string, qty: number): Promise<string 
   return send(() => call("PUT", to, `/lines/${encodeURIComponent(variantId)}`, { qty: current + qty }));
 }
 
+/** A variant id as the API makes them (a GUID); anything else never goes into an API path. */
+export const isVariantId = (id: string) => /^[0-9a-f-]{36}$/i.test(id);
+const BAD_ITEM = "That item isn't available";
+
 /** Sets a line's quantity; 0 removes it. */
-export const setQty = (variantId: string, qty: number) => change("PUT", `/lines/${encodeURIComponent(variantId)}`, { qty });
+export const setQty = (variantId: string, qty: number) =>
+  isVariantId(variantId) ? change("PUT", `/lines/${encodeURIComponent(variantId)}`, { qty }) : Promise.resolve(BAD_ITEM);
 
 /** Applies a discount code (the view reports an unusable one in discountError), or removes it with null. */
 export const setDiscount = (code: string | null) => (code ? change("PUT", "/discount", { code }) : change("DELETE", "/discount"));

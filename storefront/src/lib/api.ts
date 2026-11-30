@@ -1,6 +1,7 @@
 import "server-only";
 import createClient, { type Client } from "openapi-fetch";
 import type { paths } from "./schema";
+import { apiBase } from "./session.ts";
 
 /** The shopper's IP: the first x-forwarded-for entry (the client as Vercel or the nearest proxy saw it), else x-real-ip. */
 export async function clientIp(): Promise<string | null> {
@@ -19,7 +20,7 @@ export async function clientIp(): Promise<string | null> {
  */
 export const api = (ip?: string | null, bearer?: string): Client<paths> =>
   createClient<paths>({
-    baseUrl: process.env.API_URL,
+    baseUrl: apiBase(),
     headers: { "X-Api-Key": process.env.API_KEY ?? "" },
     cache: "no-store",
     fetch: async (req) => {
@@ -61,9 +62,13 @@ export function failureView(error: unknown): FailureView {
   if (status === 404) return { kind: "not-found", fields: {}, message: "The link may be old, or the product may no longer be sold." };
   if (status === 429) return { kind: "rate-limited", fields: {}, message: "Too many requests from your connection. Wait a minute, then try again." };
   if (status >= 400 && status < 500) {
+    // 401 and 403 mean the shop's own key or the customer's token is wrong, which would otherwise leave no trace.
+    if (status === 401 || status === 403) console.error(`storefront: API call failed (status ${status})`);
     const fields = Object.fromEntries(Object.entries(p.errors ?? {}).map(([k, v]) => [k, v.join(" ")]));
     return { kind: "invalid", fields, code: p.code, message: p.errors ? "Check the marked fields" : (p.title ?? "That didn't work. Try again.") };
   }
   // A thrown fetch (network down, DNS), a 5xx, or anything else unexpected.
+  // Only the status: a URL, query or header can carry a guest order token.
+  console.error(`storefront: API call failed (unreachable, status ${status || "none"})`);
   return { kind: "unreachable", fields: {}, message: "We can't reach the shop right now. Try again in a minute." };
 }

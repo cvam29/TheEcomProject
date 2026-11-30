@@ -468,3 +468,10 @@ test("home_without_collections_shows_newest_products", async ({ page }) => {
     await setActive(true);
   }
 });
+
+test("slugs_that_could_leave_the_api_path_are_not_found", async ({ page }) => {
+  for (const path of ["/products/%2e%2e%2f", "/products/a%2Fb", "/products/50%25", "/products/x%2f..%2f..%2fadmin"]) {
+    const res = await page.goto(path);
+    expect(res?.status(), path).toBe(404);
+  }
+});
