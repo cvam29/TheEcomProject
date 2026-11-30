@@ -45,17 +45,19 @@ export type Order = {
 export const PAYMENT_METHODS: Record<string, { name: string; help: string }> = {
   UPI: { name: "UPI", help: "Scan a QR code or pay in your UPI app after you place the order" },
   COD: { name: "Cash on delivery", help: "Pay the courier in cash when the order arrives" },
-  BankTransfer: { name: "Bank transfer", help: "We show our account details on the order page. The order ships when the money arrives." },
+  BankTransfer: { name: "Bank transfer", help: "We show our account details on the order page. The order ships when the money arrives" },
 };
 export const paymentName = (method: string) => PAYMENT_METHODS[method]?.name ?? method;
 
 /**
  * The API path of an order (or of one of its files, `suffix`): the guest route with `?token=`, or the signed-in
- * customer's route without one (SF4 adds the session's Bearer token to api()).
+ * customer's route without one (api() adds the session's Bearer token). Null for a number that isn't all digits,
+ * which every caller treats as not found: order numbers are digits, and "." or ".." would otherwise be resolved as
+ * dot segments into another API route.
  */
-export function orderPath(number: string, token?: string, suffix = "") {
-  const n = encodeURIComponent(number);
-  return token ? `/store/orders/${n}${suffix}?token=${encodeURIComponent(token)}` : `/store/me/orders/${n}${suffix}`;
+export function orderPath(number: string, token?: string, suffix = ""): string | null {
+  if (!/^\d+$/.test(number)) return null;
+  return token ? `/store/orders/${number}${suffix}?token=${encodeURIComponent(token)}` : `/store/me/orders/${number}${suffix}`;
 }
 
 // The order routes' paths and query are built above, so they go through openapi-fetch untyped.
@@ -65,7 +67,9 @@ const raw = () => api() as unknown as Untyped;
 
 /** The order, or null when the API says 404 (a wrong number or token look the same). Throws on other failures. */
 export async function getOrder(number: string, token?: string): Promise<Order | null> {
-  const res = await raw().GET(orderPath(number, token) as never);
+  const path = orderPath(number, token);
+  if (!path) return null;
+  const res = await raw().GET(path as never);
   if (res.response.status === 404) return null;
   if (!res.response.ok) throw new ApiError(res.response.status, res.error);
   return res.data as Order;
@@ -79,9 +83,11 @@ const CANCEL_REFUSED: Record<string, string> = {
 
 /** Cancels a Pending order that holds no money: null when it worked, else the sentence to show. */
 export async function cancelOrder(number: string, token?: string): Promise<string | null> {
+  const path = orderPath(number, token, "/cancel");
+  if (!path) return failureView({ status: 404 }).message;
   let res: Sent;
   try {
-    res = await raw().POST(orderPath(number, token, "/cancel") as never);
+    res = await raw().POST(path as never);
   } catch (e) {
     return failureView(e).message;
   }
@@ -93,9 +99,11 @@ export async function cancelOrder(number: string, token?: string): Promise<strin
 
 /**
  * A Route Handler's answer for one of the API's order files (the invoice PDF, the UPI QR SVG), streamed through with
- * its type, since the browser has no key. A 404 stays 404; other failures keep their status, without a body.
+ * its type, since the browser has no key. A 404 stays 404 (as does a null path, see orderPath); other failures keep
+ * their status, without a body.
  */
-export async function passFile(apiPath: string): Promise<Response> {
+export async function passFile(apiPath: string | null): Promise<Response> {
+  if (!apiPath) return new Response(null, { status: 404 });
   let res: Sent;
   try {
     res = await raw().GET(apiPath as never, { parseAs: "stream" } as never);
