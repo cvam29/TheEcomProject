@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { addToCart, COMPOSE, noJs, ownerApi, ROOT, storeApi } from "./helpers";
+import { addToCart, COMPOSE, createProduct, noJs, ownerApi, ROOT, storeApi } from "./helpers";
 
 // SF1: browse. SF1a built the app foundation and the home page; SF1b the listing (/products) and the product page.
 // Runs with one worker, phone project first (playwright.config.ts): the first test here must make the build's first
@@ -24,29 +24,6 @@ async function openFilters(page: Page) {
 }
 /** The product page's top block: gallery, price, picker, availability, buy row. */
 const top = (page: Page) => page.locator("div.pdp");
-
-type Node = { id: string; slug: string; children: Node[] };
-/** An Active Supplement in Vitamins at ₹999 with a unique slug, made through the admin API (no goal, so filtered counts hold). */
-async function createProduct(name: string, attributes: Record<string, unknown> = {}) {
-  const stamp = `${test.info().project.name}-${Date.now()}`;
-  const type = (await ownerApi<{ id: string; name: string }[]>("/admin/product-types")).find((t) => t.name === "Supplement")!;
-  const vitamins = (await ownerApi<Node[]>("/admin/categories")).flatMap((c) => [c, ...c.children]).find((c) => c.slug === "vitamins")!;
-  const slug = `${name.toLowerCase().replace(/\W+/g, "-")}-${stamp}`;
-  await ownerApi("/admin/products", {
-    productTypeId: type.id,
-    categoryId: vitamins.id,
-    name,
-    slug,
-    description: "<p>Made by the storefront e2e tests.</p>",
-    status: "Active",
-    attributes,
-    images: [],
-    hsnCode: "2106",
-    gstRate: 18,
-    variants: [{ sku: `E2E-${stamp}`, options: { Flavour: "Plain" }, price: 999, stock: 10 }],
-  });
-  return { slug };
-}
 
 test("shopper_ip_is_forwarded", async ({ browser }) => {
   only("phone");

@@ -192,6 +192,24 @@ export const setState = (stateCode: string | null) =>
       : api().DELETE("/store/carts/{id}/state", guest(r)),
   );
 
+/** A guest checkout's body (docs/STOREFRONT.md "Checkout"); SF4 adds `addressId` for a saved address. */
+export type CheckoutBody = {
+  email: string;
+  address: { fullName: string; phone: string; line1: string; line2: string | null; city: string; stateCode: string; pincode: string };
+  paymentMethod: string;
+  buyerGstin: string | null;
+};
+
+/**
+ * Places the order from the guest cart behind the cookie (POST …/checkout): null without a cookie, otherwise the
+ * answer as sent ({ response, data, error }), for the caller to map. Throws when the API can't be reached.
+ */
+export async function checkoutCart(body: CheckoutBody) {
+  const ref = await readRef();
+  // The generated request type marks every field required (label, addressId); the API takes them as absent.
+  return ref ? api().POST("/store/carts/{id}/checkout", { ...guest(ref), body: body as never }) : null;
+}
+
 /** Progress towards free delivery, or null when the store has no threshold (`over` 0). */
 export function freeDeliveryProgress(subtotalAfterDiscount: number, over: number): { fraction: number; remaining: number } | null {
   if (!(over > 0)) return null;
