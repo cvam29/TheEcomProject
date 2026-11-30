@@ -8,6 +8,7 @@ using Ecom.Api.Auth;
 using Ecom.Api.Common;
 using Ecom.Api.Data;
 using Ecom.Api.Features.Customers;
+using Ecom.Api.Features.Emails;
 using Ecom.Api.Features.Invoices;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -46,8 +47,8 @@ public static partial class StoreOrderEndpoints
             return Results.Ok(priced.Quote);
         });
 
-        app.MapPost("/store/orders", (PlaceOrderRequest req, ClaimsPrincipal user, AppDbContext db, IOptions<StoreOptions> store) =>
-            PlaceAsync(req, user, db, store.Value));
+        app.MapPost("/store/orders", (PlaceOrderRequest req, ClaimsPrincipal user, AppDbContext db, IOptions<StoreOptions> store, Emails.Emails emails) =>
+            PlaceAsync(req, user, db, store.Value, emails));
 
         // A wrong number and a wrong token give the same 404.
         app.MapGet("/store/orders/{number}", async (string number, string? token, AppDbContext db, IOptions<StoreOptions> store) =>
@@ -59,10 +60,10 @@ public static partial class StoreOrderEndpoints
         });
 
         // Spec §7.8: a guest cancels with the order's token; a wrong number and a wrong token give the same 404.
-        app.MapPost("/store/orders/{number}/cancel", async (string number, string? token, AppDbContext db, IOptions<StoreOptions> store) =>
+        app.MapPost("/store/orders/{number}/cancel", async (string number, string? token, AppDbContext db, IOptions<StoreOptions> store, Emails.Emails emails) =>
         {
             var o = await db.Orders.Include(x => x.Lines).FirstOrDefaultAsync(x => x.Number == number);
-            return o is not null && TokenMatches(o.AccessToken, token) ? await CustomerCancelAsync(db, o, null, store.Value) : Results.NotFound();
+            return o is not null && TokenMatches(o.AccessToken, token) ? await CustomerCancelAsync(db, o, null, store.Value, emails) : Results.NotFound();
         });
 
         var me = app.MapCustomer();
@@ -86,11 +87,11 @@ public static partial class StoreOrderEndpoints
             return o is null ? Results.NotFound()
                 : Results.Ok(Detail(o) with { UpiLink = UpiLink.Of(o, store.Value), Invoice = await InvoiceEndpoints.RefAsync(db, o.Id) });
         });
-        me.MapPost("/orders/{number}/cancel", async (string number, ClaimsPrincipal user, AppDbContext db, IOptions<StoreOptions> store) =>
+        me.MapPost("/orders/{number}/cancel", async (string number, ClaimsPrincipal user, AppDbContext db, IOptions<StoreOptions> store, Emails.Emails emails) =>
         {
             var uid = user.UserId();
             var o = await db.Orders.Include(x => x.Lines).FirstOrDefaultAsync(x => x.Number == number && x.UserId == uid);
-            return o is null ? Results.NotFound() : await CustomerCancelAsync(db, o, uid, store.Value);
+            return o is null ? Results.NotFound() : await CustomerCancelAsync(db, o, uid, store.Value, emails);
         });
     }
 
@@ -99,7 +100,7 @@ public static partial class StoreOrderEndpoints
     /// rest). Restocks through StockRules, adds the "Cancelled by the customer" Status event and saves under the order's xmin in one
     /// SaveChanges, so a racing staff action or second cancel gets 409 concurrency and nothing is restocked twice.
     /// </summary>
-    private static async Task<IResult> CustomerCancelAsync(AppDbContext db, Order o, Guid? byUserId, StoreOptions store)
+    private static async Task<IResult> CustomerCancelAsync(AppDbContext db, Order o, Guid? byUserId, StoreOptions store, Emails.Emails emails)
     {
         if (o.Status != OrderStatus.Pending)
             return Problems.Conflict("invalid_transition", $"A {o.Status} order can't be cancelled online. Contact the store.");
@@ -113,6 +114,7 @@ public static partial class StoreOrderEndpoints
         {
             return Problems.Conflict("concurrency", "This order changed at the same time. Reload it and try again.");
         }
+        await emails.OrderAsync(EmailKeys.OrderCancelled, o);
         return Results.Ok(Detail(o) with { UpiLink = UpiLink.Of(o, store), Invoice = await InvoiceEndpoints.RefAsync(db, o.Id) });
     }
 
@@ -120,11 +122,11 @@ public static partial class StoreOrderEndpoints
     /// The one place-order path (<c>POST /store/orders</c> and cart checkout). Validates, then in ONE transaction: reprices (409 on line or
     /// discount errors), runs <paramref name="claim"/> (cart checkout: converts the cart, or refuses with 409), takes stock line by line
     /// with the conditional UPDATE (409 out_of_stock), uses the discount (409 discount_invalid), draws the order number and passes it to
-    /// <paramref name="numbered"/>, snapshots address, names, prices and the GST split, and adds the "Order placed" event. The claim comes
+    /// <paramref name="numbered"/>, snapshots address, names, prices and the GST split, and adds the "Order placed" event. After the commit it sends the order confirmation. The claim comes
     /// before the stock take, so a refused checkout locks no variant rows and uses no order number. Any early return or exception disposes
     /// the transaction uncommitted, so nothing is written, the claim included.
     /// </summary>
-    internal static async Task<IResult> PlaceAsync(PlaceOrderRequest req, ClaimsPrincipal user, AppDbContext db, StoreOptions store,
+    internal static async Task<IResult> PlaceAsync(PlaceOrderRequest req, ClaimsPrincipal user, AppDbContext db, StoreOptions store, Emails.Emails emails,
         Func<Task<IResult?>>? claim = null, Func<string, Task>? numbered = null)
     {
         var authed = user.Identity?.IsAuthenticated == true;
@@ -202,6 +204,7 @@ public static partial class StoreOrderEndpoints
         OrderEvents.Add(db, order, OrderEventKind.Status, "Order placed", userId);
         await db.SaveChangesAsync();
         await tx.CommitAsync();
+        await emails.OrderAsync(EmailKeys.OrderConfirmation, order); // after the commit: a rolled-back order sends nothing
         return Results.Created($"/store/orders/{number}", new PlacedOrder(number, order.AccessToken, order.Total));
     }
 

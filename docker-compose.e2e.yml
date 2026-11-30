@@ -36,5 +36,6 @@ services:
       # The dev stack charges shipping; the e2e stack matches ApiFactory.Defaults (free shipping)
       Store__FlatShipping: "0"
       Store__FreeShippingOver: "0"
+      Email__StaffResetUrl: http://localhost:3101/reset-password # the e2e admin; storefront links as in dev
 
 volumes: !reset {}

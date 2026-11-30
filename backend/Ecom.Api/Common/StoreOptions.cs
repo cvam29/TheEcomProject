@@ -15,4 +15,6 @@ public class StoreOptions
     public string? Address { get; set; }
     public string? UpiId { get; set; }
     public string? UpiPayee { get; set; }
+    /// <summary>The storefront's base URL: order emails link to <c>{StorefrontUrl}/orders/{number}?token=</c>.</summary>
+    public string? StorefrontUrl { get; set; }
 }
