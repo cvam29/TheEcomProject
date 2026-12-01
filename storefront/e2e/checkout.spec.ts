@@ -243,6 +243,30 @@ test("order_page_cash_on_delivery_shows_the_amount_due", async ({ page }) => {
   await expect(main(page)).not.toContainText("IFSC");
 });
 
+test("order_page_online_pays_with_the_test_card_then_shows_paid", async ({ page }) => {
+  const { number, token } = await placeOrder(page, "online", "Online");
+  const { total } = await orderApi(number, token);
+  const heading = page.getByRole("heading", { name: `Pay ${inr(total)} by card` });
+  await expect(heading).toBeVisible();
+  const panel = page.locator(".panel", { has: heading });
+  const pay = async (card: string) => {
+    await panel.getByLabel("Card number").fill(card);
+    await panel.getByLabel("Expiry (MM/YY)").fill("12/39");
+    await panel.getByLabel("Security code").fill("123");
+    await panel.getByLabel("Name on card").fill("Asha Test");
+    await panel.getByRole("button", { name: `Pay ${inr(total)}` }).click();
+  };
+
+  await pay("4000 0000 0000 0002"); // the decline card
+  await expect(panel.getByRole("alert")).toHaveText("Your card was declined. Try another card");
+  expect((await orderApi(number, token)).balanceDue).toBe(total);
+
+  await pay("4242 4242 4242 4242");
+  await expect(main(page)).toContainText("Payment received. Your order is confirmed");
+  await expect(main(page)).toContainText(`Paid. ${inr(total)} received by Card (test payment).`);
+  expect((await orderApi(number, token)).balanceDue).toBe(0);
+});
+
 test("order_page_wrong_token_is_not_found", async ({ page }) => {
   const { number, token } = await placeOrder(page, "token", "COD");
   for (const path of [`/orders/${number}?token=wrong`, `/orders/${number}`, `/orders/999999?token=${token}`, `/orders/x${number}?token=${token}`]) {

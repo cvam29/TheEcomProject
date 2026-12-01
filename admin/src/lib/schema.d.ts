@@ -222,6 +222,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/store/orders/{number}/pay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: {
+                    token?: string;
+                };
+                header?: never;
+                path: {
+                    number: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PayRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/store/carts": {
         parameters: {
             query?: never;
@@ -609,6 +650,45 @@ export interface paths {
                 cookie?: never;
             };
             requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/store/me/orders/{number}/pay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    number: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PayRequest"];
+                };
+            };
             responses: {
                 /** @description OK */
                 200: {
@@ -4111,6 +4191,12 @@ export interface components {
             imageUrl: null | string;
             isActive: null | boolean;
         };
+        CreateStaffRequest: {
+            email: string;
+            fullName: string;
+            password: string;
+            roles: string[];
+        };
         CreatedCart: {
             token: string;
             /** Format: uuid */
@@ -4130,12 +4216,6 @@ export interface components {
             total?: number | string;
             tax?: null | components["schemas"]["QuoteTax"];
             errors?: components["schemas"]["LineError"][];
-        };
-        CreateStaffRequest: {
-            email: string;
-            fullName: string;
-            password: string;
-            roles: string[];
         };
         CustomerDetail: {
             /** Format: uuid */
@@ -4273,11 +4353,11 @@ export interface components {
                 [key: string]: string[];
             };
         };
+        /** Format: binary */
+        IFormFile: string;
         IdsRequest: {
             ids: string[];
         };
-        /** Format: binary */
-        IFormFile: string;
         InfoRequest: {
             newEmail?: null | string;
             newPassword?: null | string;
@@ -4549,6 +4629,12 @@ export interface components {
             /** Format: int32 */
             pageSize: number | string;
         };
+        PayRequest: {
+            cardNumber: null | string;
+            expiry: null | string;
+            cvc: null | string;
+            name: null | string;
+        };
         /** @enum {unknown} */
         PaymentKind: "Payment" | "Refund";
         PaymentRequest: {
@@ -4563,12 +4649,6 @@ export interface components {
         PaymentResult: "Successful" | "Failed";
         /** @enum {unknown} */
         PaymentStatus: "Unpaid" | "PartiallyPaid" | "Paid" | "PartiallyRefunded" | "Refunded";
-        PlacedOrder: {
-            number: string;
-            accessToken: string;
-            /** Format: double */
-            total: number | string;
-        };
         PlaceOrderRequest: {
             lines: null | components["schemas"]["QuoteLine"][];
             email: null | string;
@@ -4578,6 +4658,12 @@ export interface components {
             paymentMethod: null | string;
             discountCode: null | string;
             buyerGstin: null | string;
+        };
+        PlacedOrder: {
+            number: string;
+            accessToken: string;
+            /** Format: double */
+            total: number | string;
         };
         ProductDetail: {
             /** Format: uuid */
