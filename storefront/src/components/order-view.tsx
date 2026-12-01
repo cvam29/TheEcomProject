@@ -8,6 +8,7 @@ import { CancelOrder } from "./cancel-order";
 import { DropParam } from "./drop-param";
 import { PageEnter } from "./motion/page-enter";
 import { Notice } from "./notice";
+import { PayOnline } from "./pay-online";
 import { ProductImage } from "./product-image";
 import { Steps } from "./steps";
 
@@ -43,7 +44,7 @@ export function MiniLines({ lines }: { lines: MiniLine[] }) {
  * is due. Any other case (a UPI order without a link, which is a store set-up gap, or a method added later) names the
  * method and says to write to the store, never "on delivery".
  */
-function Payment({ order, files }: { order: Order; files: (name: string) => string }) {
+function Payment({ order, files, token }: { order: Order; files: (name: string) => string; token?: string }) {
   const due = order.balanceDue;
   if (order.status === "Cancelled") return null;
   if (due <= 0)
@@ -96,6 +97,7 @@ function Payment({ order, files }: { order: Order; files: (name: string) => stri
         <p>Keep the cash ready for the courier</p>
       </div>
     );
+  if (order.paymentMethod === "Online") return <PayOnline number={order.number} token={token} amount={inr(due)} />;
   return (
     <div className="panel stack tight">
       <h2>
@@ -114,8 +116,21 @@ function Payment({ order, files }: { order: Order; files: (name: string) => stri
  * page's path (`/orders/1042`, or `/account/orders/1042` in SF4); a `guest` carries the order's token, which the
  * file links and Cancel need, and is told to bookmark the page (a link without `placed`). `placed` shows "Order
  * placed" once: with JavaScript `placed` then leaves the address bar, so a bookmark or reload doesn't repeat it.
+ * `paid` does the same for "Payment received" after a test card payment.
  */
-export async function OrderView({ order, basePath, guest, placed = false }: { order: Order; basePath: string; guest?: { token: string }; placed?: boolean }) {
+export async function OrderView({
+  order,
+  basePath,
+  guest,
+  placed = false,
+  paid = false,
+}: {
+  order: Order;
+  basePath: string;
+  guest?: { token: string };
+  placed?: boolean;
+  paid?: boolean;
+}) {
   const states = await getStates().catch(() => []);
   const files = (name: string) => `${basePath}/${name}${guest ? `?token=${encodeURIComponent(guest.token)}` : ""}`;
   const held = order.amountPaid - order.amountRefunded;
@@ -130,6 +145,14 @@ export async function OrderView({ order, basePath, guest, placed = false }: { or
           <DropParam name="placed" />
           <p>
             <b>Order placed.</b> We sent the details to {order.email}.
+          </p>
+        </Notice>
+      )}
+      {paid && (
+        <Notice>
+          <DropParam name="paid" />
+          <p>
+            <b>Payment received. Your order is confirmed.</b> We emailed the details to {order.email}.
           </p>
         </Notice>
       )}
@@ -148,7 +171,7 @@ export async function OrderView({ order, basePath, guest, placed = false }: { or
       )}
       <div className="two">
         <div className="stack">
-          <Payment order={order} files={files} />
+          <Payment order={order} files={files} token={guest?.token} />
           <div className="panel stack">
             <h2>Items</h2>
             <MiniLines

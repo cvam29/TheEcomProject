@@ -66,6 +66,13 @@ public static partial class StoreOrderEndpoints
             return o is not null && TokenMatches(o.AccessToken, token) ? await CustomerCancelAsync(db, o, null, store.Value, emails) : Results.NotFound();
         });
 
+        // The test card payment, guest with the order's token; a wrong number and a wrong token give the same 404.
+        app.MapPost("/store/orders/{number}/pay", async (string number, string? token, PayRequest req, AppDbContext db, IOptions<StoreOptions> store, Emails.Emails emails) =>
+        {
+            var o = await db.Orders.Include(x => x.Lines).FirstOrDefaultAsync(x => x.Number == number);
+            return o is not null && TokenMatches(o.AccessToken, token) ? await OnlinePayment.PayAsync(db, o, req, null, store.Value, emails) : Results.NotFound();
+        });
+
         var me = app.MapCustomer();
         me.MapGet("/orders", async (OrderStatus? status, int? page, int? pageSize, ClaimsPrincipal user, AppDbContext db) =>
         {
@@ -92,6 +99,12 @@ public static partial class StoreOrderEndpoints
             var uid = user.UserId();
             var o = await db.Orders.Include(x => x.Lines).FirstOrDefaultAsync(x => x.Number == number && x.UserId == uid);
             return o is null ? Results.NotFound() : await CustomerCancelAsync(db, o, uid, store.Value, emails);
+        });
+        me.MapPost("/orders/{number}/pay", async (string number, PayRequest req, ClaimsPrincipal user, AppDbContext db, IOptions<StoreOptions> store, Emails.Emails emails) =>
+        {
+            var uid = user.UserId();
+            var o = await db.Orders.Include(x => x.Lines).FirstOrDefaultAsync(x => x.Number == number && x.UserId == uid);
+            return o is null ? Results.NotFound() : await OnlinePayment.PayAsync(db, o, req, uid, store.Value, emails);
         });
     }
 

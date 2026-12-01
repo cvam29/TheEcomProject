@@ -14,7 +14,7 @@ Contents: [Calling the API](#calling-the-api) · [Catalog](#catalog) · [Cart](#
   - `X-Cart-Token: <token>` on guest cart routes.
 - **Typed client:** generate types from `/openapi/v1.json` (served in Development). `openapi-typescript` + `openapi-fetch` is recommended.
 - **JSON:** camelCase, enums as strings, money as a number with 2 decimals, prices include GST. One currency per store (`/store/settings`).
-- **Store settings:** `GET /store/settings` gives `{"name":"Demo Store","currency":"INR","flatShipping":0,"freeShippingOver":0,"paymentMethods":["COD","BankTransfer","UPI"],"gstin":"29ABCDE1234F1Z5"}` (the e2e stack; the dev compose sets `Store__FlatShipping` 79 and `Store__FreeShippingOver` 999).
+- **Store settings:** `GET /store/settings` gives `{"name":"Demo Store","currency":"INR","flatShipping":0,"freeShippingOver":0,"paymentMethods":["COD","BankTransfer","UPI","Online"],"gstin":"29ABCDE1234F1Z5"}` (the e2e stack; the dev compose sets `Store__FlatShipping` 79 and `Store__FreeShippingOver` 999).
 - **States:** `GET /store/states` gives the GST state codes for address forms: `[{"code":"01","name":"Jammu and Kashmir"},{"code":"02","name":"Himachal Pradesh"},…]`. Every `stateCode` the API takes must be one of these.
 
 ## Catalog
@@ -177,6 +177,7 @@ The guest link is `/orders/{number}?token=…`. Customers can also use `/store/m
 | `GET /store/orders/{number}/upi-qr.svg?token=` | `GET /store/me/orders/{number}/upi-qr.svg` | UPI QR (SVG) for the balance due, or 404 when nothing is due by UPI |
 | `GET /store/orders/{number}/invoice.pdf?token=` | `GET /store/me/orders/{number}/invoice.pdf` | invoice PDF (a tax invoice, or a receipt when the store has no GSTIN), 404 until the order has shipped |
 | `POST /store/orders/{number}/cancel?token=` | `POST /store/me/orders/{number}/cancel` | cancel (below) |
+| `POST /store/orders/{number}/pay?token=` | `POST /store/me/orders/{number}/pay` | test card payment of an `Online` order (below) |
 
 A wrong number, a wrong token and another customer's order are all the same 404. Proxy the QR and PDF through a Route Handler, since the browser has no key.
 
@@ -206,6 +207,11 @@ GET /store/orders/1001?token=…   (one line)
 - Raced with a staff change: 409 `concurrency`. Reload.
 
 Show the Cancel button only while `status` is `Pending` and `amountPaid − amountRefunded` is 0.
+
+**Paying online (test).** When the store offers `Online`, the order is placed unpaid as usual, then paid with `{cardNumber, expiry, cvc, name}`. It stands in for a real gateway: no money moves. It pays the whole `balanceDue`, records the payment (method `Online`, reference `TEST-… card ••••4242`; the full number and CVC are never kept), sends "Payment received" and returns the updated detail.
+- Card number 12–19 digits (spaces ignored), expiry `MM/YY` not passed, CVC 3–4 digits, a name: else 400 on that field.
+- A number ending `0002` is declined: 402 `payment_declined`. The failed attempt is kept; the shopper can try again.
+- 409 `not_online` (another method), `invalid_transition` (cancelled), `already_paid` (nothing due) or `concurrency`.
 
 ## Customer account
 
