@@ -23,5 +23,5 @@ export default async function AccountOrderPage({ params, searchParams }: PagePro
     redirect(`/login?next=${encodeURIComponent(path)}`); // a session the API no longer takes
   }
   if (!order) notFound();
-  return <OrderView order={order} basePath={path} placed={sp.placed === "1"} paid={sp.paid === "1"} />;
+  return <OrderView order={order} basePath={path} placed={sp.placed === "1"} />;
 }

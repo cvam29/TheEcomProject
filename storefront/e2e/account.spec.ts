@@ -339,8 +339,9 @@ test("customer_checkout_lands_on_the_account_order_page", async ({ page }) => {
 
   await expect(page).toHaveURL(/\/account\/orders\/\d+(\?placed=1)?$/);
   const number = page.url().match(/orders\/(\d+)/)![1];
-  await expect(h1(page)).toHaveText(`Order ${number}`);
-  await expect(main(page)).toContainText(`Order placed. We sent the details to ${c.email}`);
+  await expect(h1(page)).toHaveText("Order placed!");
+  await expect(main(page)).toContainText(`Order #${number}`);
+  await expect(main(page)).toContainText(`We sent a confirmation email to ${c.email}`);
   await expect(main(page)).not.toContainText("Bookmark this page");
   await expect(page).toHaveURL(new RegExp(`/account/orders/${number}$`)); // placed=1 leaves the address bar
   await expect(cartCount(page)).toHaveText("0");
@@ -469,7 +470,7 @@ test("accounts_work_with_javascript_off", async ({ browser }) => {
   await expect(page.locator('input[name="addressId"]').first()).toBeChecked();
   await page.locator("main aside").getByRole("button", { name: "Place order" }).click();
   await expect(page).toHaveURL(/\/account\/orders\/\d+\?placed=1$/);
-  await expect(main(page)).toContainText("Order placed.");
+  await expect(main(page)).toContainText("We're getting your order ready.");
 
   await page.goto("/account");
   await expect(page.locator(".olist a")).toHaveCount(1);

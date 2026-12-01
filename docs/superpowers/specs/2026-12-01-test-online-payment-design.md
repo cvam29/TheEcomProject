@@ -1,42 +1,35 @@
 # Test online payment — design
 
 ## Intent
-A shopper can pay online at checkout with dummy card details. The payment is recorded on the order without staff, and the
-shopper sees the order as confirmed and paid, with the usual emails. It stands in for a real gateway (Razorpay or similar) later.
+A shopper pays online at checkout with a test card, as in a usual checkout: the card is charged, then the order is created
+(Pending, Paid) and the shopper lands on the order confirmation. It stands in for a real gateway (Razorpay or similar) later.
 
 ## Goals
-- New payment method `Online` ("Card (test payment)") offered at checkout.
-- Order is placed first (Unpaid, as today), then paid in a second step, the same shape as a real gateway.
-- Paying records one `OrderPayment` row (Method `Online`, Result Successful) for the balance due, and sends "Payment received".
-- A test card ending `0002` is declined: a Failed row is kept, the shopper sees why and can retry.
-- After paying, the order page says the payment was received and shows "Paid".
+- New payment method `Online` ("Card (test payment)") at checkout, with the card fields on the checkout page, filled with the test card.
+- Place order charges the card first; only a successful charge creates the order, `Pending` and `Paid`, with one payment row.
+- A test card ending `0002` is declined: no order, the cart stays as it was, the checkout says why.
+- After placing, the order page confirms it: "Thank you for your order. We received ₹X by Card (test payment)."
+- One email: the existing order confirmation.
 
 ## Non-goals
-- A real gateway, webhooks, refunds to card, 3-D Secure.
+- A real gateway, webhooks, refunds to card, 3-D Secure. Paying later for an unpaid order.
 - Storefront redesign (separate job).
 
 ## Anti-goals
 - Never store or log the full card number or the CVC. Only the last 4 digits and a fake transaction id are kept.
 
 ## Approaches
-- A. Card fields on the checkout form, order placed and paid in one request. Smallest, but rewritten when a real gateway arrives.
-- **B. Picked.** Place the order, then pay it in a separate step through a new store endpoint. Matches a real gateway's flow.
+- **A. Picked (by the user, after trying B).** Card fields on the checkout form; place-order charges, then creates the order, in one request.
+- B. Place the order unpaid, then pay on the order page. Built first, then replaced: the user wants the usual order of steps,
+  payment before the order exists.
 
 ## Design
-**API** (new, additive):
-- `POST /store/orders/{number}/pay?token=…` (guest) and `POST /store/me/orders/{number}/pay` (customer).
-  Body `{ cardNumber, expiry, cvc, name }`. Same 404 rules as cancel (wrong number or token look alike).
-- 400 on bad fields (12–19 digits, `MM/YY` not past, 3–4 digit CVC, a name).
-- 409 `not_online` (the order's method isn't Online), `invalid_transition` (cancelled), `already_paid` (nothing due), `concurrency`.
-- 402 `payment_declined` for the decline card, after saving the Failed row.
-- 200 with the order on success. Row reference `TEST-<12 hex> card ••••1234`, event "Payment received: ₹X by Online (…)".
-- `Store:PaymentMethods` gains `Online` in docker-compose (dev and e2e) and the test factory. The default stays `COD`.
+**API:** `POST /store/orders` and `POST /store/carts/…/checkout` take an optional `card {cardNumber, expiry, cvc, name}`, required
+for `Online` and ignored otherwise. 400 per `card.<field>`. Inside the existing place-order transaction, after stock and discount,
+a decline returns 402 `payment_declined` (rolled back: no order, stock, discount or cart change). A success adds the payment row
+(`TEST-<12 hex> card ••••1234`) and the "Payment received" event, and the order commits Paid. `Store:PaymentMethods` gains `Online`
+in docker-compose (dev and e2e) and the test factory; the default stays `COD`.
 
-**Storefront**:
-- `Online` added to `PAYMENT_METHODS`.
-- Checkout's redirect is unchanged: the order page is the pay page while an Online order has a balance due. The payment panel
-  holds the card form, so a shopper who leaves can come back and pay. *My call: smaller than a separate pay page, same flow.*
-- Paying redirects to the order page with `?paid=1`: "Payment received. Your order is confirmed."
-
-## Left to the builder
-Copy, field layout, and the exact test-card hint text.
+**Storefront:** `Online` in `PAYMENT_METHODS`; card fields in the checkout's Payment panel, shown by CSS only while Card is picked
+(works without JavaScript), defaulting to `4242 4242 4242 4242`, `12/34`, `123`, `Test Card`. The "placed" notice on the order page
+becomes the confirmation and names the amount received when the order is paid.
