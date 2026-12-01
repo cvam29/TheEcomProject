@@ -15,9 +15,12 @@ using Microsoft.Extensions.Options;
 
 namespace Ecom.Api.Features.Orders;
 
-/// <summary>Exactly one of <c>Address</c> and <c>AddressId</c>; <c>AddressId</c> needs a signed-in customer and must be theirs.</summary>
+/// <summary>
+/// Exactly one of <c>Address</c> and <c>AddressId</c>; <c>AddressId</c> needs a signed-in customer and must be theirs. <c>Card</c> is
+/// required for the Online method and ignored for the others.
+/// </summary>
 public record PlaceOrderRequest(List<QuoteLine>? Lines, string? Email, AddressInput? Address, Guid? AddressId, string? PaymentMethod,
-    string? DiscountCode, string? BuyerGstin);
+    string? DiscountCode, string? BuyerGstin, CardInput? Card = null);
 public record PlacedOrder(string Number, string AccessToken, decimal Total);
 
 public record OrderLineDto(Guid VariantId, string ProductName, string VariantName, string Sku, decimal UnitPrice, int Quantity, decimal LineTotal,
@@ -66,13 +69,6 @@ public static partial class StoreOrderEndpoints
             return o is not null && TokenMatches(o.AccessToken, token) ? await CustomerCancelAsync(db, o, null, store.Value, emails) : Results.NotFound();
         });
 
-        // The test card payment, guest with the order's token; a wrong number and a wrong token give the same 404.
-        app.MapPost("/store/orders/{number}/pay", async (string number, string? token, PayRequest req, AppDbContext db, IOptions<StoreOptions> store, Emails.Emails emails) =>
-        {
-            var o = await db.Orders.Include(x => x.Lines).FirstOrDefaultAsync(x => x.Number == number);
-            return o is not null && TokenMatches(o.AccessToken, token) ? await OnlinePayment.PayAsync(db, o, req, null, store.Value, emails) : Results.NotFound();
-        });
-
         var me = app.MapCustomer();
         me.MapGet("/orders", async (OrderStatus? status, int? page, int? pageSize, ClaimsPrincipal user, AppDbContext db) =>
         {
@@ -99,14 +95,7 @@ public static partial class StoreOrderEndpoints
             var uid = user.UserId();
             var o = await db.Orders.Include(x => x.Lines).FirstOrDefaultAsync(x => x.Number == number && x.UserId == uid);
             return o is null ? Results.NotFound() : await CustomerCancelAsync(db, o, uid, store.Value, emails);
-        });
-        me.MapPost("/orders/{number}/pay", async (string number, PayRequest req, ClaimsPrincipal user, AppDbContext db, IOptions<StoreOptions> store, Emails.Emails emails) =>
-        {
-            var uid = user.UserId();
-            var o = await db.Orders.Include(x => x.Lines).FirstOrDefaultAsync(x => x.Number == number && x.UserId == uid);
-            return o is null ? Results.NotFound() : await OnlinePayment.PayAsync(db, o, req, uid, store.Value, emails);
-        });
-    }
+        });    }
 
     /// <summary>
     /// Spec §7.8 "Customer order actions": only a Pending order holding no money (409 invalid_transition / money_held; staff handle the
@@ -152,6 +141,8 @@ public static partial class StoreOrderEndpoints
         if (email.Length is 0 or > 256 || !MailAddress.TryCreate(email, out var parsed) || parsed.Address != email) errors["email"] = ["Enter a valid email address"];
         var method = store.PaymentMethods.FirstOrDefault(m => m == req.PaymentMethod?.Trim());
         if (method is null) errors["paymentMethod"] = [$"Payment method must be one of {string.Join(", ", store.PaymentMethods)}"];
+        var card = method == OnlinePayment.Method ? req.Card : null;
+        if (method == OnlinePayment.Method) OnlinePayment.Validate(card, errors);
         var gstin = string.IsNullOrWhiteSpace(req.BuyerGstin) ? null : req.BuyerGstin.Trim().ToUpperInvariant();
         if (gstin is not null && !GstinPattern().IsMatch(gstin)) errors["buyerGstin"] = ["GSTIN must be 15 characters, e.g. 29ABCDE1234F1Z5"];
         ShippingAddress? ship = null;
@@ -190,6 +181,11 @@ public static partial class StoreOrderEndpoints
                 return Problems.Conflict("out_of_stock", "An item sold out while you were checking out");
         if (priced.DiscountId is { } discountId && !await StockTaker.TryUseDiscountAsync(db, discountId))
             return DiscountInvalid("used_up");
+        // Charged last, once the order can be made; a decline returns before the commit, so stock, discount and cart roll back.
+        var charging = card is not null && quote.Total > 0;
+        if (charging && OnlinePayment.IsDeclined(card!))
+            return Results.Problem(statusCode: StatusCodes.Status402PaymentRequired, title: "Your card was declined. Try another card",
+                extensions: new Dictionary<string, object?> { ["code"] = "payment_declined" });
 
         var tax = priced.Tax!;
         var number = (await db.Database.SqlQueryRaw<long>(NextOrderNumberSql).SingleAsync()).ToString();
@@ -215,6 +211,14 @@ public static partial class StoreOrderEndpoints
         foreach (var l in order.Lines) l.OrderId = order.Id;
         db.Orders.Add(order);
         OrderEvents.Add(db, order, OrderEventKind.Status, "Order placed", userId);
+        if (charging)
+        {
+            var charge = OnlinePayment.Charge(order, card!, order.Total, userId);
+            db.OrderPayments.Add(charge);
+            OrderMoney.Recalculate(order, [charge]);
+            OrderEvents.Add(db, order, OrderEventKind.Payment,
+                $"Payment received: {IndianMoney.Format(charge.Amount)} by {OnlinePayment.Method} (ref {charge.Reference})", userId);
+        }
         await db.SaveChangesAsync();
         await tx.CommitAsync();
         await emails.OrderAsync(EmailKeys.OrderConfirmation, order); // after the commit: a rolled-back order sends nothing

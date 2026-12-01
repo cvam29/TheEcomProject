@@ -203,7 +203,7 @@ test("order_email_link_opens_the_guest_order_page", async ({ page }) => {
   await page.goto(link);
   await expect(h1(page)).toHaveText(`Order ${number}`);
   await expect(main(page)).toContainText("Daily Multivitamin");
-  await expect(main(page)).not.toContainText("Order placed."); // that line is only for the moment of placing it
+  await expect(main(page)).not.toContainText("We're getting your order ready."); // that line is only for the moment of placing it
 });
 
 const HELP = [

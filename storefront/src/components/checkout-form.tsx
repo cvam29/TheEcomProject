@@ -30,6 +30,8 @@ export type CheckoutValues = Partial<Record<CheckoutField, string>>;
  */
 export type CheckoutState = { values: CheckoutValues; errors?: Record<string, string>; error?: string } | null;
 
+const TEST_CARD = { number: "4242 4242 4242 4242", expiry: "12/34", cvc: "123", name: "Test Card" };
+
 /** A signed-in customer's saved address as the checkout shows it (`text` is the address on one line). */
 export type SavedAddress = { id: string; label: string; isDefault: boolean; text: string };
 
@@ -144,6 +146,18 @@ export function CheckoutForm({
               </label>
             ))}
             {errors.paymentMethod && <p className="err">{errors.paymentMethod}</p>}
+            {methods.some((m) => m.value === "Online") && (
+              // Shown by globals.css only while Card is picked. Filled with the test card, which the API charges without moving money.
+              <div className="card-fields stack tight">
+                <Field label="Card number" name="cardNumber" inputMode="numeric" autoComplete="cc-number" defaultValue={TEST_CARD.number} error={errors.cardNumber} />
+                <div className="row">
+                  <Field label="Expiry (MM/YY)" name="cardExpiry" autoComplete="cc-exp" defaultValue={TEST_CARD.expiry} error={errors.cardExpiry} />
+                  <Field label="Security code" name="cardCvc" inputMode="numeric" autoComplete="cc-csc" defaultValue={TEST_CARD.cvc} error={errors.cardCvc} />
+                </div>
+                <Field label="Name on card" name="cardName" autoComplete="cc-name" defaultValue={TEST_CARD.name} error={errors.cardName} />
+                <p className="small muted">Test card: a number ending 0002 is declined</p>
+              </div>
+            )}
           </div>
         </div>
 

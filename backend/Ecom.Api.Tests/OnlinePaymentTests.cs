@@ -4,124 +4,113 @@ using Ecom.Api.Data;
 using Microsoft.EntityFrameworkCore;
 using static Ecom.Api.Tests.CartHelpers;
 using static Ecom.Api.Tests.CatalogHelpers;
-using static Ecom.Api.Tests.Mgmt;
 using static Ecom.Api.Tests.OrderHelpers;
 
 namespace Ecom.Api.Tests;
 
-/// <summary>The test card payment for Online orders: POST /store/orders/{number}/pay?token= and /store/me/orders/{number}/pay.</summary>
+/// <summary>Paying Online with the test card at checkout: the card is charged, then the order is created Pending and Paid.</summary>
 [Collection("api")]
 public class OnlinePaymentTests(ApiFactory f)
 {
-    private const string Good = "4242424242424242";
+    private const string Good = "4242 4242 4242 4242";
     private const string Declined = "4000000000000002";
 
     private static object Card(string number = Good, string expiry = "12/39", string cvc = "123", string name = "Asha Rao") =>
         new { cardNumber = number, expiry, cvc, name };
 
-    private static string PayUrl(string number, string token) => $"/store/orders/{number}/pay?token={Uri.EscapeDataString(token)}";
+    private static object OnlineBody(Guid variant, string email, object? card) =>
+        new { lines = new[] { Line(variant) }, email, address = Addr(), paymentMethod = "Online", card };
 
     private Task<List<OrderPayment>> Rows(string number) =>
         Db(f, db => db.OrderPayments.AsNoTracking().Where(p => db.Orders.Any(o => o.Id == p.OrderId && o.Number == number)).ToListAsync());
 
     [Fact]
-    public async Task Pay_Succeeds_RecordsMaskedRow_SendsEmail()
+    public async Task PlaceOnline_ChargesCard_OrderPendingAndPaid_OneConfirmationEmail()
     {
+        var v = await OneVariant(f, price: 1000m, stock: 10);
         var email = GuestEmail();
-        var (number, token, _) = await NewOrder(f, price: 1000m, method: "Online", email: email);
 
-        var o = await Ok(f.Anonymous().PostAsJsonAsync(PayUrl(number, token), Card("4242 4242 4242 4242")));
+        var number = (await Place(f.Anonymous(), OnlineBody(v, email, Card()))).GetProperty("number").GetString()!;
 
-        Assert.Equal("Paid", o.GetProperty("paymentStatus").GetString());
-        Assert.Equal(0m, o.GetProperty("balanceDue").GetDecimal());
+        var o = await OrderRow(f, number);
+        Assert.Equal((OrderStatus.Pending, PaymentStatus.Paid, o.Total), (o.Status, o.PaymentStatus, o.AmountPaid));
         var row = Assert.Single(await Rows(number));
-        Assert.Equal(("Online", PaymentResult.Successful, PaymentKind.Payment), (row.Method, row.Result, row.Kind));
-        Assert.Equal(o.GetProperty("total").GetDecimal(), row.Amount);
+        Assert.Equal(("Online", PaymentResult.Successful, o.Total), (row.Method, row.Result, row.Amount));
         Assert.Matches("^TEST-[0-9a-f]{12} card ••••4242$", row.Reference);
-        Assert.DoesNotContain(Good, row.Reference + row.Note);
-        Assert.Single(f.Mail.To(email), m => (m.Subject ?? "").StartsWith("We received"));
+        Assert.DoesNotContain("4242424242424242", row.Reference + row.Note);
+        var mail = Assert.Single(f.Mail.To(email));
+        Assert.Contains($"order #{number} is confirmed", mail.Subject);
     }
 
     [Fact]
-    public async Task Pay_DeclineCard_402_KeepsFailedRow_ThenRetryWorks()
+    public async Task PlaceOnline_DeclineCard_402_NoOrder_StockKept()
     {
-        var (number, token, _) = await NewOrder(f, method: "Online");
-        var c = f.Anonymous();
+        var v = await OneVariant(f, stock: 10);
+        var email = GuestEmail();
 
-        var res = await c.PostAsJsonAsync(PayUrl(number, token), Card(Declined));
+        var res = await f.Anonymous().PostAsJsonAsync("/store/orders", OnlineBody(v, email, Card(Declined)));
+
         Assert.Equal(HttpStatusCode.PaymentRequired, res.StatusCode);
         Assert.Equal("payment_declined", (await res.Json()).GetProperty("code").GetString());
-        Assert.Equal(PaymentStatus.Unpaid, (await OrderRow(f, number)).PaymentStatus);
-        Assert.Equal(PaymentResult.Failed, Assert.Single(await Rows(number)).Result);
-
-        var o = await Ok(c.PostAsJsonAsync(PayUrl(number, token), Card()));
-        Assert.Equal("Paid", o.GetProperty("paymentStatus").GetString());
+        Assert.False(await Db(f, db => db.Orders.AnyAsync(o => o.Email == email)));
+        Assert.Equal(10, await Stock(f, v));
+        Assert.Empty(f.Mail.To(email));
     }
 
     [Theory]
-    [InlineData("4242", "12/39", "123", "Asha", "cardNumber")]
-    [InlineData("4242abcd42424242", "12/39", "123", "Asha", "cardNumber")]
-    [InlineData(Good, "13/30", "123", "Asha", "expiry")]
-    [InlineData(Good, "1/30", "123", "Asha", "expiry")]
-    [InlineData(Good, "01/20", "123", "Asha", "expiry")]
-    [InlineData(Good, "12/39", "12", "Asha", "cvc")]
-    [InlineData(Good, "12/39", "123", " ", "name")]
-    public async Task Pay_Validation_400(string card, string expiry, string cvc, string name, string field)
+    [InlineData("4242", "12/39", "123", "Asha", "card.cardNumber")]
+    [InlineData("4242abcd42424242", "12/39", "123", "Asha", "card.cardNumber")]
+    [InlineData(Good, "13/30", "123", "Asha", "card.expiry")]
+    [InlineData(Good, "1/30", "123", "Asha", "card.expiry")]
+    [InlineData(Good, "01/20", "123", "Asha", "card.expiry")]
+    [InlineData(Good, "12/39", "12", "Asha", "card.cvc")]
+    [InlineData(Good, "12/39", "123", " ", "card.name")]
+    public async Task PlaceOnline_BadCard_400(string card, string expiry, string cvc, string name, string field)
     {
-        var (number, token, _) = await NewOrder(f, method: "Online");
-        var res = await f.Anonymous().PostAsJsonAsync(PayUrl(number, token), Card(card, expiry, cvc, name));
+        var v = await OneVariant(f, stock: 10);
+        var res = await f.Anonymous().PostAsJsonAsync("/store/orders", OnlineBody(v, GuestEmail(), Card(card, expiry, cvc, name)));
         await Expect(res, HttpStatusCode.BadRequest);
         Assert.True((await res.Json()).GetProperty("errors").TryGetProperty(field, out _), field);
+        Assert.Equal(10, await Stock(f, v));
+    }
+
+    [Fact]
+    public async Task PlaceOnline_NoCard_400()
+    {
+        var v = await OneVariant(f, stock: 10);
+        var res = await f.Anonymous().PostAsJsonAsync("/store/orders", OnlineBody(v, GuestEmail(), null));
+        await Expect(res, HttpStatusCode.BadRequest);
+        Assert.True((await res.Json()).GetProperty("errors").TryGetProperty("card", out _));
+    }
+
+    [Fact]
+    public async Task PlaceCod_IgnoresCard_NoPayment()
+    {
+        var v = await OneVariant(f, stock: 10);
+        var body = new { lines = new[] { Line(v) }, email = GuestEmail(), address = Addr(), paymentMethod = "COD", card = Card() };
+        var number = (await Place(f.Anonymous(), body)).GetProperty("number").GetString()!;
+        Assert.Equal(PaymentStatus.Unpaid, (await OrderRow(f, number)).PaymentStatus);
         Assert.Empty(await Rows(number));
     }
 
     [Fact]
-    public async Task Pay_WrongOrMissingToken_404()
+    public async Task CartCheckout_Online_PaysThenConverts_DeclineKeepsCartActive()
     {
-        var (number, _, _) = await NewOrder(f, method: "Online");
-        var (_, other, _) = await NewOrder(f, method: "Online");
-        var c = f.Anonymous();
-        foreach (var url in new[] { PayUrl(number, other), $"/store/orders/{number}/pay", $"/store/orders/999999999/pay?token={other}" })
-            await Expect(await c.PostAsJsonAsync(url, Card()), HttpStatusCode.NotFound);
-        Assert.Empty(await Rows(number));
-    }
+        var v = await OneVariant(f, price: 250m, stock: 5);
+        var (id, token, url) = await NewCart(f);
+        var g = Guest(f, token);
+        await Expect(await SetLine(g, url, v, 2), HttpStatusCode.OK);
+        var body = (string card) => new { email = GuestEmail(), address = Addr(), paymentMethod = "Online", card = Card(card) };
 
-    [Fact]
-    public async Task Pay_NotOnline_409_not_online()
-    {
-        var (number, token, _) = await NewOrder(f, method: "COD");
-        await AssertConflict(await f.Anonymous().PostAsJsonAsync(PayUrl(number, token), Card()), "not_online");
-    }
+        var declined = await g.PostAsJsonAsync($"{url}/checkout", body(Declined));
+        Assert.Equal(HttpStatusCode.PaymentRequired, declined.StatusCode);
+        Assert.Equal(CartStatus.Active, (await CartRow(f, id)).Status);
+        Assert.Equal(5, await Stock(f, v));
 
-    [Fact]
-    public async Task Pay_Twice_409_already_paid()
-    {
-        var (number, token, _) = await NewOrder(f, method: "Online");
-        var c = f.Anonymous();
-        await Ok(c.PostAsJsonAsync(PayUrl(number, token), Card()));
-        await AssertConflict(await c.PostAsJsonAsync(PayUrl(number, token), Card()), "already_paid");
-        Assert.Single(await Rows(number));
-    }
-
-    [Fact]
-    public async Task Pay_Cancelled_409_invalid_transition()
-    {
-        var (number, token, _) = await NewOrder(f, method: "Online");
-        var c = f.Anonymous();
-        await Ok(c.PostAsync($"/store/orders/{number}/cancel?token={Uri.EscapeDataString(token)}", null));
-        await AssertConflict(await c.PostAsJsonAsync(PayUrl(number, token), Card()), "invalid_transition");
-    }
-
-    [Fact]
-    public async Task MePay_Customer_Works_OtherCustomer_404()
-    {
-        var (c, email) = await NewCustomer(f);
-        var (number, _, _) = await NewOrder(f, method: "Online", client: c, email: email);
-        var (other, _) = await NewCustomer(f);
-
-        await Expect(await other.PostAsJsonAsync($"/store/me/orders/{number}/pay", Card()), HttpStatusCode.NotFound);
-        var o = await Ok(c.PostAsJsonAsync($"/store/me/orders/{number}/pay", Card()));
-        Assert.Equal("Paid", o.GetProperty("paymentStatus").GetString());
-        Assert.Equal(await f.UserIdAsync(email), Assert.Single(await Rows(number)).RecordedByUserId);
+        var res = await g.PostAsJsonAsync($"{url}/checkout", body(Good));
+        await Expect(res, HttpStatusCode.Created);
+        var number = (await res.Json()).GetProperty("number").GetString()!;
+        Assert.Equal(CartStatus.Converted, (await CartRow(f, id)).Status);
+        Assert.Equal(PaymentStatus.Paid, (await OrderRow(f, number)).PaymentStatus);
     }
 }

@@ -9,6 +9,8 @@ import { CART_RESET, checkoutCart, dropCart, setState, SIGNED_OUT, type Checkout
 import { getSession } from "@/lib/session";
 
 const FIELDS: CheckoutField[] = ["email", "addressId", "fullName", "phone", "line1", "line2", "city", "pincode", "stateCode", "paymentMethod", "buyerGstin"];
+/** The card fields (Online only). Never put in the state sent back to the browser: an error leaves them as typed instead. */
+const CARD = { cardNumber: "cardNumber", expiry: "cardExpiry", cvc: "cardCvc", name: "cardName" } as const;
 const TO_LOGIN = "/login?next=%2Fcheckout";
 
 /** The 409 codes after which the cart is still Active and the cart page shows why (spec §7.1 "Checkout"). */
@@ -48,6 +50,10 @@ export async function placeOrder(_: CheckoutState, data: FormData): Promise<Chec
   }
 
   const body: CheckoutBody = { email: values.email!, paymentMethod: values.paymentMethod!, buyerGstin: values.buyerGstin || null };
+  if (values.paymentMethod === "Online") {
+    const typed = (k: keyof typeof CARD) => String(data.get(CARD[k]) ?? "").trim();
+    body.card = { cardNumber: typed("cardNumber"), expiry: typed("expiry"), cvc: typed("cvc"), name: typed("name") };
+  }
   if (values.addressId) body.addressId = values.addressId;
   else
     body.address = {
@@ -97,12 +103,14 @@ export async function placeOrder(_: CheckoutState, data: FormData): Promise<Chec
     return { values, error: "Your cart changed while you were checking out. Check the summary, then place the order again" };
   }
 
-  // A 400: "address.pincode" is the form's "pincode"; anything without a field here (e.g. "lines") is said above the button.
+  // A 400: "address.pincode" is the form's "pincode", "card.cvc" its "cardCvc"; anything without a field here (e.g. "lines")
+  // is said above the button. A declined card (402) has no fields, so its sentence is said there too.
   const errors: Record<string, string> = {};
   const other: string[] = [];
   for (const [key, message] of Object.entries(failure.fields)) {
-    const name = key.replace(/^address\./, "");
-    if ((FIELDS as string[]).includes(name)) errors[name] = message;
+    const cardField = key.startsWith("card.") ? CARD[key.slice(5) as keyof typeof CARD] : undefined;
+    const name = cardField ?? key.replace(/^address\./, "");
+    if (cardField || (FIELDS as string[]).includes(name)) errors[name] = message;
     else other.push(message);
   }
   const fieldsOnly = Object.keys(errors).length > 0 && other.length === 0;

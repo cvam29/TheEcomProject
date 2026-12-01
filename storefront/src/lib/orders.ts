@@ -46,7 +46,7 @@ export const PAYMENT_METHODS: Record<string, { name: string; help: string }> = {
   UPI: { name: "UPI", help: "Scan a QR code or pay in your UPI app after you place the order" },
   COD: { name: "Cash on delivery", help: "Pay the courier in cash when the order arrives" },
   BankTransfer: { name: "Bank transfer", help: "We show our account details on the order page. The order ships when the money arrives" },
-  Online: { name: "Card (test payment)", help: "Pay by card on the next page. This is a test: no money moves" },
+  Online: { name: "Card (test payment)", help: "Pay now by card. The test card is filled in for you, and no money moves" },
 };
 export const paymentName = (method: string) => PAYMENT_METHODS[method]?.name ?? method;
 
@@ -109,27 +109,6 @@ export async function cancelOrder(number: string, token?: string): Promise<strin
   const code = (res.error as { code?: string } | undefined)?.code ?? "";
   if (Object.hasOwn(CANCEL_REFUSED, code)) return CANCEL_REFUSED[code];
   return failureView(new ApiError(res.response.status, res.error)).message;
-}
-
-export type Card = { cardNumber: string; expiry: string; cvc: string; name: string };
-export type PayRefused = { error: string; errors: Record<string, string> };
-
-/**
- * Pays an Online order's balance with the test card: null when it worked, else the sentence to show and the API's
- * message per field. The card goes only to the API; it is never logged here (failureView logs a status, nothing else).
- */
-export async function payOrder(number: string, token: string | undefined, card: Card): Promise<PayRefused | null> {
-  const path = orderPath(number, token, "/pay");
-  if (!path) return { error: failureView({ status: 404 }).message, errors: {} };
-  let res: Sent;
-  try {
-    res = await raw().POST(path as never, { body: card } as never);
-  } catch (e) {
-    return { error: failureView(e).message, errors: {} };
-  }
-  if (res.response.ok) return null;
-  const failure = failureView(new ApiError(res.response.status, res.error));
-  return { error: failure.message, errors: failure.fields };
 }
 
 /**

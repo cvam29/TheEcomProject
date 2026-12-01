@@ -23,5 +23,5 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
     return <Failure view={failureView(e)} retry={`/orders/${encodeURIComponent(number)}?token=${encodeURIComponent(token)}`} />;
   }
   if (!order) notFound();
-  return <OrderView order={order} basePath={`/orders/${encodeURIComponent(number)}`} guest={{ token }} placed={sp.placed === "1"} paid={sp.paid === "1"} />;
+  return <OrderView order={order} basePath={`/orders/${encodeURIComponent(number)}`} guest={{ token }} placed={sp.placed === "1"} />;
 }

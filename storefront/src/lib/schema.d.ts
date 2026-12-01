@@ -222,47 +222,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/store/orders/{number}/pay": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: {
-            parameters: {
-                query?: {
-                    token?: string;
-                };
-                header?: never;
-                path: {
-                    number: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["PayRequest"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/store/carts": {
         parameters: {
             query?: never;
@@ -650,45 +609,6 @@ export interface paths {
                 cookie?: never;
             };
             requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/store/me/orders/{number}/pay": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    number: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["PayRequest"];
-                };
-            };
             responses: {
                 /** @description OK */
                 200: {
@@ -4068,6 +3988,12 @@ export interface components {
             note: null | string;
             refund: null | components["schemas"]["CancelRefund"];
         };
+        CardInput: {
+            cardNumber: null | string;
+            expiry: null | string;
+            cvc: null | string;
+            name: null | string;
+        };
         CartCheckoutRequest: {
             email: null | string;
             address: null | components["schemas"]["AddressInput"];
@@ -4075,6 +4001,7 @@ export interface components {
             addressId: null | string;
             paymentMethod: null | string;
             buyerGstin: null | string;
+            card?: null | components["schemas"]["CardInput"];
         };
         CartDiscountRequest: {
             code: null | string;
@@ -4629,12 +4556,6 @@ export interface components {
             /** Format: int32 */
             pageSize: number | string;
         };
-        PayRequest: {
-            cardNumber: null | string;
-            expiry: null | string;
-            cvc: null | string;
-            name: null | string;
-        };
         /** @enum {unknown} */
         PaymentKind: "Payment" | "Refund";
         PaymentRequest: {
@@ -4658,6 +4579,7 @@ export interface components {
             paymentMethod: null | string;
             discountCode: null | string;
             buyerGstin: null | string;
+            card?: null | components["schemas"]["CardInput"];
         };
         PlacedOrder: {
             number: string;

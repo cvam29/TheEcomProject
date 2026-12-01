@@ -161,6 +161,10 @@ POST /store/me/cart/checkout
 - This is the same code path as `POST /store/orders` (the stateless version, which takes `lines` and `discountCode` in the body). The validation, stock, discount and GST snapshot are identical. The lines and discount come from the cart.
 - Send exactly one of `address` and `addressId`. `addressId` needs the customer's token (401 without it, 404 if it isn't theirs). The pincode is 6 digits, `stateCode` comes from `/store/states`, and `buyerGstin` is 15 characters (e.g. `29ABCDE1234F1Z5`).
 - `paymentMethod` must be one of `/store/settings` `paymentMethods`.
+- **`Online` (test card).** Send `card:{cardNumber, expiry, cvc, name}` too; it is ignored for other methods. It stands in for a real gateway: no money moves.
+  The card is charged last, after stock and discount, and the order is created `Pending` and `Paid` with one payment row (method `Online`, reference `TEST-… card ••••4242`; the full number and CVC are never kept). Only the order confirmation email is sent.
+  - Card number 12–19 digits (spaces ignored), expiry `MM/YY` not passed, CVC 3–4 digits, a name: else 400 on `card.<field>` (or `card` when it is missing).
+  - A number ending `0002` is declined: 402 `payment_declined`. Nothing is ordered and the cart stays Active, so the shopper can try another card.
 - **Keep `accessToken`.** It is the only way a guest can open the order again, and it is never returned again. Put it in the confirmation link: `/orders/{number}?token={accessToken}`.
 - **After a 201, clear the guest cart cookie.** The cart is now `Converted`. A customer's next `GET /store/me/cart` is already a new cart.
 - Everything happens in one transaction. Stock is taken with a conditional update, so the last unit is never oversold. The cart becomes `Converted` in the same transaction, and two checkouts of one cart make one order: the other gets 409 `cart_closed`. The order is exactly the cart as checkout read it. If the cart changed after that (another tab edited it mid-checkout), checkout is 409 `concurrency`, nothing is ordered and the cart stays Active. Re-read the cart, show it and let the shopper confirm again.
@@ -177,7 +181,6 @@ The guest link is `/orders/{number}?token=…`. Customers can also use `/store/m
 | `GET /store/orders/{number}/upi-qr.svg?token=` | `GET /store/me/orders/{number}/upi-qr.svg` | UPI QR (SVG) for the balance due, or 404 when nothing is due by UPI |
 | `GET /store/orders/{number}/invoice.pdf?token=` | `GET /store/me/orders/{number}/invoice.pdf` | invoice PDF (a tax invoice, or a receipt when the store has no GSTIN), 404 until the order has shipped |
 | `POST /store/orders/{number}/cancel?token=` | `POST /store/me/orders/{number}/cancel` | cancel (below) |
-| `POST /store/orders/{number}/pay?token=` | `POST /store/me/orders/{number}/pay` | test card payment of an `Online` order (below) |
 
 A wrong number, a wrong token and another customer's order are all the same 404. Proxy the QR and PDF through a Route Handler, since the browser has no key.
 
@@ -207,11 +210,6 @@ GET /store/orders/1001?token=…   (one line)
 - Raced with a staff change: 409 `concurrency`. Reload.
 
 Show the Cancel button only while `status` is `Pending` and `amountPaid − amountRefunded` is 0.
-
-**Paying online (test).** When the store offers `Online`, the order is placed unpaid as usual, then paid with `{cardNumber, expiry, cvc, name}`. It stands in for a real gateway: no money moves. It pays the whole `balanceDue`, records the payment (method `Online`, reference `TEST-… card ••••4242`; the full number and CVC are never kept), sends "Payment received" and returns the updated detail.
-- Card number 12–19 digits (spaces ignored), expiry `MM/YY` not passed, CVC 3–4 digits, a name: else 400 on that field.
-- A number ending `0002` is declined: 402 `payment_declined`. The failed attempt is kept; the shopper can try again.
-- 409 `not_online` (another method), `invalid_transition` (cancelled), `already_paid` (nothing due) or `concurrency`.
 
 ## Customer account
 
