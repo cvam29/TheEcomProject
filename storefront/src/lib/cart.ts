@@ -219,6 +219,7 @@ export type CheckoutBody = {
   addressId?: string;
   paymentMethod: string;
   buyerGstin: string | null;
+  card?: { cardNumber: string; expiry: string; cvc: string; name: string };
 };
 
 /**

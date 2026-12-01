@@ -3988,6 +3988,12 @@ export interface components {
             note: null | string;
             refund: null | components["schemas"]["CancelRefund"];
         };
+        CardInput: {
+            cardNumber: null | string;
+            expiry: null | string;
+            cvc: null | string;
+            name: null | string;
+        };
         CartCheckoutRequest: {
             email: null | string;
             address: null | components["schemas"]["AddressInput"];
@@ -3995,6 +4001,7 @@ export interface components {
             addressId: null | string;
             paymentMethod: null | string;
             buyerGstin: null | string;
+            card?: null | components["schemas"]["CardInput"];
         };
         CartDiscountRequest: {
             code: null | string;
@@ -4111,6 +4118,12 @@ export interface components {
             imageUrl: null | string;
             isActive: null | boolean;
         };
+        CreateStaffRequest: {
+            email: string;
+            fullName: string;
+            password: string;
+            roles: string[];
+        };
         CreatedCart: {
             token: string;
             /** Format: uuid */
@@ -4130,12 +4143,6 @@ export interface components {
             total?: number | string;
             tax?: null | components["schemas"]["QuoteTax"];
             errors?: components["schemas"]["LineError"][];
-        };
-        CreateStaffRequest: {
-            email: string;
-            fullName: string;
-            password: string;
-            roles: string[];
         };
         CustomerDetail: {
             /** Format: uuid */
@@ -4273,11 +4280,11 @@ export interface components {
                 [key: string]: string[];
             };
         };
+        /** Format: binary */
+        IFormFile: string;
         IdsRequest: {
             ids: string[];
         };
-        /** Format: binary */
-        IFormFile: string;
         InfoRequest: {
             newEmail?: null | string;
             newPassword?: null | string;
@@ -4563,12 +4570,6 @@ export interface components {
         PaymentResult: "Successful" | "Failed";
         /** @enum {unknown} */
         PaymentStatus: "Unpaid" | "PartiallyPaid" | "Paid" | "PartiallyRefunded" | "Refunded";
-        PlacedOrder: {
-            number: string;
-            accessToken: string;
-            /** Format: double */
-            total: number | string;
-        };
         PlaceOrderRequest: {
             lines: null | components["schemas"]["QuoteLine"][];
             email: null | string;
@@ -4578,6 +4579,13 @@ export interface components {
             paymentMethod: null | string;
             discountCode: null | string;
             buyerGstin: null | string;
+            card?: null | components["schemas"]["CardInput"];
+        };
+        PlacedOrder: {
+            number: string;
+            accessToken: string;
+            /** Format: double */
+            total: number | string;
         };
         ProductDetail: {
             /** Format: uuid */

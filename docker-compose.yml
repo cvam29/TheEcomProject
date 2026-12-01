@@ -51,7 +51,7 @@ services:
       Store__StateCode: "29"
       Store__LegalName: Demo Store Private Limited
       Store__Address: 12 MG Road, Bengaluru, Karnataka 560001
-      Store__PaymentMethods: COD,BankTransfer,UPI
+      Store__PaymentMethods: COD,BankTransfer,UPI,Online
       Store__UpiId: demostore@okhdfcbank
       Store__UpiPayee: Demo Store
       Store__FlatShipping: "79"

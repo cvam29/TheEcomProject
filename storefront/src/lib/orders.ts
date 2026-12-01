@@ -46,6 +46,7 @@ export const PAYMENT_METHODS: Record<string, { name: string; help: string }> = {
   UPI: { name: "UPI", help: "Scan a QR code or pay in your UPI app after you place the order" },
   COD: { name: "Cash on delivery", help: "Pay the courier in cash when the order arrives" },
   BankTransfer: { name: "Bank transfer", help: "We show our account details on the order page. The order ships when the money arrives" },
+  Online: { name: "Card (test payment)", help: "Pay now by card. The test card is filled in for you, and no money moves" },
 };
 export const paymentName = (method: string) => PAYMENT_METHODS[method]?.name ?? method;
 

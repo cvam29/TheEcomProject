@@ -13,7 +13,7 @@ const email = (name: string) => `sf3-${name}-${test.info().project.name}-${Date.
 /** ₹12,34,567, or with paise when not whole (lib/money.ts's inr). */
 const inr = (n: number) =>
   "₹" + new Intl.NumberFormat("en-IN", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 }).format(n);
-// `placed=1` leaves the address bar once the page has shown "Order placed" (with JavaScript), so it is optional here.
+// `placed=1` leaves the address bar once the page has shown "Order placed!" (with JavaScript), so it is optional here.
 const ORDER_URL = /\/orders\/(\d+)\?token=([\w-]+)(?:&placed=1)?$/;
 
 
@@ -53,14 +53,15 @@ async function placeOrder(page: Page, name: string, method: string) {
 
 test("guest_checkout_lands_on_the_order_page_with_the_token_in_the_url", async ({ page, context }) => {
   const { number, token } = await placeOrder(page, "land", "UPI");
-  await expect(h1(page)).toHaveText(`Order ${number}`);
-  await expect(main(page)).toContainText("Order placed.");
-  await expect(main(page)).toContainText("We sent the details to sf3-land-"); // the confirmation email (M8.7)
+  await expect(h1(page)).toHaveText("Order placed!"); // a UPI order still to pay; a paid one says "Order confirmed!"
+  await expect(main(page)).toContainText("Thanks Asha. We're getting your order ready.");
+  await expect(main(page)).toContainText("We sent a confirmation email to sf3-land-"); // the confirmation email (M8.7)
+  await expect(main(page)).toContainText(`Order #${number}`);
   await expect(aside(page).getByText("Bookmark this page. Without an account, this link is the only way back to your order.")).toBeVisible();
   // The link to keep never carries placed=1, and with JavaScript it leaves the address bar too.
   await expect(aside(page).getByRole("link", { name: "this page" })).toHaveAttribute("href", `/orders/${number}?token=${token}`);
   await expect(page).toHaveURL((url) => url.pathname === `/orders/${number}` && url.search === `?token=${token}`);
-  await expect(main(page)).toContainText("Order placed.");
+  await expect(main(page)).toContainText("We're getting your order ready.");
   await expect(cartCount(page)).toHaveText("0");
 
   const cookies = await context.cookies();
@@ -78,7 +79,7 @@ test("enter_in_the_checkout_form_places_the_order", async ({ page }) => {
   await fill(page, { email: email("enter") });
   await page.getByLabel("PIN code").press("Enter"); // the form's default button is Place order, not Update
   await expect(page).toHaveURL(ORDER_URL);
-  await expect(main(page)).toContainText("Order placed.");
+  await expect(main(page)).toContainText("We're getting your order ready.");
 });
 
 test("changing_the_address_state_reprices_the_summary", async ({ page, context }) => {
@@ -243,6 +244,36 @@ test("order_page_cash_on_delivery_shows_the_amount_due", async ({ page }) => {
   await expect(main(page)).not.toContainText("IFSC");
 });
 
+test("card_payment_is_charged_at_checkout_then_the_order_is_placed_paid", async ({ page }) => {
+  await addToCart(page, MV);
+  await page.goto("/checkout");
+  const address = email("online");
+  await fill(page, { email: address, method: "COD" });
+  await expect(page.getByLabel("Card number")).toBeHidden(); // card fields only for Card
+  await page.locator('input[name="paymentMethod"][value="Online"]').check();
+  await expect(page.getByLabel("Card number")).toHaveValue("4242 4242 4242 4242"); // the test card is filled in
+  await expect(page.getByLabel("Expiry (MM/YY)")).not.toBeEmpty();
+  await expect(page.getByLabel("Security code")).not.toBeEmpty();
+  await expect(page.getByLabel("Name on card")).not.toBeEmpty();
+
+  await page.getByLabel("Card number").fill("4000 0000 0000 0002"); // the decline card
+  await aside(page).getByRole("button", { name: "Place order" }).click();
+  await expect(aside(page)).toContainText("Your card was declined. Try another card");
+  await expect(page).toHaveURL(/\/checkout$/);
+  expect((await ordersFor(address)).total).toBe(0); // no order without a payment
+
+  await page.getByLabel("Card number").fill("4242 4242 4242 4242");
+  await aside(page).getByRole("button", { name: "Place order" }).click();
+  await expect(page).toHaveURL(ORDER_URL);
+  const [, number, token] = page.url().match(ORDER_URL)!;
+  const order = await orderApi(number, token);
+  expect([order.status, order.balanceDue]).toEqual(["Pending", 0]);
+  await expect(h1(page)).toHaveText("Order confirmed!");
+  await expect(main(page)).toContainText(`Order #${number}`);
+  await expect(main(page)).toContainText(`Paid. ${inr(order.total)} received by Card (test payment).`);
+  await expect(cartCount(page)).toHaveText("0");
+});
+
 test("order_page_wrong_token_is_not_found", async ({ page }) => {
   const { number, token } = await placeOrder(page, "token", "COD");
   for (const path of [`/orders/${number}?token=wrong`, `/orders/${number}`, `/orders/999999?token=${token}`, `/orders/x${number}?token=${token}`]) {
@@ -345,7 +376,7 @@ test("checkout_works_with_javascript_off", async ({ browser }) => {
   await page.locator('input[name="paymentMethod"][value="UPI"]').check();
   await page.getByLabel("PIN code").press("Enter"); // Enter places the order without JavaScript too
   await expect(page).toHaveURL(ORDER_URL);
-  await expect(main(page)).toContainText("Order placed.");
+  await expect(main(page)).toContainText("We're getting your order ready.");
   await expect(page.locator(".qr img")).toBeVisible();
 
   await page.getByText("Cancel this order").click();
