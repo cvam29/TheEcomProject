@@ -28,7 +28,7 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         ["Store:StateCode"] = "29",
         ["Store:LegalName"] = "Demo Store Private Limited",
         ["Store:Address"] = "12 MG Road, Bengaluru, Karnataka 560001",
-        ["Store:PaymentMethods"] = "COD,BankTransfer,UPI",
+        ["Store:PaymentMethods"] = "COD,BankTransfer,UPI,Online",
         ["Store:UpiId"] = "demostore@okhdfcbank",
         ["Store:UpiPayee"] = "Demo Store",
         ["Logging:LogLevel:Microsoft.EntityFrameworkCore"] = "Warning", // no SQL in test output

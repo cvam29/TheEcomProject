@@ -29,7 +29,7 @@ public record CreatedCart : CartView
 public record CartLineRequest(int? Qty);
 public record CartDiscountRequest(string? Code);
 public record CartStateRequest(string? StateCode);
-public record CartCheckoutRequest(string? Email, AddressInput? Address, Guid? AddressId, string? PaymentMethod, string? BuyerGstin);
+public record CartCheckoutRequest(string? Email, AddressInput? Address, Guid? AddressId, string? PaymentMethod, string? BuyerGstin, CardInput? Card = null);
 public record CartMergeRequest(Guid? CartId, string? Token);
 
 /// <summary>
@@ -138,7 +138,7 @@ public static class CartEndpoints
             if (cart.Status != CartStatus.Active) return CartClosed();
             var (id, version) = (cart.Id, cart.Version);
             var lines = cart.Lines.OrderBy(l => l.AddedAt).ThenBy(l => l.VariantId).Select(l => new QuoteLine(l.VariantId, l.Qty)).ToList();
-            var order = new PlaceOrderRequest(lines, req.Email, req.Address, req.AddressId, req.PaymentMethod, cart.DiscountCode, req.BuyerGstin);
+            var order = new PlaceOrderRequest(lines, req.Email, req.Address, req.AddressId, req.PaymentMethod, cart.DiscountCode, req.BuyerGstin, req.Card);
             return await StoreOrderEndpoints.PlaceAsync(order, http.User, db, store.Value, emails,
                 claim: async () =>
                 {

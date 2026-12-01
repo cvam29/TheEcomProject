@@ -1,3 +1,5 @@
+import { PackageCheck } from "lucide-react";
+import Link from "next/link";
 import type { CSSProperties } from "react";
 import { store, tintFor } from "@/content/store";
 import { getStates } from "@/lib/catalog";
@@ -39,21 +41,13 @@ export function MiniLines({ lines }: { lines: MiniLine[] }) {
 }
 
 /**
- * How to pay the balance (spec §7.6): the UPI code and link, the bank details, or cash on delivery; "Paid" once nothing
- * is due. Any other case (a UPI order without a link, which is a store set-up gap, or a method added later) names the
- * method and says to write to the store, never "on delivery".
+ * How to pay the balance (spec §7.6): the UPI code and link, the bank details, or cash on delivery; nothing once nothing
+ * is due ("Paid" is then the payment line of Your order). Any other case (a UPI order without a link, which is a store
+ * set-up gap, or a method added later) names the method and says to write to the store, never "on delivery".
  */
 function Payment({ order, files }: { order: Order; files: (name: string) => string }) {
   const due = order.balanceDue;
-  if (order.status === "Cancelled") return null;
-  if (due <= 0)
-    return (
-      <div className="panel">
-        <p className="dot">
-          <b>Paid.</b> {inr(order.amountPaid)} received by {paymentName(order.paymentMethod)}.
-        </p>
-      </div>
-    );
+  if (order.status === "Cancelled" || due <= 0) return null;
   if (order.paymentMethod === "UPI" && order.upiLink)
     return (
       <div className="panel stack">
@@ -108,120 +102,175 @@ function Payment({ order, files }: { order: Order; files: (name: string) => stri
   );
 }
 
+/** Delivery and contact, from the help pages: the two a shopper needs after ordering. */
+const AFTER_ORDER_HELP = store.help.filter((h) => h.slug === "delivery-and-returns" || h.slug === "contact");
+
 /**
- * The order page's body (spec §7.1, §7.6): progress or the cancelled note, how to pay, items, the invoice once
- * shipped, Cancel while it is allowed, then the summary with the GST split and the address. `basePath` is the
- * page's path (`/orders/1042`, or `/account/orders/1042` in SF4); a `guest` carries the order's token, which the
- * file links and Cancel need, and is told to bookmark the page (a link without `placed`). `placed` shows "Order
- * placed" once: with JavaScript `placed` then leaves the address bar, so a bookmark or reload doesn't repeat it.
+ * The order page's body (spec §7.1, §7.6), one column: the order's heading, progress or the cancelled note, how to pay
+ * while money is due, Your order (items, totals, payment), the invoice once shipped, delivery, Cancel while it is
+ * allowed, then the way on. `basePath` is the page's path (`/orders/1042`, or `/account/orders/1042` in SF4); a `guest`
+ * carries the order's token, which the file links and Cancel need, and is told to bookmark the page (a link without
+ * `placed`). `placed` makes the heading the confirmation ("Order confirmed!" once paid, else "Order placed!") once: with
+ * JavaScript `placed` then leaves the address bar, so a bookmark or reload shows the plain heading.
  */
 export async function OrderView({ order, basePath, guest, placed = false }: { order: Order; basePath: string; guest?: { token: string }; placed?: boolean }) {
   const states = await getStates().catch(() => []);
   const files = (name: string) => `${basePath}/${name}${guest ? `?token=${encodeURIComponent(guest.token)}` : ""}`;
   const held = order.amountPaid - order.amountRefunded;
   const cancellable = order.status === "Pending" && held === 0;
+  const paid = order.status !== "Cancelled" && order.balanceDue <= 0;
   const a = order.shippingAddress;
   const email = store.legal.email;
+  const items = order.lines.reduce((n, l) => n + l.quantity, 0);
 
   return (
-    <PageEnter className="wrap stack">
-      {placed && (
-        <Notice>
-          <DropParam name="placed" />
-          <p>
-            <b>Order placed.</b> We sent the details to {order.email}.
-          </p>
-        </Notice>
-      )}
-      <div className="stack tight">
-        <h1 className="page-t">Order {order.number}</h1>
-        <p className="muted">Placed on {shortDate(order.createdAt)}</p>
-      </div>
-      {order.status === "Cancelled" ? (
-        <Notice tone="warn">
-          <p>
-            <b>This order was cancelled.</b> Nothing is owed on it.
-          </p>
-        </Notice>
-      ) : (
-        <Steps status={order.status} />
-      )}
-      <div className="two">
-        <div className="stack">
-          <Payment order={order} files={files} />
-          <div className="panel stack">
-            <h2>Items</h2>
-            <MiniLines
-              lines={order.lines.map((l) => ({
-                key: l.variantId,
-                name: l.productName,
-                variantName: l.variantName,
-                qty: l.quantity,
-                total: l.lineTotal,
-                image: l.image,
-                options: l.options,
-              }))}
-            />
-          </div>
-          {order.invoice && (
-            <div className="panel stack tight">
-              <h2>{order.invoice.kind === "Receipt" ? "Receipt" : "Tax invoice"}</h2>
-              <p>
-                Invoice {order.invoice.number}, dated {shortDate(order.invoice.date)}
-              </p>
-              <p>
-                <a className="btn ghost sm" href={files("invoice.pdf")}>
-                  Download invoice (PDF)
-                </a>
-              </p>
-            </div>
-          )}
-          {cancellable ? (
-            <CancelOrder number={order.number} token={guest?.token} />
-          ) : (
-            order.status !== "Cancelled" &&
-            order.status !== "Delivered" && (
-              <p className="small muted">
-                Need to cancel? This order is already {held > 0 ? "paid" : order.status.toLowerCase()}, so write to{" "}
-                <a href={`mailto:${email}`}>{email}</a> and we will sort it out.
-              </p>
-            )
-          )}
-        </div>
-        <aside className="stack">
-          <div className="panel stack">
-            <h2>Summary</h2>
-            <Bill
-              subtotal={order.subtotal}
-              discountTotal={order.discountTotal}
-              discountCode={order.discountCode}
-              shippingTotal={order.shippingTotal}
-              total={order.total}
-              tax={order.tax}
-            />
-            <p className="small muted">Payment: {paymentName(order.paymentMethod)}</p>
-          </div>
-          <div className="panel stack tight">
-            <h2>Delivering to</h2>
+    <PageEnter className="wrap">
+      <div className="receipt stack">
+        {placed ? (
+          <header className="receipt-hero stack tight">
+            <DropParam name="placed" />
+            <span className="receipt-icon" aria-hidden="true">
+              <PackageCheck size={36} strokeWidth={1.75} />
+            </span>
+            <h1 className="page-t">{paid ? "Order confirmed!" : "Order placed!"}</h1>
             <p>
+              Thanks {a.fullName.split(" ")[0]}. We&apos;re getting your order ready.
+              <br />
+              We sent a confirmation email to {order.email}.
+            </p>
+            <p className="tag">Order #{order.number}</p>
+          </header>
+        ) : (
+          <header className="receipt-hero stack tight">
+            <h1 className="page-t">Order {order.number}</h1>
+            <p className="muted">Placed on {shortDate(order.createdAt)}</p>
+          </header>
+        )}
+        {order.status === "Cancelled" ? (
+          <Notice tone="warn">
+            <p>
+              <b>This order was cancelled.</b> Nothing is owed on it.
+            </p>
+          </Notice>
+        ) : (
+          <Steps status={order.status} />
+        )}
+        <Payment order={order} files={files} />
+
+        <section className="panel stack">
+          <div className="spread">
+            <h2>Your order</h2>
+            <span className="small muted">
+              {items} {items === 1 ? "item" : "items"}
+            </span>
+          </div>
+          <MiniLines
+            lines={order.lines.map((l) => ({
+              key: l.variantId,
+              name: l.productName,
+              variantName: l.variantName,
+              qty: l.quantity,
+              total: l.lineTotal,
+              image: l.image,
+              options: l.options,
+            }))}
+          />
+          <Bill
+            subtotal={order.subtotal}
+            discountTotal={order.discountTotal}
+            discountCode={order.discountCode}
+            shippingTotal={order.shippingTotal}
+            total={order.total}
+            tax={order.tax}
+          />
+          <div className="receipt-pay stack tight">
+            <h3>Payment</h3>
+            {paid ? (
+              <p className="dot">
+                <b>Paid.</b> {inr(order.amountPaid)} received by {paymentName(order.paymentMethod)}.
+              </p>
+            ) : (
+              <p>{paymentName(order.paymentMethod)}</p>
+            )}
+          </div>
+        </section>
+
+        {order.invoice && (
+          <section className="panel stack tight">
+            <h2>{order.invoice.kind === "Receipt" ? "Receipt" : "Tax invoice"}</h2>
+            <p>
+              Invoice {order.invoice.number}, dated {shortDate(order.invoice.date)}
+            </p>
+            <p>
+              <a className="btn ghost sm" href={files("invoice.pdf")}>
+                Download invoice (PDF)
+              </a>
+            </p>
+          </section>
+        )}
+
+        <section className="panel stack">
+          <h2>Delivery</h2>
+          <dl className="kv">
+            <dt>Delivering to</dt>
+            <dd>
               {a.fullName}
               <br />
               {a.line1}
               {a.line2 && `, ${a.line2}`}
               <br />
               {a.city}, {states.find((s) => s.code === a.stateCode)?.name ?? a.stateCode} {a.pincode}
-              <br />
-              {a.phone}
-            </p>
-            {order.buyerGstin && <p className="small">GSTIN {order.buyerGstin}</p>}
-          </div>
-          {guest && (
+            </dd>
+            <dt>Phone</dt>
+            <dd>{a.phone}</dd>
+            <dt>Email</dt>
+            <dd>{order.email}</dd>
+            {order.buyerGstin && (
+              <>
+                <dt>GSTIN</dt>
+                <dd>{order.buyerGstin}</dd>
+              </>
+            )}
+          </dl>
+        </section>
+
+        {cancellable ? (
+          <CancelOrder number={order.number} token={guest?.token} />
+        ) : (
+          order.status !== "Cancelled" &&
+          order.status !== "Delivered" && (
             <p className="small muted">
-              Bookmark <a className="inline" href={`${basePath}?token=${encodeURIComponent(guest.token)}`}>this page</a>. Without an account, this link is the only way back to
-              your order.
+              Need to cancel? This order is already {held > 0 ? "paid" : order.status.toLowerCase()}, so write to{" "}
+              <a href={`mailto:${email}`}>{email}</a> and we will sort it out.
             </p>
+          )
+        )}
+
+        <div className="receipt-actions">
+          {!guest && (
+            <Link className="btn ghost" href="/account">
+              View in account
+            </Link>
           )}
-        </aside>
+          <Link className="btn" href="/products">
+            Continue shopping
+          </Link>
+        </div>
+        {guest && (
+          <aside>
+            <p className="small muted">
+              Bookmark <a className="inline" href={`${basePath}?token=${encodeURIComponent(guest.token)}`}>this page</a>. Without an account, this link is the only way back
+              to your order.
+            </p>
+          </aside>
+        )}
+        <nav className="receipt-help" aria-label="Help">
+          {AFTER_ORDER_HELP.map((h) => (
+            <Link key={h.slug} href={`/help/${h.slug}`}>
+              {h.title}
+            </Link>
+          ))}
+        </nav>
       </div>
     </PageEnter>
   );
