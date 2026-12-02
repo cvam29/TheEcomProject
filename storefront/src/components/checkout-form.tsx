@@ -79,7 +79,12 @@ export function CheckoutForm({
         <button type="submit" name="intent" value="place" className="default-submit" tabIndex={-1} aria-hidden="true" />
         <div className="stack">
           <div className="panel stack">
-            <h2>Contact</h2>
+            <div className="spread">
+              <h2>Contact</h2>
+              <span className="mono muted" aria-hidden="true">
+                01
+              </span>
+            </div>
             {customer ? (
               <>
                 <p>{customer.email}</p>
@@ -102,7 +107,12 @@ export function CheckoutForm({
           </div>
 
           <div className="panel stack">
-            <h2>Delivery address</h2>
+            <div className="spread">
+              <h2>Delivery address</h2>
+              <span className="mono muted" aria-hidden="true">
+                02
+              </span>
+            </div>
             {saved.length > 0 ? (
               <>
                 {saved.map((a) => (
@@ -112,7 +122,7 @@ export function CheckoutForm({
                       <b>{a.label || "Address"}</b>
                       {a.isDefault && " (default)"}
                       <br />
-                      <span className="small">{a.text}</span>
+                      <span className="small muted">{a.text}</span>
                     </span>
                   </label>
                 ))}
@@ -134,7 +144,12 @@ export function CheckoutForm({
           </div>
 
           <div className="panel stack" role="radiogroup" aria-labelledby="pay-h">
-            <h2 id="pay-h">Payment</h2>
+            <div className="spread">
+              <h2 id="pay-h">Payment</h2>
+              <span className="mono muted" aria-hidden="true">
+                03
+              </span>
+            </div>
             {methods.map((m) => (
               <label key={m.value} className="pick">
                 <input type="radio" name="paymentMethod" value={m.value} defaultChecked={m.value === method} />

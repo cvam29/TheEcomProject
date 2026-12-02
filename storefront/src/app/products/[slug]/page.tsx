@@ -2,6 +2,7 @@ import { Fragment, type CSSProperties } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, unstable_rethrow } from "next/navigation";
+import { ArrowLeft, Banknote, FileCheck2, Truck } from "lucide-react";
 import { AddedNotice } from "@/components/added-notice";
 import { CartForm } from "@/components/cart-form";
 import { Failure } from "@/components/failure";
@@ -96,9 +97,12 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
 
   return (
     <>
-      <PageEnter className="wrap stack">
+      <PageEnter className="wrap stack wide">
         <p className="small">
-          <Link href={categoryHref(product.category.slug)}>{product.category.name}</Link>
+          <Link className="crumb" href={categoryHref(product.category.slug)}>
+            <ArrowLeft className="ico" aria-hidden="true" />
+            {product.category.name}
+          </Link>
         </p>
 
         <div className="pdp">
@@ -124,14 +128,12 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
               )}
             </div>
             {variant && (
-              <>
-                <p style={{ fontSize: "1.5rem" }}>
+              <div className="stack tight">
+                <p style={{ fontSize: "1.625rem" }}>
                   <Price price={variant.price} compareAtPrice={variant.compareAtPrice} count />
                 </p>
-                <p className="small muted" style={{ marginTop: -12 }}>
-                  Price includes GST
-                </p>
-              </>
+                <p className="small muted">Price includes GST</p>
+              </div>
             )}
             {variant &&
               picker.map(({ name, values }) => (
@@ -180,14 +182,27 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
               )}
             </CartForm>
             <ul className="terms">
-              <li>{deliveryTerms(settings)}</li>
-              {settings.paymentMethods.includes("COD") && <li>Cash on delivery available</li>}
-              {settings.gstin && <li>GST invoice with every order</li>}
+              <li>
+                <Truck className="ico" aria-hidden="true" />
+                <span>{deliveryTerms(settings)}</span>
+              </li>
+              {settings.paymentMethods.includes("COD") && (
+                <li>
+                  <Banknote className="ico" aria-hidden="true" />
+                  <span>Cash on delivery available</span>
+                </li>
+              )}
+              {settings.gstin && (
+                <li>
+                  <FileCheck2 className="ico" aria-hidden="true" />
+                  <span>GST invoice with every order</span>
+                </li>
+              )}
             </ul>
           </div>
         </div>
 
-        <section className="pdp">
+        <section className="pdp" style={{ paddingTop: 24, borderTop: "1px solid var(--line)" }}>
           <div className="stack">
             <h2>About this product</h2>
             {/* The API sanitises descriptions when they are saved (DescriptionSanitizer). */}
@@ -197,8 +212,10 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
         </section>
 
         {more.length > 0 && (
-          <section className="stack" aria-labelledby="more">
-            <h2 id="more">More in {product.category.name}</h2>
+          <section className="stack wide" aria-labelledby="more">
+            <div className="section-head">
+              <h2 id="more">More in {product.category.name}</h2>
+            </div>
             <div className="grid four">
               {more.map((p) => (
                 <ProductCard key={p.id} item={p} />

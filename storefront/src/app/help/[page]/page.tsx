@@ -27,9 +27,13 @@ export default async function HelpPage({ params }: PageProps<"/help/[page]">) {
     throw e;
   });
   return (
-    <PageEnter className="wrap stack">
-      <h1 className="page-t">{help.title}</h1>
-      <div className="prose" dangerouslySetInnerHTML={{ __html: markdown(body) }} />
+    <PageEnter className="wrap">
+      <div className="stack wide" style={{ maxWidth: 760 }}>
+        <h1 className="page-t">{help.title}</h1>
+        <div className="panel">
+          <div className="prose" dangerouslySetInnerHTML={{ __html: markdown(body) }} />
+        </div>
+      </div>
     </PageEnter>
   );
 }

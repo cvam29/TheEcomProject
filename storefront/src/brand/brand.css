@@ -4,9 +4,9 @@
  * After editing, run `pnpm --dir storefront check:brand` (WCAG contrast check).
  */
 :root {
-  --chalk: #eef0eb; /* page background */
+  --chalk: #f3f2ed; /* warm archival paper background */
   --paper: #ffffff; /* surfaces: header, panels, cards, label panel */
-  --ink: #161c52; /* text, rules, buttons, footer background */
-  --muted: #565b7c; /* secondary text */
+  --ink: #14194a; /* text, rules, buttons, footer background */
+  --muted: #505575; /* secondary text */
   --haldi: #f5b700; /* the saving tag, the cart count and the focus ring; nothing else */
 }

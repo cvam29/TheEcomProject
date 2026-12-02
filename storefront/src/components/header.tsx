@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Menu } from "lucide-react";
 import type { Category } from "@/lib/catalog";
 import { inr } from "@/lib/money";
 import { store } from "@/content/store";
@@ -7,9 +8,8 @@ import { CountTo } from "./motion/count-to";
 export const categoryHref = (slug: string) => `/products?category=${encodeURIComponent(slug)}`;
 
 /**
- * The strip, the wordmark, the category nav (a native <details> Menu on a phone), search (a GET form), Sign in (or
- * Account, once signed in) and Cart with the number of items in the cart (counting to a new value). Words, not icons.
- * Everything works without JavaScript.
+ * The announcement strip, wordmark, category nav (a native <details> Menu on a phone), unified search (a GET form),
+ * Sign in / Account, and Cart pill with live count. Everything works without JavaScript.
  */
 export function Header({
   name,
@@ -31,13 +31,19 @@ export function Header({
       {/* Same condition as the home page's delivery fact: with flat shipping 0 delivery is always free. */}
       {flatShipping > 0 && freeShippingOver > 0 && (
         <div className="strip">
-          <div className="wrap">Free delivery on orders over {inr(freeShippingOver)}</div>
+          <div className="wrap">
+            <span className="strip-dot" aria-hidden="true" />
+            <span>Free delivery on orders over {inr(freeShippingOver)}</span>
+          </div>
         </div>
       )}
       <div className="top">
         <div className="wrap">
           <details className="menu">
-            <summary>Menu</summary>
+            <summary>
+              <Menu className="ico" aria-hidden="true" />
+              Menu
+            </summary>
             <nav aria-label="Categories">
               <Link href="/products">{store.words.all}</Link>
               {categories.map((c) => [
@@ -69,7 +75,7 @@ export function Header({
           <Link className="t" href={signedIn ? "/account" : "/login"}>
             {signedIn ? "Account" : "Sign in"}
           </Link>
-          <Link className="t" href="/cart">
+          <Link className="t cart-link" href="/cart">
             Cart
             <span className="count" aria-label={count === 1 ? "1 item" : `${count} items`}>
               <CountTo value={count} />

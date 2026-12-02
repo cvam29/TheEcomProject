@@ -16,17 +16,24 @@ export default async function ForgotPage({ searchParams }: PageProps<"/account/f
         {sent === "1" ? (
           <>
             <h1 className="page-t">Check your email</h1>
-            <p>If that address has an account, a reset link is on its way</p>
-            {/* The API only sends reset links to confirmed addresses, and signing up doesn't ask for one. Shown for every
-                address, so the page still doesn't say which have an account. */}
-            <h2>No email?</h2>
-            <p>If you never confirmed your address, we can&apos;t send a reset link yet. Get a confirmation link first. Once your address is confirmed, ask for a reset link again and it will arrive</p>
-            <EmailForm action={resendAction} submit="Send a confirmation link" pendingLabel="Sending…" />
+            <div className="panel stack">
+              <p>If that address has an account, a reset link is on its way</p>
+              {/* The API only sends reset links to confirmed addresses, and signing up doesn't ask for one. Shown for every
+                  address, so the page still doesn't say which have an account. */}
+              <h2>No email?</h2>
+              <p className="muted">
+                If you never confirmed your address, we can&apos;t send a reset link yet. Get a confirmation link first. Once your address is confirmed, ask for a reset link
+                again and it will arrive
+              </p>
+              <EmailForm action={resendAction} submit="Send a confirmation link" pendingLabel="Sending…" />
+            </div>
           </>
         ) : (
           <>
             <h1 className="page-t">Forgot your password?</h1>
-            <EmailForm action={forgotAction} submit="Email me a reset link" pendingLabel="Sending…" />
+            <div className="panel stack">
+              <EmailForm action={forgotAction} submit="Email me a reset link" pendingLabel="Sending…" />
+            </div>
           </>
         )}
         <p>

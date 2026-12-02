@@ -10,7 +10,7 @@ export function Footer({ name, gstin, categories, collections }: { name: string;
       <div className="wrap cols">
         <div className="stack tight">
           <span className="logo">{name}</span>
-          <p>
+          <p className="legal-copy">
             {store.legal.name}
             <br />
             {store.legal.address}
@@ -20,30 +20,38 @@ export function Footer({ name, gstin, categories, collections }: { name: string;
                 GSTIN {gstin}
               </>
             )}
-            <br />
-            {store.legal.licence}
+            {store.legal.licence && (
+              <>
+                <br />
+                {store.legal.licence}
+              </>
+            )}
           </p>
         </div>
-        <div>
+        <div className="stack tight">
           <b>Shop</b>
-          {categories.map((c) => (
-            <Link key={c.slug} href={categoryHref(c.slug)}>
-              {c.name}
-            </Link>
-          ))}
-          {collections.map((c) => (
-            <Link key={c.slug} href={`/products?collection=${encodeURIComponent(c.slug)}`}>
-              {c.name}
-            </Link>
-          ))}
+          <div>
+            {categories.map((c) => (
+              <Link key={c.slug} href={categoryHref(c.slug)}>
+                {c.name}
+              </Link>
+            ))}
+            {collections.map((c) => (
+              <Link key={c.slug} href={`/products?collection=${encodeURIComponent(c.slug)}`}>
+                {c.name}
+              </Link>
+            ))}
+          </div>
         </div>
-        <div>
+        <div className="stack tight">
           <b>Help</b>
-          {store.help.map((h) => (
-            <Link key={h.slug} href={`/help/${h.slug}`}>
-              {h.title}
-            </Link>
-          ))}
+          <div>
+            {store.help.map((h) => (
+              <Link key={h.slug} href={`/help/${h.slug}`}>
+                {h.title}
+              </Link>
+            ))}
+          </div>
         </div>
       </div>
     </footer>

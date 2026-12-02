@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
+import { ArrowRight, ArrowUpRight, FileCheck2, Truck, Wallet } from "lucide-react";
 import { Failure } from "@/components/failure";
 import { categoryHref } from "@/components/header";
 import { LabelPanel } from "@/components/label-panel";
@@ -35,24 +36,30 @@ function Facts({ settings }: { settings: Settings }) {
       ? [`Delivery ${inr(settings.flatShipping)}`, settings.freeShippingOver > 0 ? `Free on orders over ${inr(settings.freeShippingOver)}` : "On every order"]
       : ["Free delivery", "On every order"];
   return (
-    <section className="promise">
+    <section className="promise" aria-label="Store commitments">
       <p>
+        <span className="promise-ico" aria-hidden="true">
+          <Truck className="ico" />
+        </span>
         <b>{delivery[0]}</b>
-        <br />
-        {delivery[1]}
+        <span className="muted small">{delivery[1]}</span>
       </p>
       {pay.length > 0 && (
         <p>
+          <span className="promise-ico" aria-hidden="true">
+            <Wallet className="ico" />
+          </span>
           <b>Pay your way</b>
-          <br />
-          {orList(pay).replace(/^./, (c) => c.toUpperCase())}
+          <span className="muted small">{orList(pay).replace(/^./, (c) => c.toUpperCase())}</span>
         </p>
       )}
       {settings.gstin && (
         <p>
+          <span className="promise-ico" aria-hidden="true">
+            <FileCheck2 className="ico" />
+          </span>
           <b>GST invoice with every order</b>
-          <br />
-          Add your GSTIN at checkout for a business purchase
+          <span className="muted small">Add your GSTIN at checkout for a business purchase</span>
         </p>
       )}
     </section>
@@ -75,12 +82,14 @@ export default async function Home() {
   return (
     <PageEnter className="wrap">
       <section className="hero">
-        <div className="stack">
+        <div className="stack hero-copy">
+          <span className="kicker">{collection ? collection.name : store.words.all}</span>
           <h1>{store.hero.title}</h1>
           <p className="lead">{store.hero.lead}</p>
           <p className="row">
             <Link className="btn" href="/products">
               {store.words.shopAll}
+              <ArrowRight className="ico" aria-hidden="true" />
             </Link>
             {collection && (
               <Link className="btn ghost" href={listHref}>
@@ -105,12 +114,20 @@ export default async function Home() {
       </section>
 
       {shopBy && (
-        <section className="stack" aria-labelledby="shop-by">
-          <h2 id="shop-by">{store.shopBy.title}</h2>
+        <section className="stack wide" aria-labelledby="shop-by">
+          <div className="section-head">
+            <h2 id="shop-by">{store.shopBy.title}</h2>
+          </div>
           <div className="goals">
-            {shopBy.options.map((o) => (
+            {shopBy.options.map((o, i) => (
               <Link key={o} href={`/products?${new URLSearchParams({ [shopBy.key]: o })}`}>
-                {o}
+                <span className="goal-meta">
+                  <span className="goal-idx" aria-hidden="true">
+                    {String(i + 1).padStart(2, "0")}
+                  </span>
+                  <span>{o}</span>
+                </span>
+                <ArrowUpRight className="ico goal-arrow" aria-hidden="true" />
               </Link>
             ))}
           </div>
@@ -118,10 +135,13 @@ export default async function Home() {
       )}
 
       {items.length > 0 && (
-        <section className="stack" aria-labelledby="picks">
-          <div className="spread">
+        <section className="stack wide" aria-labelledby="picks">
+          <div className="section-head">
             <h2 id="picks">{collection ? collection.name : "New in"}</h2>
-            <Link href={listHref}>See all</Link>
+            <Link className="see-all" href={listHref}>
+              See all
+              <ArrowRight className="ico" aria-hidden="true" />
+            </Link>
           </div>
           <div className="grid four">
             {items.map((p) => (
@@ -132,19 +152,30 @@ export default async function Home() {
       )}
 
       {categories.length > 0 && (
-        <section className="stack" aria-labelledby="categories">
-          <h2 id="categories">Categories</h2>
+        <section className="stack wide" aria-labelledby="categories">
+          <div className="section-head">
+            <h2 id="categories">Categories</h2>
+          </div>
           <div className="cats">
             {categories.map((c) => (
               <div key={c.slug}>
                 <h3>
-                  <Link href={categoryHref(c.slug)}>{c.name}</Link>
-                </h3>
-                {c.children.map((k) => (
-                  <Link key={k.slug} href={categoryHref(k.slug)}>
-                    {k.name}
+                  <Link href={categoryHref(c.slug)}>
+                    <span>{c.name}</span>
+                    <ArrowUpRight className="ico muted" aria-hidden="true" />
                   </Link>
-                ))}
+                </h3>
+                {c.children.length > 0 ? (
+                  <div className="cat-links">
+                    {c.children.map((k) => (
+                      <Link key={k.slug} href={categoryHref(k.slug)}>
+                        {k.name}
+                      </Link>
+                    ))}
+                  </div>
+                ) : (
+                  <span className="small muted">Explore {c.name.toLowerCase()}</span>
+                )}
               </div>
             ))}
           </div>

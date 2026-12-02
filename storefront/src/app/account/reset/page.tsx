@@ -20,17 +20,21 @@ export default async function ResetPage({ searchParams }: PageProps<"/account/re
           <>
             <h1 className="page-t">Choose a new password</h1>
             <p className="muted">For {email}</p>
-            <ResetForm action={resetAction} email={email} code={code} />
+            <div className="panel stack">
+              <ResetForm action={resetAction} email={email} code={code} />
+            </div>
           </>
         ) : (
           <>
             <h1 className="page-t">That link didn&apos;t work</h1>
-            <p>Part of it is missing. Open the link in the email again, or ask for a new one</p>
-            <p>
-              <Link className="btn" href="/account/forgot">
-                Get a new link
-              </Link>
-            </p>
+            <div className="panel stack">
+              <p>Part of it is missing. Open the link in the email again, or ask for a new one</p>
+              <p>
+                <Link className="btn" href="/account/forgot">
+                  Get a new link
+                </Link>
+              </p>
+            </div>
           </>
         )}
       </div>

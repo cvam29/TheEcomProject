@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
+import { ArrowRight } from "lucide-react";
 import { Bill } from "@/components/bill";
 import { CartForm } from "@/components/cart-form";
 import { Failure } from "@/components/failure";
@@ -55,7 +56,7 @@ export default async function CartPage({ searchParams }: PageProps<"/cart">) {
 
   if (!cart || cart.lines.length === 0)
     return (
-      <PageEnter className="wrap stack">
+      <PageEnter className="wrap stack wide">
         <h1 className="page-t">Your cart</h1>
         {reset}
         <Notice>
@@ -72,10 +73,16 @@ export default async function CartPage({ searchParams }: PageProps<"/cart">) {
   const after = cart.subtotal - cart.discountTotal;
   // No nudge when delivery is always free (flat shipping 0), as the header strip.
   const progress = settings.flatShipping > 0 ? freeDeliveryProgress(after, settings.freeShippingOver) : null;
+  const itemCount = cart.lines.reduce((n, l) => n + l.qty, 0);
 
   return (
-    <PageEnter className="wrap stack">
-      <h1 className="page-t">Your cart</h1>
+    <PageEnter className="wrap stack wide">
+      <div className="spread">
+        <h1 className="page-t">Your cart</h1>
+        <span className="muted small">
+          {itemCount} {itemCount === 1 ? "item" : "items"}
+        </span>
+      </div>
       {reset}
       <div className="two">
         <div className="panel">
@@ -125,6 +132,7 @@ export default async function CartPage({ searchParams }: PageProps<"/cart">) {
         </div>
 
         <aside className="panel stack">
+          <h2>Summary</h2>
           {applied ? (
             <div className="stack tight">
               <span className="lbl">Discount code</span>
@@ -191,7 +199,7 @@ export default async function CartPage({ searchParams }: PageProps<"/cart">) {
           />
 
           {progress && (
-            <div className="stack tight">
+            <div className="stack tight" style={{ paddingTop: 4 }}>
               <p className="small">
                 {progress.remaining > 0 ? `${inr(progress.remaining)} more for free delivery` : <span className="dot">You get free delivery</span>}
               </p>
@@ -214,6 +222,7 @@ export default async function CartPage({ searchParams }: PageProps<"/cart">) {
           ) : (
             <Link className="btn block" href="/checkout">
               Check out
+              <ArrowRight className="ico" aria-hidden="true" />
             </Link>
           )}
         </aside>
