@@ -156,3 +156,23 @@ export const getProduct = cached("product", async (c, slug: string) => {
   const p = ok<Product>(res);
   return { ...p, variants: p.variants.map((v) => ({ ...v, price: Number(v.price), compareAtPrice: v.compareAtPrice === null ? null : Number(v.compareAtPrice) })) };
 });
+
+export type Review = { id: string; name: string; rating: number; body: string | null; createdAt: string };
+export type ProductReviews = { average: number; count: number; items: Review[] };
+
+/**
+ * The product's newest visible reviews, or null when there is no active product with this slug. Not cached, so a
+ * buyer sees their review as soon as they post it.
+ * shortcut: first page only (20); add paging when a product gets more reviews than that.
+ */
+export async function getReviews(slug: string): Promise<ProductReviews | null> {
+  if (!isSlug(slug)) return null;
+  const res = await api(await clientIp()).GET("/store/products/{slug}/reviews", { params: { path: { slug } } });
+  if (res.response.status === 404) return null;
+  const r = ok<components["schemas"]["ProductReviews"]>(res);
+  return {
+    average: Number(r.average),
+    count: Number(r.count),
+    items: r.reviews.items.map((i) => ({ id: i.id, name: i.name, rating: Number(i.rating), body: i.body ?? null, createdAt: i.createdAt })),
+  };
+}

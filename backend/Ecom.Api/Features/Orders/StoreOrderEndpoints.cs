@@ -10,6 +10,7 @@ using Ecom.Api.Data;
 using Ecom.Api.Features.Customers;
 using Ecom.Api.Features.Emails;
 using Ecom.Api.Features.Invoices;
+using Ecom.Api.Features.Reviews;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -32,7 +33,7 @@ public record OrderDetail(string Number, DateTimeOffset CreatedAt, string Email,
     List<OrderLineDto> Lines, decimal Subtotal, string? DiscountCode, decimal DiscountTotal, decimal ShippingTotal, decimal Total,
     decimal AmountPaid, decimal AmountRefunded, decimal ReturnedTotal, decimal BalanceDue,
     ShippingAddress ShippingAddress, string? BuyerGstin, string PlaceOfSupply, OrderTaxDto Tax, string? UpiLink = null,
-    InvoiceRef? Invoice = null);
+    InvoiceRef? Invoice = null, List<Guid>? ReviewedVariantIds = null);
 public record OrderSummary(string Number, DateTimeOffset CreatedAt, OrderStatus Status, PaymentStatus PaymentStatus, decimal Total, decimal BalanceDue, int ItemCount);
 
 /// <summary>Storefront checkout (spec §7.2 "Pricing", "Guest checkout", §7.7): quote, place order, guest lookup and the customer's own orders.</summary>
@@ -58,7 +59,11 @@ public static partial class StoreOrderEndpoints
         {
             var o = await db.Orders.AsNoTracking().Include(x => x.Lines).FirstOrDefaultAsync(x => x.Number == number);
             return o is not null && TokenMatches(o.AccessToken, token)
-                ? Results.Ok(Detail(o) with { UpiLink = UpiLink.Of(o, store.Value), Invoice = await InvoiceEndpoints.RefAsync(db, o.Id) })
+                ? Results.Ok(Detail(o) with
+                {
+                    UpiLink = UpiLink.Of(o, store.Value), Invoice = await InvoiceEndpoints.RefAsync(db, o.Id),
+                    ReviewedVariantIds = await ReviewEndpoints.ReviewedAsync(db, o),
+                })
                 : Results.NotFound();
         });
 
@@ -88,7 +93,11 @@ public static partial class StoreOrderEndpoints
             var uid = user.UserId();
             var o = await db.Orders.AsNoTracking().Include(x => x.Lines).FirstOrDefaultAsync(x => x.Number == number && x.UserId == uid);
             return o is null ? Results.NotFound()
-                : Results.Ok(Detail(o) with { UpiLink = UpiLink.Of(o, store.Value), Invoice = await InvoiceEndpoints.RefAsync(db, o.Id) });
+                : Results.Ok(Detail(o) with
+                {
+                    UpiLink = UpiLink.Of(o, store.Value), Invoice = await InvoiceEndpoints.RefAsync(db, o.Id),
+                    ReviewedVariantIds = await ReviewEndpoints.ReviewedAsync(db, o),
+                });
         });
         me.MapPost("/orders/{number}/cancel", async (string number, ClaimsPrincipal user, AppDbContext db, IOptions<StoreOptions> store, Emails.Emails emails) =>
         {

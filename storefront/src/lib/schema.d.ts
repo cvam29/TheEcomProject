@@ -331,6 +331,89 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/store/orders/{number}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: {
+                    token?: string;
+                };
+                header?: never;
+                path: {
+                    number: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ReviewRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ReviewItem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/store/products/{slug}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    page?: number | string;
+                    pageSize?: number | string;
+                };
+                header?: never;
+                path: {
+                    slug: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProductReviews"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/store/categories": {
         parameters: {
             query?: never;
@@ -3521,6 +3604,114 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    page?: number | string;
+                    pageSize?: number | string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PagedOfAdminReviewItem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/reviews/{id}/hide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/reviews/{id}/unhide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/customers": {
         parameters: {
             query?: never;
@@ -3852,6 +4043,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/store/me/orders/{number}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    number: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ReviewRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ReviewItem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3929,6 +4161,7 @@ export interface components {
             tax?: components["schemas"]["OrderTaxDto"];
             upiLink?: null | string;
             invoice?: null | components["schemas"]["InvoiceRef"];
+            reviewedVariantIds?: null | string[];
         };
         AdminOrderItem: {
             /** Format: uuid */
@@ -3948,6 +4181,19 @@ export interface components {
             /** Format: int32 */
             itemCount: number | string;
             isGuest: boolean;
+        };
+        AdminReviewItem: {
+            /** Format: uuid */
+            id: string;
+            productName: string;
+            productSlug: string;
+            name: string;
+            /** Format: int32 */
+            rating: number | string;
+            body: null | string;
+            hidden: boolean;
+            /** Format: date-time */
+            createdAt: string;
         };
         AttributeDto: {
             /** Format: uuid */
@@ -4511,6 +4757,15 @@ export interface components {
             /** Format: int32 */
             pageSize: number | string;
         };
+        PagedOfAdminReviewItem: {
+            items: components["schemas"]["AdminReviewItem"][];
+            /** Format: int32 */
+            total: number | string;
+            /** Format: int32 */
+            page: number | string;
+            /** Format: int32 */
+            pageSize: number | string;
+        };
         PagedOfCustomerItem: {
             items: components["schemas"]["CustomerItem"][];
             /** Format: int32 */
@@ -4531,6 +4786,15 @@ export interface components {
         };
         PagedOfProductListItem: {
             items: components["schemas"]["ProductListItem"][];
+            /** Format: int32 */
+            total: number | string;
+            /** Format: int32 */
+            page: number | string;
+            /** Format: int32 */
+            pageSize: number | string;
+        };
+        PagedOfReviewItem: {
+            items: components["schemas"]["ReviewItem"][];
             /** Format: int32 */
             total: number | string;
             /** Format: int32 */
@@ -4652,6 +4916,13 @@ export interface components {
             variants: null | components["schemas"]["VariantRequest"][];
             collectionIds?: null | string[];
         };
+        ProductReviews: {
+            /** Format: double */
+            average: number | string;
+            /** Format: int32 */
+            count: number | string;
+            reviews: components["schemas"]["PagedOfReviewItem"];
+        };
         /** @enum {unknown} */
         ProductStatus: "Draft" | "Active" | "Archived";
         QuoteLine: {
@@ -4701,6 +4972,23 @@ export interface components {
             email: string;
             resetCode: string;
             newPassword: string;
+        };
+        ReviewItem: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: int32 */
+            rating: number | string;
+            body: null | string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ReviewRequest: {
+            /** Format: uuid */
+            variantId: null | string;
+            /** Format: int32 */
+            rating: null | number | string;
+            body: null | string;
         };
         RoleDto: {
             /** Format: uuid */

@@ -17,7 +17,8 @@ import { ProductImage } from "@/components/product-image";
 import { QtyLinks } from "@/components/qty-stepper";
 import { SubmitButton } from "@/components/submit-button";
 import { failureView } from "@/lib/api";
-import { getProduct, getProducts, getSettings, type Settings } from "@/lib/catalog";
+import { getProduct, getProducts, getReviews, getSettings, type Settings } from "@/lib/catalog";
+import { shortDate } from "@/lib/orders";
 import { inr } from "@/lib/money";
 import { optionGroups, resolveVariant, type Variant } from "@/lib/variants";
 import { markFor, store, tintFor } from "@/content/store";
@@ -32,6 +33,14 @@ const AVAILABILITY: Record<string, [string, string]> = {
 /** The variant whose options are exactly these. */
 const exact = (variants: Variant[], options: Record<string, string>) =>
   variants.find((v) => Object.entries(v.options).every(([k, value]) => options[k] === value));
+
+/** Stars out of five, read out as `label`. */
+const Stars = ({ rating, label }: { rating: number; label: string }) => (
+  <span className="stars" role="img" aria-label={label}>
+    {"★".repeat(Math.round(rating))}
+    <span className="off">{"★".repeat(5 - Math.round(rating))}</span>
+  </span>
+);
 
 /** The delivery line, with the home page's rules for no shipping charge and no free-delivery threshold. */
 const deliveryTerms = ({ flatShipping, freeShippingOver }: Settings) =>
@@ -59,14 +68,15 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
   const [{ slug }, sp] = await Promise.all([params, searchParams]);
   let data;
   try {
-    const [product, settings] = await Promise.all([getProduct(slug), getSettings()]);
+    // Reviews are extra: the product still shows when they can't be read.
+    const [product, settings, reviews] = await Promise.all([getProduct(slug), getSettings(), getReviews(slug).catch(() => null)]);
     const inCategory = product ? (await getProducts({ category: product.category.slug, attrs: {} })).items : [];
-    data = { product, settings, more: inCategory.filter((p) => p.slug !== slug).slice(0, 4) };
+    data = { product, settings, reviews, more: inCategory.filter((p) => p.slug !== slug).slice(0, 4) };
   } catch (e) {
     unstable_rethrow(e);
     return <Failure view={failureView(e)} retry={`/products/${encodeURIComponent(slug)}`} />;
   }
-  const { product, settings, more } = data;
+  const { product, settings, reviews, more } = data;
   if (!product) notFound();
 
   const { variants } = product;
@@ -112,6 +122,13 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
           <div className="stack">
             <div className="stack tight">
               <h1 className="page-t">{product.name}</h1>
+              {reviews && reviews.count > 0 && (
+                <p className="small">
+                  <a className="inline" href="#reviews">
+                    <Stars rating={reviews.average} label={`Average rating ${reviews.average} out of 5`} /> {reviews.average} ({reviews.count})
+                  </a>
+                </p>
+              )}
               {byline.length > 0 && (
                 <p className="muted">
                   {byline.map((a, i) => {
@@ -210,6 +227,27 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
           </div>
           <LabelPanel attributes={product.attributes} foot={store.product.labelFoot} />
         </section>
+
+        {reviews && (
+          <section className="stack" aria-labelledby="reviews" style={{ paddingTop: 24, borderTop: "1px solid var(--line)" }}>
+            <h2 id="reviews">Reviews</h2>
+            {reviews.count === 0 ? (
+              <p className="muted">No reviews yet. Buyers can rate this product from their order page once it is delivered.</p>
+            ) : (
+              <ul className="reviews">
+                {reviews.items.map((r) => (
+                  <li key={r.id} className="stack tight">
+                    <Stars rating={r.rating} label={`Rated ${r.rating} out of 5`} />
+                    <p className="small muted">
+                      {r.name}, {shortDate(r.createdAt)}
+                    </p>
+                    {r.body && <p>{r.body}</p>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
 
         {more.length > 0 && (
           <section className="stack wide" aria-labelledby="more">

@@ -5,7 +5,7 @@ import { expect, type Page } from "@playwright/test";
 export const ROOT = resolve(__dirname, "../..");
 export const COMPOSE = ["compose", "-p", "ecom-e2e", "-f", "docker-compose.yml", "-f", "docker-compose.e2e.yml"];
 export const API_URL = process.env.API_URL!;
-const API_KEY = process.env.API_KEY!;
+export const API_KEY = process.env.API_KEY!;
 
 export const uniq = (prefix: string) => `${prefix}-${Date.now()}-${Math.floor(Math.random() * 1e4)}`;
 
