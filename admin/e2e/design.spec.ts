@@ -107,6 +107,7 @@ test("nav_groups_render_with_icons", async ({ page }) => {
     "Products",
     "Categories",
     "Collections",
+    "Reviews",
     "Product types",
     "Orders",
     "Customers",

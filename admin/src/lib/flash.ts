@@ -34,6 +34,8 @@ const MESSAGES = {
   "customer-blocked": "Customer blocked.",
   "customer-unblocked": "Customer unblocked.",
   "template-saved": "Email template saved.",
+  "review-hidden": "Review hidden. It no longer shows on the product page.",
+  "review-shown": "Review shown on the product page again.",
 };
 
 export type Flash = keyof typeof MESSAGES;

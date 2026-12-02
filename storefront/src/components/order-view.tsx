@@ -11,6 +11,7 @@ import { DropParam } from "./drop-param";
 import { PageEnter } from "./motion/page-enter";
 import { Notice } from "./notice";
 import { ProductImage } from "./product-image";
+import { ReviewForm } from "./review-form";
 import { Steps } from "./steps";
 
 export type MiniLine = { key: string; name: string; variantName: string; qty: number; total: number; image: string | null; options: Record<string, string> };
@@ -122,6 +123,11 @@ export async function OrderView({ order, basePath, guest, placed = false }: { or
   const a = order.shippingAddress;
   const email = store.legal.email;
   const items = order.lines.reduce((n, l) => n + l.quantity, 0);
+  // One review per product, so two sizes of one product share a single "Rate" box. Names aren't unique, slugs are;
+  // lines from before SF0 have no slug and keep a box each.
+  const reviewed = new Set(order.reviewedVariantIds ?? []);
+  const product = (l: Order["lines"][number]) => l.productSlug || l.variantId;
+  const toRate = order.lines.filter((l, i) => order.lines.findIndex((m) => product(m) === product(l)) === i);
 
   return (
     <PageEnter className="wrap">
@@ -194,6 +200,21 @@ export async function OrderView({ order, basePath, guest, placed = false }: { or
             )}
           </div>
         </section>
+
+        {order.status === "Delivered" && (
+          <section className="stack tight" aria-labelledby="rate">
+            <h2 id="rate">Rate your items</h2>
+            {toRate.map((l) =>
+              reviewed.has(l.variantId) ? (
+                <p key={l.variantId} className="panel dot">
+                  <b>{l.productName}</b>: You reviewed this. Thank you.
+                </p>
+              ) : (
+                <ReviewForm key={l.variantId} number={order.number} token={guest?.token} variantId={l.variantId} productName={l.productName} />
+              ),
+            )}
+          </section>
+        )}
 
         {order.invoice && (
           <section className="panel stack tight">
