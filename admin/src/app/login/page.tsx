@@ -8,7 +8,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: s ? `Log in to ${s.name} admin` : "Log in" };
 }
 
-const PAYMENT: Record<string, string> = { COD: "cash on delivery", BankTransfer: "bank transfer" };
+const PAYMENT: Record<string, string> = { COD: "cash on delivery", BankTransfer: "bank transfer", Online: "card" };
 const and = new Intl.ListFormat("en", { type: "conjunction" });
 
 function Panel({ s }: { s: Settings | null }) {
