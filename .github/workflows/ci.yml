@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: API (build, test, image)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      # Testcontainers starts Postgres and Azurite on the runner's Docker.
+      - run: dotnet test backend --configuration Release
+      - name: Build the API image
+        run: docker build backend
+
+  web:
+    name: ${{ matrix.app }} (lint, test, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [admin, storefront]
+    defaults:
+      run:
+        working-directory: ${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: ${{ matrix.app }}/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: ${{ matrix.app }}/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm check:brand
+      - if: matrix.app == 'storefront'
+        run: pnpm test:unit
+      # Every page renders on request, so the build needs no running API; these only satisfy the config.
+      - run: pnpm build
+        env:
+          API_URL: http://localhost:8080
+          API_KEY: ci
+          SITE_URL: http://localhost:3000
