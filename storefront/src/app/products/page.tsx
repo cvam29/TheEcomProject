@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
-import { X } from "lucide-react";
+import { SlidersHorizontal, X } from "lucide-react";
 import { Failure } from "@/components/failure";
 import { FilterForm } from "@/components/filter-form";
 import { categoryHref } from "@/components/header";
@@ -98,7 +98,7 @@ export default async function Products({ searchParams }: PageProps<"/products">)
   const last = first + items.length - 1;
 
   return (
-    <PageEnter className="wrap stack">
+    <PageEnter className="wrap stack wide">
       <div className="stack tight">
         <h1 className="page-t">{titleOf(query, categories, collections)}</h1>
         <p className="muted">
@@ -107,7 +107,10 @@ export default async function Products({ searchParams }: PageProps<"/products">)
       </div>
       <div className="listing">
         <details className="filters">
-          <summary className="btn ghost block">Filter and sort{chips.length > 0 && ` (${chips.length})`}</summary>
+          <summary className="btn ghost block">
+            <SlidersHorizontal className="ico" aria-hidden="true" />
+            Filter and sort{chips.length > 0 && ` (${chips.length})`}
+          </summary>
           <FilterForm>
             {(["category", "collection", "q"] as const).map((key) => query[key] && <input key={key} type="hidden" name={key} value={query[key]} />)}
             <div className="field">
@@ -145,7 +148,7 @@ export default async function Products({ searchParams }: PageProps<"/products">)
                 <input className="input" name="maxPrice" inputMode="numeric" placeholder="Max ₹" aria-label="Maximum price" defaultValue={query.maxPrice ?? ""} />
               </div>
             </fieldset>
-            <button className="btn ghost sm">Apply filters</button>
+            <button className="btn ghost sm block">Apply filters</button>
           </FilterForm>
         </details>
         <div className="stack">
@@ -169,7 +172,7 @@ export default async function Products({ searchParams }: PageProps<"/products">)
                   ))}
                 </div>
               )}
-              <div className="spread">
+              <div className="spread" style={{ paddingTop: 12, borderTop: "1px solid var(--line)" }}>
                 {items.length > 0 && (
                   <p className="small muted">
                     Showing {first} to {last} of {total}
@@ -178,8 +181,16 @@ export default async function Products({ searchParams }: PageProps<"/products">)
                 {/* page > 1 too: a stale ?page past the last one gets a way back to the last page */}
                 {(total > PAGE_SIZE || page > 1) && (
                   <p className="row">
-                    {page > 1 && <Link href={hrefOf({ ...query, page: Math.min(page - 1, Math.ceil(total / PAGE_SIZE)) })}>Previous</Link>}
-                    {last < total && <Link href={hrefOf({ ...query, page: page + 1 })}>Next</Link>}
+                    {page > 1 && (
+                      <Link className="btn ghost sm" href={hrefOf({ ...query, page: Math.min(page - 1, Math.ceil(total / PAGE_SIZE)) })}>
+                        Previous
+                      </Link>
+                    )}
+                    {last < total && (
+                      <Link className="btn ghost sm" href={hrefOf({ ...query, page: page + 1 })}>
+                        Next
+                      </Link>
+                    )}
                   </p>
                 )}
               </div>

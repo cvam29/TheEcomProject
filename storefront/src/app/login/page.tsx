@@ -21,14 +21,18 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         <h1 className="page-t">Sign in</h1>
         {/* After a reset whose automatic sign-in failed (reset/actions.ts). */}
         {reset === "1" && <Notice>Your password is changed. Sign in with it</Notice>}
-        <AuthForm action={signInAction} next={to} submit="Sign in" pendingLabel="Signing in…" />
-        <p>
-          <Link href="/account/forgot">Forgot your password?</Link>
-        </p>
-        <p>
-          New here? <Link href={register}>Create an account</Link>
-        </p>
-        <p className="small muted">Items in your cart stay in it when you sign in</p>
+        <div className="panel stack">
+          <AuthForm action={signInAction} next={to} submit="Sign in" pendingLabel="Signing in…" />
+          <div className="stack tight" style={{ paddingTop: 4, borderTop: "1px solid var(--line)" }}>
+            <p>
+              <Link href="/account/forgot">Forgot your password?</Link>
+            </p>
+            <p>
+              New here? <Link href={register}>Create an account</Link>
+            </p>
+            <p className="small muted">Items in your cart stay in it when you sign in</p>
+          </div>
+        </div>
       </div>
     </PageEnter>
   );

@@ -19,7 +19,7 @@ function Page({ title, children }: { title: string; children: ReactNode }) {
     <PageEnter className="wrap">
       <div className="narrow stack">
         <h1 className="page-t">{title}</h1>
-        {children}
+        <div className="panel stack">{children}</div>
       </div>
     </PageEnter>
   );

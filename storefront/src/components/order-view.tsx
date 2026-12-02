@@ -1,4 +1,4 @@
-import { PackageCheck } from "lucide-react";
+import { FileText, PackageCheck } from "lucide-react";
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import { store, tintFor } from "@/content/store";
@@ -87,7 +87,7 @@ function Payment({ order, files }: { order: Order; files: (name: string) => stri
     return (
       <div className="panel stack tight">
         <h2>Pay {inr(due)} on delivery</h2>
-        <p>Keep the cash ready for the courier</p>
+        <p className="muted">Keep the cash ready for the courier</p>
       </div>
     );
   return (
@@ -130,10 +130,10 @@ export async function OrderView({ order, basePath, guest, placed = false }: { or
           <header className="receipt-hero stack tight">
             <DropParam name="placed" />
             <span className="receipt-icon" aria-hidden="true">
-              <PackageCheck size={36} strokeWidth={1.75} />
+              <PackageCheck size={34} strokeWidth={1.75} />
             </span>
             <h1 className="page-t">{paid ? "Order confirmed!" : "Order placed!"}</h1>
-            <p>
+            <p className="muted">
               Thanks {a.fullName.split(" ")[0]}. We&apos;re getting your order ready.
               <br />
               We sent a confirmation email to {order.email}.
@@ -190,7 +190,7 @@ export async function OrderView({ order, basePath, guest, placed = false }: { or
                 <b>Paid.</b> {inr(order.amountPaid)} received by {paymentName(order.paymentMethod)}.
               </p>
             ) : (
-              <p>{paymentName(order.paymentMethod)}</p>
+              <p className="muted">{paymentName(order.paymentMethod)}</p>
             )}
           </div>
         </section>
@@ -198,11 +198,12 @@ export async function OrderView({ order, basePath, guest, placed = false }: { or
         {order.invoice && (
           <section className="panel stack tight">
             <h2>{order.invoice.kind === "Receipt" ? "Receipt" : "Tax invoice"}</h2>
-            <p>
+            <p className="muted">
               Invoice {order.invoice.number}, dated {shortDate(order.invoice.date)}
             </p>
             <p>
               <a className="btn ghost sm" href={files("invoice.pdf")}>
+                <FileText className="ico" aria-hidden="true" />
                 Download invoice (PDF)
               </a>
             </p>
@@ -228,7 +229,7 @@ export async function OrderView({ order, basePath, guest, placed = false }: { or
             {order.buyerGstin && (
               <>
                 <dt>GSTIN</dt>
-                <dd>{order.buyerGstin}</dd>
+                <dd className="mono">{order.buyerGstin}</dd>
               </>
             )}
           </dl>

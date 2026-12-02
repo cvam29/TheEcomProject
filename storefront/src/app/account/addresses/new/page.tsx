@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import { AddressForm } from "@/components/address-form";
 import { PageEnter } from "@/components/motion/page-enter";
 import { getStates } from "@/lib/catalog";
@@ -14,12 +15,17 @@ export default async function NewAddressPage({ searchParams }: PageProps<"/accou
   const states = await getStates().catch(() => []);
   return (
     <PageEnter className="wrap">
-      <div className="stack" style={{ maxWidth: 560 }}>
+      <div className="stack" style={{ maxWidth: 580, margin: "0 auto" }}>
         <p className="small">
-          <Link href="/account/addresses">Addresses</Link>
+          <Link className="crumb" href="/account/addresses">
+            <ArrowLeft className="ico" aria-hidden="true" />
+            Addresses
+          </Link>
         </p>
         <h1 className="page-t">Add an address</h1>
-        <AddressForm action={saveAddressAction} states={states} values={{}} next={typeof next === "string" && next ? safeNext(next) : undefined} />
+        <div className="panel">
+          <AddressForm action={saveAddressAction} states={states} values={{}} next={typeof next === "string" && next ? safeNext(next) : undefined} />
+        </div>
       </div>
     </PageEnter>
   );

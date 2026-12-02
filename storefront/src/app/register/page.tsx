@@ -17,10 +17,12 @@ export default async function RegisterPage({ searchParams }: PageProps<"/registe
     <PageEnter className="wrap">
       <div className="narrow stack">
         <h1 className="page-t">Create an account</h1>
-        <AuthForm action={registerAction} next={to} submit="Create account" pendingLabel="Creating account…" newPassword />
-        <p>
-          Already have one? <Link href={to ? `/login?next=${encodeURIComponent(to)}` : "/login"}>Sign in</Link>
-        </p>
+        <div className="panel stack">
+          <AuthForm action={registerAction} next={to} submit="Create account" pendingLabel="Creating account…" newPassword />
+          <p style={{ paddingTop: 4, borderTop: "1px solid var(--line)" }}>
+            Already have one? <Link href={to ? `/login?next=${encodeURIComponent(to)}` : "/login"}>Sign in</Link>
+          </p>
+        </div>
       </div>
     </PageEnter>
   );

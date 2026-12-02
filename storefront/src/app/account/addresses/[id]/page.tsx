@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect, unstable_rethrow } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
 import { AddressForm } from "@/components/address-form";
 import { Failure } from "@/components/failure";
 import { PageEnter } from "@/components/motion/page-enter";
@@ -28,17 +29,22 @@ export default async function EditAddressPage({ params }: PageProps<"/account/ad
   if (!a) notFound();
   return (
     <PageEnter className="wrap">
-      <div className="stack" style={{ maxWidth: 560 }}>
+      <div className="stack" style={{ maxWidth: 580, margin: "0 auto" }}>
         <p className="small">
-          <Link href="/account/addresses">Addresses</Link>
+          <Link className="crumb" href="/account/addresses">
+            <ArrowLeft className="ico" aria-hidden="true" />
+            Addresses
+          </Link>
         </p>
         <h1 className="page-t">Edit address</h1>
-        <AddressForm
-          action={saveAddressAction}
-          states={states}
-          id={a.id}
-          values={{ label: a.label, fullName: a.fullName, phone: a.phone, line1: a.line1, line2: a.line2 ?? "", city: a.city, pincode: a.pincode, stateCode: a.stateCode }}
-        />
+        <div className="panel">
+          <AddressForm
+            action={saveAddressAction}
+            states={states}
+            id={a.id}
+            values={{ label: a.label, fullName: a.fullName, phone: a.phone, line1: a.line1, line2: a.line2 ?? "", city: a.city, pincode: a.pincode, stateCode: a.stateCode }}
+          />
+        </div>
       </div>
     </PageEnter>
   );

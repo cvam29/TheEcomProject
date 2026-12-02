@@ -8,7 +8,12 @@ import { Mark } from "./mark";
 export function LabelPanel({ attributes, foot }: { attributes: { key: string; label: string; value: unknown }[]; foot?: string }) {
   return (
     <div className="facts">
-      <h3>Label facts</h3>
+      <div className="facts-head">
+        <h3>Label facts</h3>
+        <span className="mono muted" aria-hidden="true">
+          SPEC
+        </span>
+      </div>
       <div className="bar" />
       <dl>
         {attributes.map((a) => {
