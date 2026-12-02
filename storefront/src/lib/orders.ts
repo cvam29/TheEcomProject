@@ -39,6 +39,8 @@ export type Order = {
   tax: { taxableTotal: number; cgstTotal: number; sgstTotal: number; igstTotal: number } | null;
   upiLink: string | null;
   invoice: { number: string; date: string; kind: string } | null;
+  /** The lines whose product this buyer has reviewed; empty until the order is Delivered. */
+  reviewedVariantIds: string[] | null;
 };
 
 /** The payment methods' names and the line under each at checkout (the API's `paymentMethods` values). */
@@ -109,6 +111,24 @@ export async function cancelOrder(number: string, token?: string): Promise<strin
   const code = (res.error as { code?: string } | undefined)?.code ?? "";
   if (Object.hasOwn(CANCEL_REFUSED, code)) return CANCEL_REFUSED[code];
   return failureView(new ApiError(res.response.status, res.error)).message;
+}
+
+/**
+ * Posts a review of one line of a Delivered order: null when it worked, else the sentence to show. The API's own
+ * sentence is used for a refusal (not delivered, already reviewed) and for a field it rejects.
+ */
+export async function postReview(number: string, token: string | undefined, review: { variantId: string; rating: number; body: string }): Promise<string | null> {
+  const path = orderPath(number, token, "/reviews");
+  if (!path) return failureView({ status: 404 }).message;
+  let res: Sent;
+  try {
+    res = await raw().POST(path as never, { body: review } as never);
+  } catch (e) {
+    return failureView(e).message;
+  }
+  if (res.response.ok) return null;
+  const view = failureView(new ApiError(res.response.status, res.error));
+  return Object.values(view.fields)[0] ?? view.message;
 }
 
 /**
